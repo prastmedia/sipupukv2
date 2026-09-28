@@ -27,6 +27,8 @@ interface HeaderBarProps {
   onNavigateTab?: (tab: ActiveTab) => void;
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
+  onPullCloudData?: () => void;
+  isSyncing?: boolean;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -40,6 +42,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onNavigateTab,
   onChangeActiveKabupaten,
   availableKabupatens = [],
+  onPullCloudData,
+  isSyncing = false,
 }) => {
   const isSuperAdminOrMulti =
     currentUser?.role === 'super_admin' ||
@@ -160,6 +164,23 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             <Database className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Database</span>
+          </button>
+        )}
+
+        {/* Cloud Sync Button */}
+        {onPullCloudData && (
+          <button
+            onClick={onPullCloudData}
+            disabled={isSyncing}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer ${
+              isSyncing
+                ? 'bg-amber-100 border-amber-300 text-amber-800'
+                : 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+            }`}
+            title="Sinkronisasi Manual: Selaraskan data lokal dengan cloud database"
+          >
+            <Sparkles className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>{isSyncing ? 'Sinkronisasi...' : 'Sinkronisasi Cloud'}</span>
           </button>
         )}
 

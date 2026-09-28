@@ -432,3 +432,107 @@ export async function saveUsersBatch(users: UserAccount[]): Promise<void> {
     handleFirestoreError(error, OperationType.WRITE, USERS_COLLECTION);
   }
 }
+
+// ==================== ON-DEMAND FETCH METHODS ====================
+
+export async function fetchPetaniRecords(): Promise<PetaniRecord[]> {
+  try {
+    const snapshot = await getDocs(collection(db, PETANI_COLLECTION));
+    const items: PetaniRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as PetaniRecord;
+      if (data && data.id) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PETANI_COLLECTION);
+    return [];
+  }
+}
+
+export async function fetchWilayahList(): Promise<RegisteredWilayah[]> {
+  try {
+    const snapshot = await getDocs(collection(db, WILAYAH_COLLECTION));
+    const items: RegisteredWilayah[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as RegisteredWilayah;
+      if (data && data.namaKabupaten && data.namaKecamatan) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, WILAYAH_COLLECTION);
+    return [];
+  }
+}
+
+export async function fetchDesaList(): Promise<RegisteredDesa[]> {
+  try {
+    const snapshot = await getDocs(collection(db, DESA_COLLECTION));
+    const items: RegisteredDesa[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as RegisteredDesa;
+      if (data && data.kodeDesa && data.namaDesa) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, DESA_COLLECTION);
+    return [];
+  }
+}
+
+export async function fetchKartuTani(): Promise<TransaksiKartuTani[]> {
+  try {
+    const snapshot = await getDocs(collection(db, KARTU_TANI_COLLECTION));
+    const items: TransaksiKartuTani[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as TransaksiKartuTani;
+      if (data && data.id) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, KARTU_TANI_COLLECTION);
+    return [];
+  }
+}
+
+export async function fetchIpubers(): Promise<TransaksiIpubers[]> {
+  try {
+    const snapshot = await getDocs(collection(db, IPUBERS_COLLECTION));
+    const items: TransaksiIpubers[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as TransaksiIpubers;
+      if (data && data.id) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, IPUBERS_COLLECTION);
+    return [];
+  }
+}
+
+export async function fetchUsers(): Promise<UserAccount[]> {
+  try {
+    const snapshot = await getDocs(collection(db, USERS_COLLECTION));
+    const items: UserAccount[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as UserAccount;
+      if (data && data.id) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, USERS_COLLECTION);
+    return [];
+  }
+}

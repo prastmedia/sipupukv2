@@ -41,6 +41,10 @@ interface DatabaseManagementViewProps {
   }) => void;
   onResetSampleData: () => void;
   showToast: (msg: string) => void;
+  onPullCloudData?: () => void;
+  isSyncing?: boolean;
+  onPushCloudData?: () => void;
+  isPushing?: boolean;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -56,6 +60,10 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   onClearDatabase,
   onResetSampleData,
   showToast,
+  onPullCloudData,
+  isSyncing = false,
+  onPushCloudData,
+  isPushing = false,
 }) => {
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -303,6 +311,72 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
             <div className="text-[11px] text-slate-500 mt-0.5">
               Tersimpan di sistem
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Cloud Sync & Backup Panel (Wide Card) */}
+      <div className="bg-slate-950 text-white rounded-2xl p-6 border border-slate-800 shadow-md space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <h2 className="text-base font-extrabold tracking-tight">KENDALI SINKRONISASI DATABASE CLOUD (FIRESTORE)</h2>
+            </div>
+            <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
+              Pusat kendali pencadangan dan pemulihan data cloud. Gunakan tombol di bawah ini untuk mensinkronisasi data antar perangkat Anda secara aman, mencegah tumpang tindih, dan memastikan data selalu utuh.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0 self-start md:self-auto">
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-300">
+              Cloud Status: Ready
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          {/* Action 1: Pull Cloud Data (Download & Merge) */}
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-4">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-black uppercase text-emerald-400 tracking-wider">PULL DATABASE (UNDUH & SELARASKAN)</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Menarik seluruh data terbaru dari cloud (Master Petani, Desa, Wilayah, Transaksi, Users) dan menggabungkannya secara pintar dengan database lokal Anda. Gunakan ini di Device B untuk memuat data yang diunggah Device A.
+              </p>
+            </div>
+            <button
+              onClick={onPullCloudData}
+              disabled={isSyncing || isPushing}
+              className={`w-full py-2.5 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
+                isSyncing
+                  ? 'bg-amber-500 text-slate-950 font-bold'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Sedang Menyelaraskan...' : 'Unduh & Selaraskan dari Cloud'}</span>
+            </button>
+          </div>
+
+          {/* Action 2: Push Local Data (Upload Backup) */}
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-4">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-black uppercase text-blue-400 tracking-wider">PUSH DATABASE (UNGGAH MASAL)</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Mengirim dan menimpa database cloud dengan data yang ada di lokal saat ini. Berguna setelah Anda melakukan impor Excel massal di Device A untuk langsung mencadangkan seluruh data Anda ke Cloud.
+              </p>
+            </div>
+            <button
+              onClick={onPushCloudData}
+              disabled={isSyncing || isPushing}
+              className={`w-full py-2.5 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
+                isPushing
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
+            >
+              <Upload className={`w-4 h-4 ${isPushing ? 'animate-pulse' : ''}`} />
+              <span>{isPushing ? 'Sedang Mengunggah...' : 'Unggah Semua Data Lokal ke Cloud'}</span>
+            </button>
           </div>
         </div>
       </div>
