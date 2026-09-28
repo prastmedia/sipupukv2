@@ -14,10 +14,11 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import { RegisteredWilayah } from './wilayahUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import { getDeletedUsernames } from './auth';
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 // Authenticate anonymously so security rules (`request.auth != null`) pass seamlessly
@@ -61,8 +62,36 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   console.error('Firestore Error: ', JSON.stringify(errInfo));
 }
 
+// Helper: Commit batch operations safely in chunks (Firestore limit is 500)
+async function commitBatchInChunks<T>(
+  items: T[],
+  operation: (batch: ReturnType<typeof writeBatch>, item: T) => void,
+  chunkSize = 400
+): Promise<void> {
+  if (items.length === 0) return;
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize);
+    const batch = writeBatch(db);
+    for (const item of chunk) {
+      operation(batch, item);
+    }
+    await batch.commit();
+  }
+}
+
 // ==================== PETANI RECORDS (MASTER DATA) ====================
 const PETANI_COLLECTION = 'petani_records';
+
+export async function testDatabaseConnection(): Promise<boolean> {
+  try {
+    await getDocs(collection(db, USERS_COLLECTION));
+    console.log('Realtime Firestore database connection healthy and verified.');
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, USERS_COLLECTION);
+    return false;
+  }
+}
 
 export function subscribePetaniRecords(onData: (records: PetaniRecord[]) => void): () => void {
   const colRef = collection(db, PETANI_COLLECTION);
@@ -87,15 +116,11 @@ export function subscribePetaniRecords(onData: (records: PetaniRecord[]) => void
 
 export async function savePetaniRecordsBatch(records: PetaniRecord[]): Promise<void> {
   try {
-    // To avoid excessive writes, we batch upsert
-    const batch = writeBatch(db);
-    // Note: Firestore batch limit is 500 writes. If records are more than 500, we can chunk or write individually.
-    for (const record of records) {
-      if (!record.id) continue;
+    const validRecords = records.filter((r) => r && r.id);
+    await commitBatchInChunks(validRecords, (batch, record) => {
       const docRef = doc(db, PETANI_COLLECTION, record.id);
       batch.set(docRef, record);
-    }
-    await batch.commit();
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, PETANI_COLLECTION);
   }
@@ -121,13 +146,10 @@ export async function deletePetaniRecordDoc(id: string): Promise<void> {
 
 export async function clearPetaniRecordsCollection(existingRecords: PetaniRecord[]): Promise<void> {
   try {
-    const batch = writeBatch(db);
-    for (const r of existingRecords) {
-      if (r.id) {
-        batch.delete(doc(db, PETANI_COLLECTION, r.id));
-      }
-    }
-    await batch.commit();
+    const validRecords = existingRecords.filter((r) => r && r.id);
+    await commitBatchInChunks(validRecords, (batch, record) => {
+      batch.delete(doc(db, PETANI_COLLECTION, record.id));
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, PETANI_COLLECTION);
   }
@@ -201,13 +223,11 @@ export function subscribeKartuTani(onData: (items: TransaksiKartuTani[]) => void
 
 export async function saveKartuTaniBatch(items: TransaksiKartuTani[]): Promise<void> {
   try {
-    const batch = writeBatch(db);
-    for (const item of items) {
-      if (!item.id) continue;
+    const validItems = items.filter((item) => item && item.id);
+    await commitBatchInChunks(validItems, (batch, item) => {
       const docRef = doc(db, KARTU_TANI_COLLECTION, item.id);
       batch.set(docRef, item);
-    }
-    await batch.commit();
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, KARTU_TANI_COLLECTION);
   }
@@ -239,13 +259,11 @@ export function subscribeIpubers(onData: (items: TransaksiIpubers[]) => void): (
 
 export async function saveIpubersBatch(items: TransaksiIpubers[]): Promise<void> {
   try {
-    const batch = writeBatch(db);
-    for (const item of items) {
-      if (!item.id) continue;
+    const validItems = items.filter((item) => item && item.id);
+    await commitBatchInChunks(validItems, (batch, item) => {
       const docRef = doc(db, IPUBERS_COLLECTION, item.id);
       batch.set(docRef, item);
-    }
-    await batch.commit();
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, IPUBERS_COLLECTION);
   }
@@ -259,10 +277,16 @@ export function subscribeUsers(onData: (users: UserAccount[]) => void): () => vo
   const unsubscribe = onSnapshot(
     colRef,
     (snapshot) => {
+      const deletedUsernames = getDeletedUsernames();
       const items: UserAccount[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as UserAccount;
-        if (data && data.id) {
+        if (
+          data &&
+          data.id &&
+          data.username &&
+          !deletedUsernames.includes(data.username.trim().toLowerCase())
+        ) {
           items.push(data);
         }
       });
@@ -275,14 +299,66 @@ export function subscribeUsers(onData: (users: UserAccount[]) => void): () => vo
   return unsubscribe;
 }
 
+export async function deleteUserDoc(userId: string, username?: string): Promise<void> {
+  try {
+    if (userId) {
+      const docRef = doc(db, USERS_COLLECTION, userId);
+      await deleteDoc(docRef);
+    }
+    if (username) {
+      const cleanTarget = username.trim().toLowerCase();
+      const snapshot = await getDocs(collection(db, USERS_COLLECTION));
+      const batch = writeBatch(db);
+      let count = 0;
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as UserAccount;
+        if (
+          data &&
+          (data.id === userId || (data.username && data.username.trim().toLowerCase() === cleanTarget))
+        ) {
+          batch.delete(docSnap.ref);
+          count++;
+        }
+      });
+      if (count > 0) {
+        await batch.commit();
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${USERS_COLLECTION}/${userId}`);
+  }
+}
+
 export async function saveUsersBatch(users: UserAccount[]): Promise<void> {
   try {
+    const deletedUsernames = getDeletedUsernames();
+    const cleanUsers = users.filter(
+      (u) => u && u.username && !deletedUsernames.includes(u.username.trim().toLowerCase())
+    );
+
+    const snapshot = await getDocs(collection(db, USERS_COLLECTION));
+    const activeIds = new Set(cleanUsers.map((u) => u.id));
+    const activeUsernames = new Set(cleanUsers.map((u) => u.username.trim().toLowerCase()));
+
     const batch = writeBatch(db);
-    for (const u of users) {
+
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as UserAccount;
+      const dataUsername = data?.username ? data.username.trim().toLowerCase() : '';
+      if (
+        (dataUsername && deletedUsernames.includes(dataUsername)) ||
+        (!activeIds.has(docSnap.id) && !activeUsernames.has(dataUsername))
+      ) {
+        batch.delete(docSnap.ref);
+      }
+    });
+
+    for (const u of cleanUsers) {
       if (!u.id) continue;
       const docRef = doc(db, USERS_COLLECTION, u.id);
       batch.set(docRef, u);
     }
+
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, USERS_COLLECTION);

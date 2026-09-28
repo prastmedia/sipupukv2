@@ -2,6 +2,32 @@ import { UserAccount, UserPermissions } from '../types/fertilizer';
 
 export const USERS_STORAGE_KEY = 'si_pupuk_users_v1';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
+export const DELETED_USERNAMES_KEY = 'si_pupuk_deleted_usernames_v1';
+
+export function getDeletedUsernames(): string[] {
+  try {
+    const raw = localStorage.getItem(DELETED_USERNAMES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((s) => String(s).trim().toLowerCase()).filter(Boolean);
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function recordDeletedUsername(username: string): void {
+  try {
+    const clean = (username || '').trim().toLowerCase();
+    if (!clean) return;
+    const current = getDeletedUsernames();
+    if (!current.includes(clean)) {
+      current.push(clean);
+      localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(current));
+    }
+  } catch (_) {}
+}
 
 export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
   canViewDashboard: true,
@@ -181,29 +207,38 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
  * Get all users from storage or return default seed
  */
 export function getStoredUsers(): UserAccount[] {
+  const deletedUsernames = getDeletedUsernames();
   try {
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
     if (raw) {
       const parsed: UserAccount[] = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         let changed = false;
 
-        // 1. Initial deduplication of stored list
-        let workingList = deduplicateUsers(parsed);
-        if (workingList.length !== parsed.length) {
+        // 1. Filter out any username that was marked as deleted
+        const activeOnly = parsed.filter(
+          (u) => u && u.username && !deletedUsernames.includes(u.username.trim().toLowerCase())
+        );
+        if (activeOnly.length !== parsed.length) {
           changed = true;
         }
 
-        // 2. Ensure super admin (pihc_klt) exists so the system is never locked out
+        // 2. Deduplicate
+        let workingList = deduplicateUsers(activeOnly);
+        if (workingList.length !== activeOnly.length) {
+          changed = true;
+        }
+
+        // 3. Ensure super admin (pihc_klt) exists so system is never locked out unless explicitly deleted
         const hasSuperAdmin = workingList.some(
           (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
         );
-        if (!hasSuperAdmin) {
+        if (!hasSuperAdmin && !deletedUsernames.includes('pihc_klt')) {
           workingList.unshift(DEFAULT_USERS[0]);
           changed = true;
         }
 
-        // 3. Ensure all users have assignedKabupaten
+        // 4. Ensure all users have assignedKabupaten
         workingList.forEach((u) => {
           if (!u.assignedKabupaten || u.assignedKabupaten.length === 0) {
             if (u.role === 'super_admin' || u.username === 'pihc_klt') {
@@ -217,7 +252,6 @@ export function getStoredUsers(): UserAccount[] {
           }
         });
 
-        // 4. Final deduplication check
         const cleanList = deduplicateUsers(workingList);
 
         if (changed || cleanList.length !== parsed.length) {
@@ -230,7 +264,11 @@ export function getStoredUsers(): UserAccount[] {
     console.error('Failed to load users from localStorage', err);
   }
 
-  const defaults = deduplicateUsers(DEFAULT_USERS);
+  // Fallback initial seed (only non-deleted users)
+  const availableDefaults = DEFAULT_USERS.filter(
+    (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
+  );
+  const defaults = deduplicateUsers(availableDefaults);
   saveStoredUsers(defaults);
   return defaults;
 }

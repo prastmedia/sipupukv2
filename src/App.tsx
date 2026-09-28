@@ -10,6 +10,8 @@ import {
   setStoredSession,
   DEFAULT_USERS,
   deduplicateUsers,
+  getDeletedUsernames,
+  recordDeletedUsername,
 } from './utils/auth';
 import {
   saveMasterRecordsToDB,
@@ -40,6 +42,7 @@ import {
   mergeTransaksiIpubers,
 } from './utils/transaksiStorage';
 import {
+  testDatabaseConnection,
   subscribePetaniRecords,
   savePetaniRecordsBatch,
   saveSinglePetaniRecord,
@@ -53,6 +56,7 @@ import {
   saveIpubersBatch,
   subscribeUsers,
   saveUsersBatch,
+  deleteUserDoc,
 } from './utils/firebaseService';
 
 // Components
@@ -182,16 +186,23 @@ export default function App() {
     kecamatanCount?: number;
   } | null>(null);
 
-  // Real-time bidirectional synchronization with Firebase Firestore
-  const isRemoteUpdateRef = useRef(false);
+  // Real-time bidirectional synchronization with Firebase Firestore (per-collection flags)
+  const isRemotePetaniRef = useRef(false);
+  const isRemoteWilayahRef = useRef(false);
+  const isRemoteKartuTaniRef = useRef(false);
+  const isRemoteIpubersRef = useRef(false);
+  const isRemoteUsersRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
 
+    // Test Firestore database connectivity
+    testDatabaseConnection().catch(() => {});
+
     // 1. Subscribe to Petani Records
     const unsubPetani = subscribePetaniRecords((remoteRecords) => {
       if (!isMounted) return;
-      isRemoteUpdateRef.current = true;
+      isRemotePetaniRef.current = true;
       setRecords(remoteRecords);
       saveStoredMasterRecords(remoteRecords);
       saveMasterRecordsToDB(remoteRecords).catch(() => {});
@@ -201,7 +212,7 @@ export default function App() {
     // 2. Subscribe to Registered Wilayah
     const unsubWilayah = subscribeWilayahList((remoteWilayah) => {
       if (!isMounted) return;
-      isRemoteUpdateRef.current = true;
+      isRemoteWilayahRef.current = true;
       setRegisteredWilayah(remoteWilayah);
       saveStoredWilayahList(remoteWilayah);
     });
@@ -209,7 +220,7 @@ export default function App() {
     // 3. Subscribe to Kartu Tani Transactions
     const unsubKartuTani = subscribeKartuTani((remoteItems) => {
       if (!isMounted) return;
-      isRemoteUpdateRef.current = true;
+      isRemoteKartuTaniRef.current = true;
       setKartuTaniRecords(remoteItems);
       saveStoredTransaksiKartuTani(remoteItems);
     });
@@ -217,7 +228,7 @@ export default function App() {
     // 4. Subscribe to i-Pubers Transactions
     const unsubIpubers = subscribeIpubers((remoteItems) => {
       if (!isMounted) return;
-      isRemoteUpdateRef.current = true;
+      isRemoteIpubersRef.current = true;
       setIpubersRecords(remoteItems);
       saveStoredTransaksiIpubers(remoteItems);
     });
@@ -225,12 +236,13 @@ export default function App() {
     // 5. Subscribe to Users
     const unsubUsers = subscribeUsers((remoteUsers) => {
       if (!isMounted) return;
-      isRemoteUpdateRef.current = true;
-      if (remoteUsers.length > 0) {
-        const clean = deduplicateUsers(remoteUsers);
-        setUsers(clean);
-        saveStoredUsers(clean);
-      }
+      isRemoteUsersRef.current = true;
+      const deletedList = getDeletedUsernames();
+      const clean = deduplicateUsers(remoteUsers).filter(
+        (u) => !deletedList.includes(u.username.trim().toLowerCase())
+      );
+      setUsers(clean);
+      saveStoredUsers(clean);
     });
 
     return () => {
@@ -246,8 +258,8 @@ export default function App() {
   // Automatic sync to LocalStorage, IndexedDB, and Firestore on local changes
   useEffect(() => {
     if (!isDataLoaded) return;
-    if (isRemoteUpdateRef.current) {
-      isRemoteUpdateRef.current = false;
+    if (isRemotePetaniRef.current) {
+      isRemotePetaniRef.current = false;
       return;
     }
 
@@ -257,25 +269,37 @@ export default function App() {
   }, [records, isDataLoaded]);
 
   useEffect(() => {
-    if (isRemoteUpdateRef.current) return;
+    if (isRemoteWilayahRef.current) {
+      isRemoteWilayahRef.current = false;
+      return;
+    }
     saveStoredWilayahList(registeredWilayah);
     saveWilayahListFirestore(registeredWilayah).catch(() => {});
   }, [registeredWilayah]);
 
   useEffect(() => {
-    if (isRemoteUpdateRef.current) return;
+    if (isRemoteKartuTaniRef.current) {
+      isRemoteKartuTaniRef.current = false;
+      return;
+    }
     saveStoredTransaksiKartuTani(kartuTaniRecords);
     saveKartuTaniBatch(kartuTaniRecords).catch(() => {});
   }, [kartuTaniRecords]);
 
   useEffect(() => {
-    if (isRemoteUpdateRef.current) return;
+    if (isRemoteIpubersRef.current) {
+      isRemoteIpubersRef.current = false;
+      return;
+    }
     saveStoredTransaksiIpubers(ipubersRecords);
     saveIpubersBatch(ipubersRecords).catch(() => {});
   }, [ipubersRecords]);
 
   useEffect(() => {
-    if (isRemoteUpdateRef.current) return;
+    if (isRemoteUsersRef.current) {
+      isRemoteUsersRef.current = false;
+      return;
+    }
     const clean = deduplicateUsers(users);
     saveStoredUsers(clean);
     saveUsersBatch(clean).catch(() => {});
@@ -756,7 +780,8 @@ export default function App() {
       }
       const clean = deduplicateUsers(updated);
       saveStoredUsers(clean);
-      if (currentUser?.id === user.id) {
+      saveUsersBatch(clean).catch(() => {});
+      if (currentUser?.id === user.id || currentUser?.username?.toLowerCase() === user.username.toLowerCase()) {
         setCurrentUser(user);
         setStoredSession(user);
       }
@@ -765,8 +790,23 @@ export default function App() {
   };
 
   const handleDeleteUser = (userId: string, username?: string) => {
+    const targetUsername = username || users.find((u) => u.id === userId)?.username;
+    if (targetUsername) {
+      recordDeletedUsername(targetUsername);
+    }
+
     setUsers((prev) => {
-      const cleanTargetUser = username ? username.trim().toLowerCase() : '';
+      const foundInPrev = prev.find((u) => u.id === userId);
+      if (foundInPrev?.username) {
+        recordDeletedUsername(foundInPrev.username);
+      }
+
+      const cleanTargetUser = targetUsername
+        ? targetUsername.trim().toLowerCase()
+        : foundInPrev?.username
+        ? foundInPrev.username.trim().toLowerCase()
+        : '';
+
       const updated = prev.filter(
         (u) =>
           u.id !== userId &&
@@ -774,15 +814,37 @@ export default function App() {
       );
       const clean = deduplicateUsers(updated);
       saveStoredUsers(clean);
+
+      // Execute permanent delete in Firestore and sync batch
+      deleteUserDoc(userId, targetUsername || foundInPrev?.username).catch(() => {});
+      saveUsersBatch(clean).catch(() => {});
+
       return clean;
     });
   };
 
   const handleResetDefaultUsers = () => {
-    const defaults = deduplicateUsers(DEFAULT_USERS);
-    setUsers(defaults);
-    saveStoredUsers(defaults);
-    showToast('Akun pengguna berhasil direset ke default sistem.');
+    const deletedUsernames = getDeletedUsernames();
+    setUsers((prev) => {
+      // 1. Keep existing active users and their configured permissions
+      const activeExisting = prev.filter(
+        (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
+      );
+
+      // 2. Add default users ONLY if they are NOT in deletedUsernames and NOT already existing
+      const existingUsernames = new Set(activeExisting.map((u) => u.username.trim().toLowerCase()));
+      const availableDefaults = DEFAULT_USERS.filter(
+        (def) =>
+          !deletedUsernames.includes(def.username.trim().toLowerCase()) &&
+          !existingUsernames.has(def.username.trim().toLowerCase())
+      );
+
+      const merged = deduplicateUsers([...activeExisting, ...availableDefaults]);
+      saveStoredUsers(merged);
+      saveUsersBatch(merged).catch(() => {});
+      return merged;
+    });
+    showToast('Hak akses & pengguna disinkronkan. Akun yang telah dihapus tidak dipulihkan.');
   };
 
   const handleBatchSaveUsers = (newUsers: UserAccount[]) => {
