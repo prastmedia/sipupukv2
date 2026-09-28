@@ -62,8 +62,10 @@ import {
   clearCollectionFirestore,
   subscribeKartuTani,
   saveKartuTaniBatch,
+  deleteKartuTaniDoc,
   subscribeIpubers,
   saveIpubersBatch,
+  deleteIpubersDoc,
   subscribeUsers,
   saveUsersBatch,
   deleteUserDoc,
@@ -209,7 +211,25 @@ export default function App() {
   const isRemoteIpubersRef = useRef(false);
   const isRemoteUsersRef = useRef(false);
 
+  // Keep track of previous states for comparison to support deletions
+  const prevRecordsRef = useRef<PetaniRecord[]>([]);
+  const prevWilayahRef = useRef<RegisteredWilayah[]>([]);
+  const prevDesaRef = useRef<RegisteredDesa[]>([]);
+  const prevKartuTaniRef = useRef<TransaksiKartuTani[]>([]);
+  const prevIpubersRef = useRef<TransaksiIpubers[]>([]);
+  const prevUsersRef = useRef<UserAccount[]>([]);
+
   useEffect(() => {
+    if (!currentUser) {
+      prevRecordsRef.current = [];
+      prevWilayahRef.current = [];
+      prevDesaRef.current = [];
+      prevKartuTaniRef.current = [];
+      prevIpubersRef.current = [];
+      prevUsersRef.current = [];
+      return;
+    }
+
     let isMounted = true;
 
     // Test Firestore database connectivity
@@ -222,6 +242,7 @@ export default function App() {
       setRecords(remoteRecords);
       saveStoredMasterRecords(remoteRecords);
       saveMasterRecordsToDB(remoteRecords).catch(() => {});
+      prevRecordsRef.current = remoteRecords;
       setIsDataLoaded(true);
     });
 
@@ -231,6 +252,7 @@ export default function App() {
       isRemoteWilayahRef.current = true;
       setRegisteredWilayah(remoteWilayah);
       saveStoredWilayahList(remoteWilayah);
+      prevWilayahRef.current = remoteWilayah;
     });
 
     // 3. Subscribe to Registered Desa
@@ -239,6 +261,7 @@ export default function App() {
       isRemoteDesaRef.current = true;
       setRegisteredDesa(remoteDesa);
       saveStoredDesaList(remoteDesa);
+      prevDesaRef.current = remoteDesa;
     });
 
     // 4. Subscribe to Kartu Tani Transactions
@@ -247,6 +270,7 @@ export default function App() {
       isRemoteKartuTaniRef.current = true;
       setKartuTaniRecords(remoteItems);
       saveStoredTransaksiKartuTani(remoteItems);
+      prevKartuTaniRef.current = remoteItems;
     });
 
     // 5. Subscribe to i-Pubers Transactions
@@ -255,6 +279,7 @@ export default function App() {
       isRemoteIpubersRef.current = true;
       setIpubersRecords(remoteItems);
       saveStoredTransaksiIpubers(remoteItems);
+      prevIpubersRef.current = remoteItems;
     });
 
     // 6. Subscribe to Users
@@ -267,6 +292,7 @@ export default function App() {
       );
       setUsers(clean);
       saveStoredUsers(clean);
+      prevUsersRef.current = clean;
     });
 
     return () => {
@@ -278,66 +304,175 @@ export default function App() {
       unsubIpubers();
       unsubUsers();
     };
-  }, []);
+  }, [currentUser]);
 
   // Automatic sync to LocalStorage, IndexedDB, and Firestore on local changes
   useEffect(() => {
-    if (!isDataLoaded) return;
+    if (!isDataLoaded || !currentUser) return;
     if (isRemotePetaniRef.current) {
       isRemotePetaniRef.current = false;
+      prevRecordsRef.current = records;
       return;
+    }
+
+    // Local changes (addition, update, deletion)
+    // 1. Identify deletions
+    const deleted = prevRecordsRef.current.filter(
+      (p) => !records.some((c) => c.id === p.id)
+    );
+    if (deleted.length > 0) {
+      deleted.forEach((r) => {
+        deletePetaniRecordDoc(r.id).catch(() => {});
+      });
+    }
+
+    // 2. Identify additions or edits
+    const upserted = records.filter((c) => {
+      const prevMatch = prevRecordsRef.current.find((p) => p.id === c.id);
+      if (!prevMatch) return true; // Added
+      return JSON.stringify(prevMatch) !== JSON.stringify(c);
+    });
+
+    if (upserted.length > 0) {
+      savePetaniRecordsBatch(upserted).catch(() => {});
     }
 
     saveStoredMasterRecords(records);
     saveMasterRecordsToDB(records).catch(() => {});
-    savePetaniRecordsBatch(records).catch(() => {});
-  }, [records, isDataLoaded]);
+    prevRecordsRef.current = records;
+  }, [records, isDataLoaded, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     if (isRemoteWilayahRef.current) {
       isRemoteWilayahRef.current = false;
+      prevWilayahRef.current = registeredWilayah;
       return;
     }
-    saveStoredWilayahList(registeredWilayah);
-    saveWilayahListFirestore(registeredWilayah).catch(() => {});
-  }, [registeredWilayah]);
+    if (JSON.stringify(prevWilayahRef.current) !== JSON.stringify(registeredWilayah)) {
+      saveStoredWilayahList(registeredWilayah);
+      saveWilayahListFirestore(registeredWilayah).catch(() => {});
+    }
+    prevWilayahRef.current = registeredWilayah;
+  }, [registeredWilayah, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     if (isRemoteDesaRef.current) {
       isRemoteDesaRef.current = false;
+      prevDesaRef.current = registeredDesa;
       return;
     }
-    saveStoredDesaList(registeredDesa);
-    saveDesaListFirestore(registeredDesa).catch(() => {});
-  }, [registeredDesa]);
+    if (JSON.stringify(prevDesaRef.current) !== JSON.stringify(registeredDesa)) {
+      saveStoredDesaList(registeredDesa);
+      saveDesaListFirestore(registeredDesa).catch(() => {});
+    }
+    prevDesaRef.current = registeredDesa;
+  }, [registeredDesa, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     if (isRemoteKartuTaniRef.current) {
       isRemoteKartuTaniRef.current = false;
+      prevKartuTaniRef.current = kartuTaniRecords;
       return;
     }
+
+    // Local changes (addition, update, deletion)
+    // 1. Identify deletions
+    const deleted = prevKartuTaniRef.current.filter(
+      (p) => !kartuTaniRecords.some((c) => c.id === p.id)
+    );
+    if (deleted.length > 0) {
+      deleted.forEach((r) => {
+        deleteKartuTaniDoc(r.id).catch(() => {});
+      });
+    }
+
+    // 2. Identify additions or edits
+    const upserted = kartuTaniRecords.filter((c) => {
+      const prevMatch = prevKartuTaniRef.current.find((p) => p.id === c.id);
+      if (!prevMatch) return true;
+      return JSON.stringify(prevMatch) !== JSON.stringify(c);
+    });
+
+    if (upserted.length > 0) {
+      saveKartuTaniBatch(upserted).catch(() => {});
+    }
+
     saveStoredTransaksiKartuTani(kartuTaniRecords);
-    saveKartuTaniBatch(kartuTaniRecords).catch(() => {});
-  }, [kartuTaniRecords]);
+    prevKartuTaniRef.current = kartuTaniRecords;
+  }, [kartuTaniRecords, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     if (isRemoteIpubersRef.current) {
       isRemoteIpubersRef.current = false;
+      prevIpubersRef.current = ipubersRecords;
       return;
     }
+
+    // Local changes (addition, update, deletion)
+    // 1. Identify deletions
+    const deleted = prevIpubersRef.current.filter(
+      (p) => !ipubersRecords.some((c) => c.id === p.id)
+    );
+    if (deleted.length > 0) {
+      deleted.forEach((r) => {
+        deleteIpubersDoc(r.id).catch(() => {});
+      });
+    }
+
+    // 2. Identify additions or edits
+    const upserted = ipubersRecords.filter((c) => {
+      const prevMatch = prevIpubersRef.current.find((p) => p.id === c.id);
+      if (!prevMatch) return true;
+      return JSON.stringify(prevMatch) !== JSON.stringify(c);
+    });
+
+    if (upserted.length > 0) {
+      saveIpubersBatch(upserted).catch(() => {});
+    }
+
     saveStoredTransaksiIpubers(ipubersRecords);
-    saveIpubersBatch(ipubersRecords).catch(() => {});
-  }, [ipubersRecords]);
+    prevIpubersRef.current = ipubersRecords;
+  }, [ipubersRecords, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     if (isRemoteUsersRef.current) {
       isRemoteUsersRef.current = false;
+      prevUsersRef.current = users;
       return;
     }
+
+    // Local changes (addition, update, deletion)
+    // 1. Identify deletions
+    const deleted = prevUsersRef.current.filter(
+      (p) => !users.some((c) => c.id === p.id)
+    );
+    if (deleted.length > 0) {
+      deleted.forEach((r) => {
+        deleteUserDoc(r.id, r.username).catch(() => {});
+      });
+    }
+
+    // 2. Identify additions or edits
+    const upserted = users.filter((c) => {
+      const prevMatch = prevUsersRef.current.find((p) => p.id === c.id);
+      if (!prevMatch) return true;
+      return JSON.stringify(prevMatch) !== JSON.stringify(c);
+    });
+
+    if (upserted.length > 0) {
+      const cleanUpserted = deduplicateUsers(upserted);
+      saveUsersBatch(cleanUpserted).catch(() => {});
+    }
+
     const clean = deduplicateUsers(users);
     saveStoredUsers(clean);
-    saveUsersBatch(clean).catch(() => {});
-  }, [users]);
+    prevUsersRef.current = clean;
+  }, [users, currentUser]);
 
   // User Active Kabupaten and Data Scoping
   const userActiveKab = currentUser?.activeKabupaten || 'Kabupaten Karawang';

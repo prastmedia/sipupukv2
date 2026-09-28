@@ -288,6 +288,15 @@ export async function saveKartuTaniBatch(items: TransaksiKartuTani[]): Promise<v
   }
 }
 
+export async function deleteKartuTaniDoc(id: string): Promise<void> {
+  try {
+    const docRef = doc(db, KARTU_TANI_COLLECTION, id);
+    await deleteDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${KARTU_TANI_COLLECTION}/${id}`);
+  }
+}
+
 // ==================== TRANSAKSI IPUBERS ====================
 const IPUBERS_COLLECTION = 'transaksi_ipubers';
 
@@ -321,6 +330,15 @@ export async function saveIpubersBatch(items: TransaksiIpubers[]): Promise<void>
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, IPUBERS_COLLECTION);
+  }
+}
+
+export async function deleteIpubersDoc(id: string): Promise<void> {
+  try {
+    const docRef = doc(db, IPUBERS_COLLECTION, id);
+    await deleteDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${IPUBERS_COLLECTION}/${id}`);
   }
 }
 
