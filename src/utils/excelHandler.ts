@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { WilayahSummary } from './analytics';
 import { resolveKiosName } from './kiosUtils';
+import { RegisteredDesa } from './desaUtils';
 
 // Standard 34-column header format of e-RDKK as specified:
 // Nama Penyuluh, Kode Desa, Kode Kios Pengecer, Nama Kios Pengecer, Gapoktan, Nama Poktan, Nama Petani, KTP, Tempat Lahir, Tanggal Lahir, Nama Ibu Kandung, Alamat, Subsektor, Komoditas MT1, Luas Lahan (Ha) MT1, Pupuk Urea (Kg) MT1, Pupuk NPK (Kg) MT1, Pupuk NPK Formula (Kg) MT1, Pupuk Organik (Kg) MT1, Pupuk ZA (Kg) MT1, Komoditas MT2, Luas Lahan (Ha) MT2, Pupuk Urea (Kg) MT2, Pupuk NPK (Kg) MT2, Pupuk NPK Formula (Kg) MT2, Pupuk Organik (Kg) MT2, Pupuk ZA (Kg) MT2, Komoditas MT3, Luas Lahan (Ha) MT3, Pupuk Urea (Kg) MT3, Pupuk NPK (Kg) MT3, Pupuk NPK Formula (Kg) MT3, Pupuk Organik (Kg) MT3, Pupuk ZA (Kg) MT3
@@ -866,4 +867,79 @@ export function exportMonitoringTransaksiToExcel(
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Monitoring Transaksi eRDKK');
   XLSX.writeFile(workbook, fileName);
+}
+
+export function downloadDesaTemplate(fileName = 'Template_Master_Nama_Desa_Acuan.xlsx') {
+  const headers = ['Kode Desa', 'Nama Desa', 'Kecamatan', 'Kabupaten'];
+  const sampleData = [
+    ['3215082001', 'Desa Sukamaju', 'Rawamerta', 'Kabupaten Karawang'],
+    ['3215082002', 'Desa Sukajaya', 'Rawamerta', 'Kabupaten Karawang'],
+    ['3215082003', 'Desa Pasirawi', 'Rawamerta', 'Kabupaten Karawang'],
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...sampleData]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Master Desa');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export async function parseMasterDesaExcel(
+  file: File,
+  defaultKabupaten = '',
+  defaultKecamatan = ''
+): Promise<RegisteredDesa[]> {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[sheetName];
+  const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+  if (!rawData || rawData.length < 2) {
+    throw new Error('File Excel tidak memiliki data atau tidak memiliki baris header.');
+  }
+
+  const headers = rawData[0].map((h: any) => String(h || '').trim().toLowerCase());
+
+  // Find column indices
+  let idxKode = headers.findIndex((h) => h.includes('kode') || h === 'kode desa' || h === 'id desa');
+  let idxNama = headers.findIndex((h) => (h.includes('nama') || h.includes('desa')) && !h.includes('kode') && !h.includes('kecamatan') && !h.includes('kabupaten'));
+  let idxKec = headers.findIndex((h) => h.includes('kecamatan') || h === 'kec');
+  let idxKab = headers.findIndex((h) => h.includes('kabupaten') || h === 'kab');
+
+  // Fallbacks if not detected by keywords
+  if (idxKode === -1) idxKode = 0;
+  if (idxNama === -1) idxNama = 1;
+  if (idxKec === -1 && headers.length > 2) idxKec = 2;
+  if (idxKab === -1 && headers.length > 3) idxKab = 3;
+
+  const result: RegisteredDesa[] = [];
+
+  for (let i = 1; i < rawData.length; i++) {
+    const row = rawData[i];
+    if (!row || row.length === 0 || row.every((c) => c === '' || c === undefined || c === null)) {
+      continue;
+    }
+
+    const kodeVal = idxKode >= 0 && row[idxKode] !== undefined ? String(row[idxKode]).trim() : '';
+    const namaVal = idxNama >= 0 && row[idxNama] !== undefined ? String(row[idxNama]).trim() : '';
+    const kecVal = idxKec >= 0 && row[idxKec] !== undefined && String(row[idxKec]).trim() ? String(row[idxKec]).trim() : defaultKecamatan;
+    const kabVal = idxKab >= 0 && row[idxKab] !== undefined && String(row[idxKab]).trim() ? String(row[idxKab]).trim() : defaultKabupaten;
+
+    if (!kodeVal && !namaVal) continue;
+
+    const cleanKab = kabVal || defaultKabupaten || 'Kabupaten Karawang';
+    const cleanKec = kecVal || defaultKecamatan || 'Rawamerta';
+    const cleanKode = kodeVal || `KODE-${i}`;
+    const cleanNama = namaVal || `Desa ${cleanKode}`;
+
+    result.push({
+      id: `desa_${cleanKab}_${cleanKec}_${cleanKode}`.replace(/[^a-zA-Z0-9_]/g, '_'),
+      namaKabupaten: cleanKab,
+      namaKecamatan: cleanKec,
+      kodeDesa: cleanKode,
+      namaDesa: cleanNama,
+    });
+  }
+
+  return result;
 }

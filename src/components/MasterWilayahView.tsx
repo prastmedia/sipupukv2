@@ -47,6 +47,7 @@ import {
   normalizeKecamatan,
 } from '../utils/wilayahUtils';
 import { RegisteredDesa, lookupDesaByKode } from '../utils/desaUtils';
+import { downloadDesaTemplate, parseMasterDesaExcel } from '../utils/excelHandler';
 
 interface MasterWilayahViewProps {
   users: UserAccount[];
@@ -104,6 +105,67 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   const [desaNama, setDesaNama] = useState('');
   const [testKodeInput, setTestKodeInput] = useState('');
   const [searchDesaTerm, setSearchDesaTerm] = useState('');
+
+  // Excel import states for Master Desa
+  const [previewDesaList, setPreviewDesaList] = useState<RegisteredDesa[]>([]);
+  const [isProcessingDesaExcel, setIsProcessingDesaExcel] = useState(false);
+  const [desaExcelError, setDesaExcelError] = useState('');
+  const desaFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleDesaFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDesaExcelError('');
+    setIsProcessingDesaExcel(true);
+    try {
+      const targetKab = desaKabupaten || knownKabupatens[0] || 'Kabupaten Karawang';
+      const targetKec = desaKecamatan || (registeredWilayah.find((w) => w.namaKabupaten === targetKab)?.namaKecamatan || 'Rawamerta');
+      const list = await parseMasterDesaExcel(file, targetKab, targetKec);
+      if (list.length === 0) {
+        throw new Error('Tidak ada baris data desa yang valid dibaca dari file Excel.');
+      }
+      setPreviewDesaList(list);
+    } catch (err: any) {
+      setDesaExcelError(err?.message || 'Gagal membaca file Excel Desa. Pastikan format kolom sesuai.');
+      setPreviewDesaList([]);
+    } finally {
+      setIsProcessingDesaExcel(false);
+    }
+  };
+
+  const handleConfirmDesaImport = () => {
+    if (previewDesaList.length === 0) return;
+    let count = 0;
+    const current = [...registeredDesa];
+
+    previewDesaList.forEach((d) => {
+      const cleanKode = d.kodeDesa.trim().toLowerCase();
+      const cleanKab = d.namaKabupaten.trim().toLowerCase();
+
+      const existingIdx = current.findIndex(
+        (item) =>
+          item.kodeDesa.trim().toLowerCase() === cleanKode &&
+          item.namaKabupaten.trim().toLowerCase() === cleanKab
+      );
+
+      if (existingIdx >= 0) {
+        current[existingIdx] = d;
+      } else {
+        current.push(d);
+      }
+      count++;
+    });
+
+    if (onSaveDesaList) {
+      onSaveDesaList(current);
+    } else if (onAddDesa) {
+      previewDesaList.forEach((d) => onAddDesa(d));
+    }
+
+    setPreviewDesaList([]);
+    if (desaFileInputRef.current) desaFileInputRef.current.value = '';
+    showToast(`Berhasil mengimpor ${count} Master Nama Desa dari file Excel!`);
+  };
 
   // Form states for adding new kabupaten/kecamatan
   const [newKabupatenName, setNewKabupatenName] = useState('');
@@ -1282,6 +1344,98 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Import Excel Master Desa Card */}
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
+                    <FileSpreadsheet className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">Import Excel Master Desa</h4>
+                    <p className="text-[10px] text-slate-500">Unggah file Excel untuk mengisi banyak desa sekaligus</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadDesaTemplate()}
+                    className="flex-1 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Unduh Template Excel</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => desaFileInputRef.current?.click()}
+                    className="flex-1 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Excel Desa</span>
+                  </button>
+                  <input
+                    ref={desaFileInputRef}
+                    type="file"
+                    accept=".xlsx, .xls, .csv"
+                    onChange={handleDesaFileChange}
+                    className="hidden"
+                  />
+                </div>
+
+                {desaExcelError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{desaExcelError}</span>
+                  </div>
+                )}
+
+                {previewDesaList.length > 0 && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-950">
+                      <span>Preview {previewDesaList.length} Desa Dibaca</span>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDesaList([])}
+                        className="text-slate-400 hover:text-slate-600 text-[10px]"
+                      >
+                        Batal
+                      </button>
+                    </div>
+
+                    <div className="max-h-36 overflow-y-auto border border-emerald-200 rounded-lg bg-white text-[10px]">
+                      <table className="w-full text-left">
+                        <thead className="bg-emerald-100 text-emerald-900 font-bold sticky top-0">
+                          <tr>
+                            <th className="p-1.5">Kode Desa</th>
+                            <th className="p-1.5">Nama Desa</th>
+                            <th className="p-1.5">Kecamatan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {previewDesaList.slice(0, 10).map((d, idx) => (
+                            <tr key={idx}>
+                              <td className="p-1.5 font-mono font-bold text-emerald-800">{d.kodeDesa}</td>
+                              <td className="p-1.5 font-semibold text-slate-800">{d.namaDesa}</td>
+                              <td className="p-1.5 text-slate-600">{d.namaKecamatan}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleConfirmDesaImport}
+                      className="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Simpan {previewDesaList.length} Master Desa ke Sistem</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* List Table of Registered Desa */}
@@ -1297,17 +1451,35 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
                     className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
-                <div className="text-[11px] font-semibold text-slate-500">
-                  Menampilkan {registeredDesa.filter((d) => {
-                    if (!searchDesaTerm.trim()) return true;
-                    const q = searchDesaTerm.toLowerCase().trim();
-                    return (
-                      d.kodeDesa.toLowerCase().includes(q) ||
-                      d.namaDesa.toLowerCase().includes(q) ||
-                      d.namaKecamatan.toLowerCase().includes(q) ||
-                      d.namaKabupaten.toLowerCase().includes(q)
-                    );
-                  }).length} Desa
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadDesaTemplate()}
+                    className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Template</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => desaFileInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import Excel Desa</span>
+                  </button>
+                  <div className="text-[11px] font-semibold text-slate-500 pl-1">
+                    ({registeredDesa.filter((d) => {
+                      if (!searchDesaTerm.trim()) return true;
+                      const q = searchDesaTerm.toLowerCase().trim();
+                      return (
+                        d.kodeDesa.toLowerCase().includes(q) ||
+                        d.namaDesa.toLowerCase().includes(q) ||
+                        d.namaKecamatan.toLowerCase().includes(q) ||
+                        d.namaKabupaten.toLowerCase().includes(q)
+                      );
+                    }).length} Desa)
+                  </div>
                 </div>
               </div>
 
