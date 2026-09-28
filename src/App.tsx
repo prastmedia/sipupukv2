@@ -238,6 +238,44 @@ export default function App() {
     // 1. Subscribe to Petani Records
     const unsubPetani = subscribePetaniRecords((remoteRecords) => {
       if (!isMounted) return;
+
+      const localRecords = getStoredMasterRecords() || [];
+
+      // Safety guard: Prevent accidental overwrite of local data to empty unless explicitly cleared
+      if (remoteRecords.length === 0 && localRecords.length > 0 && !isDatabaseCleared()) {
+        console.warn("Safety Guard: Firebase returned empty petani records, but local has data. Syncing local to Firebase...");
+        savePetaniRecordsBatch(localRecords).catch(() => {});
+        isRemotePetaniRef.current = true;
+        setRecords(localRecords);
+        prevRecordsRef.current = localRecords;
+        setIsDataLoaded(true);
+        return;
+      }
+
+      // First-time load: Bidirectional smart merge
+      if (!isDataLoaded) {
+        if (remoteRecords.length > 0) {
+          const mergedMap = new Map<string, PetaniRecord>();
+          localRecords.forEach((r) => mergedMap.set(r.id, r));
+          remoteRecords.forEach((r) => mergedMap.set(r.id, r));
+          const mergedList = Array.from(mergedMap.values());
+
+          const missingOnRemote = localRecords.filter((l) => !remoteRecords.some((r) => r.id === l.id));
+          if (missingOnRemote.length > 0) {
+            console.log(`Uploading ${missingOnRemote.length} missing local records to Firebase...`);
+            savePetaniRecordsBatch(missingOnRemote).catch(() => {});
+          }
+
+          isRemotePetaniRef.current = true;
+          setRecords(mergedList);
+          saveStoredMasterRecords(mergedList);
+          saveMasterRecordsToDB(mergedList).catch(() => {});
+          prevRecordsRef.current = mergedList;
+          setIsDataLoaded(true);
+          return;
+        }
+      }
+
       isRemotePetaniRef.current = true;
       setRecords(remoteRecords);
       saveStoredMasterRecords(remoteRecords);
@@ -249,6 +287,37 @@ export default function App() {
     // 2. Subscribe to Registered Wilayah
     const unsubWilayah = subscribeWilayahList((remoteWilayah) => {
       if (!isMounted) return;
+
+      const localWilayah = getStoredWilayahList() || [];
+
+      if (remoteWilayah.length === 0 && localWilayah.length > 0 && !isDatabaseCleared()) {
+        console.warn("Safety Guard: Firebase returned empty wilayah, restoring from local...");
+        saveWilayahListFirestore(localWilayah).catch(() => {});
+        isRemoteWilayahRef.current = true;
+        setRegisteredWilayah(localWilayah);
+        prevWilayahRef.current = localWilayah;
+        return;
+      }
+
+      const isFirstLoad = prevWilayahRef.current.length === 0 && registeredWilayah.length > 0;
+      if (isFirstLoad && remoteWilayah.length > 0) {
+        const merged = [...remoteWilayah];
+        localWilayah.forEach((l) => {
+          if (!remoteWilayah.some((r) => r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase() && r.namaKecamatan.trim().toLowerCase() === l.namaKecamatan.trim().toLowerCase())) {
+            merged.push(l);
+          }
+        });
+        const missingOnRemote = localWilayah.filter((l) => !remoteWilayah.some((r) => r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase() && r.namaKecamatan.trim().toLowerCase() === l.namaKecamatan.trim().toLowerCase()));
+        if (missingOnRemote.length > 0) {
+          saveWilayahListFirestore(merged).catch(() => {});
+        }
+        isRemoteWilayahRef.current = true;
+        setRegisteredWilayah(merged);
+        saveStoredWilayahList(merged);
+        prevWilayahRef.current = merged;
+        return;
+      }
+
       isRemoteWilayahRef.current = true;
       setRegisteredWilayah(remoteWilayah);
       saveStoredWilayahList(remoteWilayah);
@@ -258,6 +327,37 @@ export default function App() {
     // 3. Subscribe to Registered Desa
     const unsubDesa = subscribeDesaList((remoteDesa) => {
       if (!isMounted) return;
+
+      const localDesa = getStoredDesaList() || [];
+
+      if (remoteDesa.length === 0 && localDesa.length > 0 && !isDatabaseCleared()) {
+        console.warn("Safety Guard: Firebase returned empty desa, restoring from local...");
+        saveDesaListFirestore(localDesa).catch(() => {});
+        isRemoteDesaRef.current = true;
+        setRegisteredDesa(localDesa);
+        prevDesaRef.current = localDesa;
+        return;
+      }
+
+      const isFirstLoad = prevDesaRef.current.length === 0 && registeredDesa.length > 0;
+      if (isFirstLoad && remoteDesa.length > 0) {
+        const merged = [...remoteDesa];
+        localDesa.forEach((l) => {
+          if (!remoteDesa.some((r) => r.kodeDesa.trim().toLowerCase() === l.kodeDesa.trim().toLowerCase() && r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase())) {
+            merged.push(l);
+          }
+        });
+        const missingOnRemote = localDesa.filter((l) => !remoteDesa.some((r) => r.kodeDesa.trim().toLowerCase() === l.kodeDesa.trim().toLowerCase() && r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase()));
+        if (missingOnRemote.length > 0) {
+          saveDesaListFirestore(merged).catch(() => {});
+        }
+        isRemoteDesaRef.current = true;
+        setRegisteredDesa(merged);
+        saveStoredDesaList(merged);
+        prevDesaRef.current = merged;
+        return;
+      }
+
       isRemoteDesaRef.current = true;
       setRegisteredDesa(remoteDesa);
       saveStoredDesaList(remoteDesa);
@@ -267,6 +367,36 @@ export default function App() {
     // 4. Subscribe to Kartu Tani Transactions
     const unsubKartuTani = subscribeKartuTani((remoteItems) => {
       if (!isMounted) return;
+
+      const localItems = getStoredTransaksiKartuTani() || [];
+
+      if (remoteItems.length === 0 && localItems.length > 0 && !isDatabaseCleared()) {
+        console.warn("Safety Guard: Firebase returned empty kartu tani, restoring from local...");
+        saveKartuTaniBatch(localItems).catch(() => {});
+        isRemoteKartuTaniRef.current = true;
+        setKartuTaniRecords(localItems);
+        prevKartuTaniRef.current = localItems;
+        return;
+      }
+
+      const isFirstLoad = prevKartuTaniRef.current.length === 0 && kartuTaniRecords.length > 0;
+      if (isFirstLoad && remoteItems.length > 0) {
+        const mergedMap = new Map<string, TransaksiKartuTani>();
+        localItems.forEach((i) => mergedMap.set(i.id, i));
+        remoteItems.forEach((i) => mergedMap.set(i.id, i));
+        const mergedList = Array.from(mergedMap.values());
+
+        const missingOnRemote = localItems.filter((l) => !remoteItems.some((r) => r.id === l.id));
+        if (missingOnRemote.length > 0) {
+          saveKartuTaniBatch(missingOnRemote).catch(() => {});
+        }
+        isRemoteKartuTaniRef.current = true;
+        setKartuTaniRecords(mergedList);
+        saveStoredTransaksiKartuTani(mergedList);
+        prevKartuTaniRef.current = mergedList;
+        return;
+      }
+
       isRemoteKartuTaniRef.current = true;
       setKartuTaniRecords(remoteItems);
       saveStoredTransaksiKartuTani(remoteItems);
@@ -276,6 +406,36 @@ export default function App() {
     // 5. Subscribe to i-Pubers Transactions
     const unsubIpubers = subscribeIpubers((remoteItems) => {
       if (!isMounted) return;
+
+      const localItems = getStoredTransaksiIpubers() || [];
+
+      if (remoteItems.length === 0 && localItems.length > 0 && !isDatabaseCleared()) {
+        console.warn("Safety Guard: Firebase returned empty ipubers, restoring from local...");
+        saveIpubersBatch(localItems).catch(() => {});
+        isRemoteIpubersRef.current = true;
+        setIpubersRecords(localItems);
+        prevIpubersRef.current = localItems;
+        return;
+      }
+
+      const isFirstLoad = prevIpubersRef.current.length === 0 && ipubersRecords.length > 0;
+      if (isFirstLoad && remoteItems.length > 0) {
+        const mergedMap = new Map<string, TransaksiIpubers>();
+        localItems.forEach((i) => mergedMap.set(i.id, i));
+        remoteItems.forEach((i) => mergedMap.set(i.id, i));
+        const mergedList = Array.from(mergedMap.values());
+
+        const missingOnRemote = localItems.filter((l) => !remoteItems.some((r) => r.id === l.id));
+        if (missingOnRemote.length > 0) {
+          saveIpubersBatch(missingOnRemote).catch(() => {});
+        }
+        isRemoteIpubersRef.current = true;
+        setIpubersRecords(mergedList);
+        saveStoredTransaksiIpubers(mergedList);
+        prevIpubersRef.current = mergedList;
+        return;
+      }
+
       isRemoteIpubersRef.current = true;
       setIpubersRecords(remoteItems);
       saveStoredTransaksiIpubers(remoteItems);
@@ -807,6 +967,7 @@ export default function App() {
   };
 
   const handleImportComplete = (imported: PetaniRecord[], replaceMode: boolean) => {
+    setDatabaseClearedFlag(false);
     const processed = imported.map((r) => {
       if (userActiveKab && userActiveKab !== 'ALL') {
         return { ...r, kabupaten: userActiveKab };
@@ -840,6 +1001,7 @@ export default function App() {
 
   // Database actions
   const handleRestoreRecords = (restored: PetaniRecord[], replaceMode: boolean) => {
+    setDatabaseClearedFlag(false);
     restored.forEach((r) => {
       if (r.kabupaten && r.kecamatan) {
         addRegisteredKecamatan(r.kabupaten, r.kecamatan);
