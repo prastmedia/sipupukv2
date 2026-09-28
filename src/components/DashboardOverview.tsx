@@ -8,12 +8,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   TrendingUp,
-  MapPin,
-  Store,
-  FileCheck,
+  Download,
+  FileText,
 } from 'lucide-react';
 import { FarmerAggregated, PetaniRecord, ActiveTab } from '../types/fertilizer';
 import { formatKg, formatHa, aggregateCommodities } from '../utils/analytics';
+import { exportMasterDataToExcel } from '../utils/excelHandler';
+import { exportHtmlReportToPDF } from '../utils/pdfHandler';
 
 interface DashboardOverviewProps {
   records: PetaniRecord[];
@@ -51,7 +52,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     stats.duplicateRecordCount +
     stats.exceedingLandCount;
 
-  // MT comparisons detailed
+  // Detailed MT totals
   const detailedMtTotals = records.reduce(
     (acc, r) => {
       const u1 = Number(r.pupukUreaMT1) || 0;
@@ -161,102 +162,221 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     },
   ];
 
+  const handleExportExcel = () => {
+    exportMasterDataToExcel(records, 'Dashboard_Master_Data_Pupuk.xlsx');
+  };
+
+  const handleExportPDF = () => {
+    const summaryHtml = `
+      <div class="summary-cards">
+        <div class="card">
+          <div class="label">Total Petani (NIK)</div>
+          <div class="value">${stats.totalPetani}</div>
+        </div>
+        <div class="card">
+          <div class="label">Total Pupuk 1 Tahun</div>
+          <div class="value">${formatKg(stats.grandTotalPupuk)} Kg</div>
+        </div>
+        <div class="card">
+          <div class="label">Total Luas Lahan</div>
+          <div class="value">${formatHa(stats.totalLuasLahanHa)} Ha</div>
+        </div>
+        <div class="card">
+          <div class="label">NIK Anomali</div>
+          <div class="value">${anomalyFarmers.length}</div>
+        </div>
+      </div>
+    `;
+
+    const tableHtml = `
+      <table>
+        <thead>
+          <tr>
+            <th>Musim Tanam</th>
+            <th>Luas Lahan (Ha)</th>
+            <th>Urea (Kg)</th>
+            <th>NPK (Kg)</th>
+            <th>NPK Formula (Kg)</th>
+            <th>Organik (Kg)</th>
+            <th>ZA (Kg)</th>
+            <th>Total Pupuk (Kg)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>MT1 &bull; Rendeng</td>
+            <td>${formatHa(detailedMtTotals.mt1.lahan)}</td>
+            <td>${formatKg(detailedMtTotals.mt1.urea)}</td>
+            <td>${formatKg(detailedMtTotals.mt1.npk)}</td>
+            <td>${formatKg(detailedMtTotals.mt1.npkFormula)}</td>
+            <td>${formatKg(detailedMtTotals.mt1.organik)}</td>
+            <td>${formatKg(detailedMtTotals.mt1.za)}</td>
+            <td><strong>${formatKg(detailedMtTotals.mt1.pupuk)}</strong></td>
+          </tr>
+          <tr>
+            <td>MT2 &bull; Gadu I</td>
+            <td>${formatHa(detailedMtTotals.mt2.lahan)}</td>
+            <td>${formatKg(detailedMtTotals.mt2.urea)}</td>
+            <td>${formatKg(detailedMtTotals.mt2.npk)}</td>
+            <td>${formatKg(detailedMtTotals.mt2.npkFormula)}</td>
+            <td>${formatKg(detailedMtTotals.mt2.organik)}</td>
+            <td>${formatKg(detailedMtTotals.mt2.za)}</td>
+            <td><strong>${formatKg(detailedMtTotals.mt2.pupuk)}</strong></td>
+          </tr>
+          <tr>
+            <td>MT3 &bull; Gadu II / Palawija</td>
+            <td>${formatHa(detailedMtTotals.mt3.lahan)}</td>
+            <td>${formatKg(detailedMtTotals.mt3.urea)}</td>
+            <td>${formatKg(detailedMtTotals.mt3.npk)}</td>
+            <td>${formatKg(detailedMtTotals.mt3.npkFormula)}</td>
+            <td>${formatKg(detailedMtTotals.mt3.organik)}</td>
+            <td>${formatKg(detailedMtTotals.mt3.za)}</td>
+            <td><strong>${formatKg(detailedMtTotals.mt3.pupuk)}</strong></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr style="background: #065f46; color: white; font-weight: bold;">
+            <td>GRAND TOTAL (3 MT)</td>
+            <td>${formatHa(stats.totalLuasLahanHa)}</td>
+            <td>${formatKg(stats.totalUrea)}</td>
+            <td>${formatKg(stats.totalNpk)}</td>
+            <td>${formatKg(stats.totalNpkFormula)}</td>
+            <td>${formatKg(stats.totalOrganik)}</td>
+            <td>${formatKg(stats.totalZa)}</td>
+            <td>${formatKg(stats.grandTotalPupuk)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    `;
+
+    exportHtmlReportToPDF('Dashboard Utama & Matriks Alokasi e-RDKK', 'Ringkasan kuota pupuk bersubsidi, komoditas, dan anomali NIK', tableHtml, summaryHtml);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* Top Action Bar with Export Excel & PDF */}
+      <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-600" />
+            Ringkasan Eksekutif Dashboard Utama
+          </h2>
+          <p className="text-[11px] text-slate-500">
+            Monitoring total alokasi pupuk bersubsidi, pencapaian luas tanam MT1-MT3, dan indikasi anomali NIK.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Excel</span>
+          </button>
+          <button
+            onClick={handleExportPDF}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Export PDF</span>
+          </button>
+        </div>
+      </div>
+
       {/* Early Warning Anomaly Banner */}
       {totalAnomalies > 0 ? (
-        <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border-l-4 border-rose-500 p-4 sm:p-5 rounded-xl shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
-                <AlertTriangle className="w-6 h-6" />
+        <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border-l-4 border-rose-500 p-3.5 rounded-xl shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
                   Peringatan Integritas Data e-RDKK!
-                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-600 text-white">
+                  <span className="px-2 py-0.2 rounded-full text-[10px] font-semibold bg-rose-600 text-white">
                     {anomalyFarmers.length} NIK Bermasalah
                   </span>
                 </h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Ditemukan NIK yang terdaftar di lebih dari 1 Poktan ({stats.multiPoktanCount}), multi Kios Pengecer ({stats.multiKiosCount}),
-                  duplikasi entri ({stats.duplicateRecordCount}), atau luas lahan melampaui 2 Ha ({stats.exceedingLandCount}).
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Ditemukan NIK terdaftar di &gt;1 Poktan ({stats.multiPoktanCount}), multi Kios ({stats.multiKiosCount}), atau lahan &gt;2 Ha ({stats.exceedingLandCount}).
                 </p>
               </div>
             </div>
             <button
               onClick={() => onNavigateTab('audit')}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-xs transition shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer"
             >
-              <span>Audit & Verifikasi NIK</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Audit NIK</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-emerald-50/80 border border-emerald-200 p-4 rounded-xl flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700">
-            <CheckCircle2 className="w-5 h-5" />
+        <div className="bg-emerald-50/80 border border-emerald-200 p-3 rounded-xl flex items-center gap-2.5">
+          <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+            <CheckCircle2 className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-emerald-900">Data Master Bersih & Terverifikasi</h4>
-            <p className="text-xs text-emerald-700">Tidak ada duplikasi NIK, pendaftaran multi-poktan, atau pelanggaran batas kuota subsidi 2 Ha.</p>
+            <h4 className="text-xs font-bold text-emerald-900">Data Master Bersih & Terverifikasi</h4>
+            <p className="text-[11px] text-emerald-700">Tidak ada duplikasi NIK atau pelanggaran kuota subsidi.</p>
           </div>
         </div>
       )}
 
-      {/* Main KPI Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Main KPI Stats Cards (Compact) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Card 1: Total Petani */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition">
+        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Petani (NIK)</span>
-            <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-5 h-5" />
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Petani (NIK)</span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Users className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">{stats.totalPetani}</span>
-            <span className="text-xs text-slate-500">petani unik</span>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{stats.totalPetani}</span>
+            <span className="text-[11px] text-slate-500">petani unik</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
+          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
             <span>Total Record Baris:</span>
             <span className="font-semibold text-slate-700">{stats.totalRecords} baris</span>
           </div>
         </div>
 
         {/* Card 2: Total Alokasi Pupuk 1 Tahun */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition">
+        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Pupuk 1 Tahun</span>
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5" />
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Pupuk 1 Tahun</span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">{formatKg(stats.grandTotalPupuk)}</span>
-            <span className="text-xs text-slate-500">Kg ({(stats.grandTotalPupuk / 1000).toFixed(1)} Ton)</span>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{formatKg(stats.grandTotalPupuk)}</span>
+            <span className="text-[11px] text-slate-500">Kg ({(stats.grandTotalPupuk / 1000).toFixed(1)} Ton)</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
+          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
             <span>3 Musim Tanam:</span>
             <span className="font-semibold text-emerald-700">MT1 + MT2 + MT3</span>
           </div>
         </div>
 
         {/* Card 3: Total Luas Lahan */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition">
+        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Luas Lahan</span>
-            <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
-              <Sprout className="w-5 h-5" />
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Luas Lahan</span>
+            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+              <Sprout className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">{formatHa(stats.totalLuasLahanHa)}</span>
-            <span className="text-xs text-slate-500">Hektar (Ha)</span>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{formatHa(stats.totalLuasLahanHa)}</span>
+            <span className="text-[11px] text-slate-500">Hektar (Ha)</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
-            <span>Rerata Luas per Petani:</span>
+          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span>Rerata per Petani:</span>
             <span className="font-semibold text-slate-700">
               {stats.totalPetani > 0 ? (stats.totalLuasLahanHa / stats.totalPetani).toFixed(2) : 0} Ha
             </span>
@@ -266,71 +386,71 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         {/* Card 4: Audit Anomali NIK */}
         <div
           onClick={() => onNavigateTab('audit')}
-          className={`cursor-pointer rounded-xl p-5 border transition shadow-xs hover:shadow-md ${
+          className={`cursor-pointer rounded-xl p-3.5 border transition shadow-xs hover:shadow-sm ${
             anomalyFarmers.length > 0
               ? 'bg-rose-50/70 border-rose-200 text-rose-950 hover:bg-rose-50'
               : 'bg-white border-slate-200/80 hover:bg-slate-50'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Integritas Data</span>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Integritas Data</span>
             <div
-              className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                 anomalyFarmers.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-600'
               }`}
             >
-              <ShieldAlert className="w-5 h-5" />
+              <ShieldAlert className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold text-rose-600">
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-extrabold text-rose-600">
               {anomalyFarmers.length}
             </span>
-            <span className="text-xs text-rose-700 font-medium">NIK perlu audit</span>
+            <span className="text-[11px] text-rose-700 font-medium">NIK audit</span>
           </div>
-          <div className="mt-2 text-xs text-slate-600 flex items-center justify-between border-t border-rose-100 pt-2">
-            <span className="text-rose-700 font-semibold">Klik untuk audit &rarr;</span>
-            <span className="text-xs text-slate-500">
+          <div className="mt-1.5 text-[11px] text-slate-600 flex items-center justify-between border-t border-rose-100 pt-1.5">
+            <span className="text-rose-700 font-semibold">Buka Audit &rarr;</span>
+            <span className="text-[11px] text-slate-500">
               {stats.multiPoktanCount} Poktan | {stats.multiKiosCount} Kios
             </span>
           </div>
         </div>
       </div>
 
-      {/* Row: Breakdown per Jenis Pupuk Bersubsidi 1 Tahun */}
-      <div className="bg-white rounded-xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2">
+      {/* Row: Breakdown per Jenis Pupuk Bersubsidi 1 Tahun (Compact) */}
+      <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
           <div>
-            <h3 className="text-base font-bold text-slate-900">Rekapitulasi Alokasi Pupuk 1 Tahun (MT1, MT2, MT3)</h3>
-            <p className="text-xs text-slate-500">Alokasi kumulatif berdasarkan 5 jenis pupuk bersubsidi sesuai ketetapan e-RDKK</p>
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900">Rekapitulasi Alokasi Pupuk 1 Tahun (MT1, MT2, MT3)</h3>
+            <p className="text-[11px] text-slate-500">Alokasi kumulatif 5 jenis pupuk bersubsidi sesuai e-RDKK</p>
           </div>
           <button
             onClick={() => onNavigateTab('rekapitulasi')}
-            className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 self-start sm:self-auto"
+            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 self-start sm:self-auto cursor-pointer"
           >
-            <span>Lihat Tabel Rekap Detail</span>
+            <span>Tabel Rekap Detail</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mt-3">
           {fertilizerCards.map((item, idx) => {
             const percentage = stats.grandTotalPupuk > 0 ? (item.total / stats.grandTotalPupuk) * 100 : 0;
             return (
-              <div key={idx} className={`p-4 rounded-xl border ${item.color} flex flex-col justify-between`}>
+              <div key={idx} className={`p-3 rounded-xl border ${item.color} flex flex-col justify-between shadow-xs`}>
                 <div>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="text-xs font-bold">{item.nama}</span>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${item.badge}`}>
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className="text-[11px] font-bold">{item.nama}</span>
+                    <span className={`text-[9px] font-bold px-1 py-0.2 rounded ${item.badge}`}>
                       {percentage.toFixed(1)}%
                     </span>
                   </div>
-                  <div className="text-[11px] opacity-75">{item.kode}</div>
-                  <div className="text-xl font-black mt-2">{formatKg(item.total)} <span className="text-xs font-medium">Kg</span></div>
+                  <div className="text-[10px] opacity-75">{item.kode}</div>
+                  <div className="text-base sm:text-lg font-black mt-1.5">{formatKg(item.total)} <span className="text-[11px] font-medium">Kg</span></div>
                 </div>
-                <div className="mt-3">
-                  <div className="w-full bg-slate-200/60 rounded-full h-1.5 overflow-hidden">
-                    <div className={`h-1.5 rounded-full ${item.bar}`} style={{ width: `${percentage}%` }}></div>
+                <div className="mt-2">
+                  <div className="w-full bg-slate-200/60 rounded-full h-1 overflow-hidden">
+                    <div className={`h-1 rounded-full ${item.bar}`} style={{ width: `${percentage}%` }}></div>
                   </div>
                 </div>
               </div>
@@ -339,33 +459,33 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       </div>
 
-      {/* Row: Musim Tanam Comparison & Top Commodities */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Row: Musim Tanam Comparison & Top Commodities (Compact) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Musim Tanam Breakdown */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-emerald-600" />
                 Alokasi per Musim Tanam (MT)
               </h4>
-              <span className="text-[11px] font-semibold text-slate-400">Pola Tanam 1 Tahun</span>
+              <span className="text-[10px] font-semibold text-slate-400">Pola Tanam</span>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-2.5">
               {/* MT1 */}
-              <div className="p-3.5 rounded-lg bg-emerald-50/60 border border-emerald-100">
-                <div className="flex items-center justify-between text-xs font-semibold text-emerald-950 mb-1">
-                  <span>Musim Tanam 1 (MT1 - Rendeng)</span>
+              <div className="p-3 rounded-lg bg-emerald-50/60 border border-emerald-100">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-950 mb-0.5">
+                  <span>MT1 (Rendeng)</span>
                   <span className="font-bold text-emerald-800">{formatKg(mtTotals.mt1.pupuk)} Kg</span>
                 </div>
-                <div className="text-[11px] text-slate-500 flex justify-between">
-                  <span>Luas Lahan Terdaftar:</span>
+                <div className="text-[10px] text-slate-500 flex justify-between">
+                  <span>Luas Lahan:</span>
                   <span className="font-semibold text-slate-700">{formatHa(mtTotals.mt1.lahan)} Ha</span>
                 </div>
-                <div className="mt-2 w-full bg-emerald-200/70 rounded-full h-2">
+                <div className="mt-1.5 w-full bg-emerald-200/70 rounded-full h-1.5">
                   <div
-                    className="bg-emerald-600 h-2 rounded-full"
+                    className="bg-emerald-600 h-1.5 rounded-full"
                     style={{
                       width: `${stats.grandTotalPupuk > 0 ? (mtTotals.mt1.pupuk / stats.grandTotalPupuk) * 100 : 0}%`,
                     }}
@@ -374,18 +494,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
 
               {/* MT2 */}
-              <div className="p-3.5 rounded-lg bg-teal-50/60 border border-teal-100">
-                <div className="flex items-center justify-between text-xs font-semibold text-teal-950 mb-1">
-                  <span>Musim Tanam 2 (MT2 - Gadu I)</span>
+              <div className="p-3 rounded-lg bg-teal-50/60 border border-teal-100">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-teal-950 mb-0.5">
+                  <span>MT2 (Gadu I)</span>
                   <span className="font-bold text-teal-800">{formatKg(mtTotals.mt2.pupuk)} Kg</span>
                 </div>
-                <div className="text-[11px] text-slate-500 flex justify-between">
-                  <span>Luas Lahan Terdaftar:</span>
+                <div className="text-[10px] text-slate-500 flex justify-between">
+                  <span>Luas Lahan:</span>
                   <span className="font-semibold text-slate-700">{formatHa(mtTotals.mt2.lahan)} Ha</span>
                 </div>
-                <div className="mt-2 w-full bg-teal-200/70 rounded-full h-2">
+                <div className="mt-1.5 w-full bg-teal-200/70 rounded-full h-1.5">
                   <div
-                    className="bg-teal-600 h-2 rounded-full"
+                    className="bg-teal-600 h-1.5 rounded-full"
                     style={{
                       width: `${stats.grandTotalPupuk > 0 ? (mtTotals.mt2.pupuk / stats.grandTotalPupuk) * 100 : 0}%`,
                     }}
@@ -394,18 +514,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
 
               {/* MT3 */}
-              <div className="p-3.5 rounded-lg bg-amber-50/60 border border-amber-100">
-                <div className="flex items-center justify-between text-xs font-semibold text-amber-950 mb-1">
-                  <span>Musim Tanam 3 (MT3 - Gadu II / Palawija)</span>
+              <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-100">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-amber-950 mb-0.5">
+                  <span>MT3 (Gadu II / Palawija)</span>
                   <span className="font-bold text-amber-800">{formatKg(mtTotals.mt3.pupuk)} Kg</span>
                 </div>
-                <div className="text-[11px] text-slate-500 flex justify-between">
-                  <span>Luas Lahan Terdaftar:</span>
+                <div className="text-[10px] text-slate-500 flex justify-between">
+                  <span>Luas Lahan:</span>
                   <span className="font-semibold text-slate-700">{formatHa(mtTotals.mt3.lahan)} Ha</span>
                 </div>
-                <div className="mt-2 w-full bg-amber-200/70 rounded-full h-2">
+                <div className="mt-1.5 w-full bg-amber-200/70 rounded-full h-1.5">
                   <div
-                    className="bg-amber-600 h-2 rounded-full"
+                    className="bg-amber-600 h-1.5 rounded-full"
                     style={{
                       width: `${stats.grandTotalPupuk > 0 ? (mtTotals.mt3.pupuk / stats.grandTotalPupuk) * 100 : 0}%`,
                     }}
@@ -414,34 +534,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
             </div>
           </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
-            Total distribusi pupuk bersubsidi dialokasikan merata per siklus kalender tanam.
-          </div>
         </div>
 
         {/* Top Commodities Distribution */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                 <Sprout className="w-4 h-4 text-emerald-600" />
                 Alokasi Berdasarkan Komoditas
               </h4>
-              <span className="text-[11px] font-semibold text-slate-400">9 Komoditas Prioritas</span>
+              <span className="text-[10px] font-semibold text-slate-400">Prioritas</span>
             </div>
 
-            <div className="space-y-3">
-              {commodities.slice(0, 5).map((com, idx) => (
-                <div key={idx} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+            <div className="space-y-2">
+              {commodities.slice(0, 4).map((com, idx) => (
+                <div key={idx} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs">
                   <div>
-                    <div className="text-xs font-bold text-slate-800">{com.komoditas}</div>
-                    <div className="text-[10px] text-slate-500">
-                      {com.subsektor} &bull; {com.totalPetani} Petani
-                    </div>
+                    <div className="font-bold text-slate-800">{com.komoditas}</div>
+                    <div className="text-[10px] text-slate-500">{com.totalPetani} Petani</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs font-extrabold text-emerald-700">{formatKg(com.totalPupukKg)} Kg</div>
+                    <div className="font-extrabold text-emerald-700">{formatKg(com.totalPupukKg)} Kg</div>
                     <div className="text-[10px] text-slate-500">{formatHa(com.totalLuasHa)} Ha</div>
                   </div>
                 </div>
@@ -451,7 +565,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
           <button
             onClick={() => onNavigateTab('rekapitulasi')}
-            className="mt-4 pt-3 border-t border-slate-100 text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center justify-between"
+            className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center justify-between cursor-pointer"
           >
             <span>Lihat semua {commodities.length} komoditas</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -459,56 +573,49 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
 
         {/* Quick Anomaly Preview Card */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                 <ShieldAlert className="w-4 h-4 text-rose-600" />
                 Indikasi Anomali NIK Terbaru
               </h4>
-              <span className="text-[11px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
+              <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
                 {anomalyFarmers.length} Kasus
               </span>
             </div>
 
             {anomalyFarmers.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                Semua data valid tanpa pelanggaran multi-kios / multi-poktan.
+              <div className="p-6 text-center text-slate-400 text-xs">
+                <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
+                Semua data valid tanpa pelanggaran.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {anomalyFarmers.slice(0, 4).map((f, idx) => (
+              <div className="space-y-2">
+                {anomalyFarmers.slice(0, 3).map((f, idx) => (
                   <div
                     key={idx}
-                    onClick={() => {
-                      onSelectFarmer(f);
-                    }}
-                    className="p-3 rounded-lg border border-rose-100 bg-rose-50/40 hover:bg-rose-50 transition cursor-pointer"
+                    onClick={() => onSelectFarmer(f)}
+                    className="p-2.5 rounded-lg border border-rose-100 bg-rose-50/40 hover:bg-rose-50 transition cursor-pointer text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="text-xs font-bold text-slate-900">{f.namaPetani}</div>
-                      <span className="text-[10px] font-mono font-medium text-slate-600">{f.ktp}</span>
+                      <div className="font-bold text-slate-900 truncate">{f.namaPetani}</div>
+                      <span className="text-[10px] font-mono text-slate-600">{f.ktp}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {f.isMultiPoktan && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-semibold">
                           {f.poktanList.length} Poktan
                         </span>
                       )}
                       {f.isMultiKios && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold">
-                          {f.kiosList.length} Kios PPTS
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 font-semibold">
+                          {f.kiosList.length} Kios
                         </span>
                       )}
                       {f.isDuplicateEntry && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold">
-                          {f.records.length} Entri Duplikat
-                        </span>
-                      )}
-                      {f.isExceedingMaxLand && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 font-semibold">
-                          Lahan &gt; 2 Ha ({f.maxLuasLahanMT.toFixed(2)} Ha)
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 font-semibold">
+                          Duplikat
                         </span>
                       )}
                     </div>
@@ -520,47 +627,47 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
           <button
             onClick={() => onNavigateTab('audit')}
-            className="mt-4 pt-3 border-t border-slate-100 text-xs font-semibold text-rose-700 hover:text-rose-800 flex items-center justify-between"
+            className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] font-semibold text-rose-700 hover:text-rose-800 flex items-center justify-between cursor-pointer"
           >
-            <span>Buka Dashboard Audit Lengkap</span>
+            <span>Buka Dashboard Audit</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Matriks Konsolidasi Alokasi Pupuk per Musim Tanam (MT1, MT2, MT3) e-RDKK */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      {/* Matriks Konsolidasi Alokasi Pupuk per Musim Tanam (MT1, MT2, MT3) e-RDKK with Freeze Pane Sticky Headers */}
+      <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
           <div>
-            <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-emerald-600" />
               <span>Matriks Konsolidasi Alokasi Pupuk per Musim Tanam (MT1, MT2, MT3) e-RDKK</span>
             </h4>
-            <p className="text-xs text-slate-500">
+            <p className="text-[11px] text-slate-500">
               Sinkronisasi 5 jenis pupuk bersubsidi resmi dengan rincian Luas Lahan (Ha) dan Alokasi Pupuk (Kg)
             </p>
           </div>
           <button
             onClick={() => onNavigateTab('rekapitulasi')}
-            className="text-xs font-bold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+            className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 self-start sm:self-auto cursor-pointer"
           >
             <span>Buka Rekapitulasi Lengkap</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-20 shadow-xs">
               <tr>
-                <th className="py-2.5 px-3">Musim Tanam (Siklus)</th>
-                <th className="py-2.5 px-3 text-right">Luas Lahan (Ha)</th>
-                <th className="py-2.5 px-3 text-right text-blue-800">Pupuk Urea (Kg)</th>
-                <th className="py-2.5 px-3 text-right text-emerald-800">Pupuk NPK (Kg)</th>
-                <th className="py-2.5 px-3 text-right text-teal-800">Pupuk NPK Formula (Kg)</th>
-                <th className="py-2.5 px-3 text-right text-amber-800">Pupuk Organik (Kg)</th>
-                <th className="py-2.5 px-3 text-right text-indigo-800">Pupuk ZA (Kg)</th>
-                <th className="py-2.5 px-3 text-right font-black text-slate-900">Total Pupuk (Kg)</th>
+                <th className="py-2.5 px-3 bg-slate-100">Musim Tanam (Siklus)</th>
+                <th className="py-2.5 px-3 text-right bg-slate-100">Luas Lahan (Ha)</th>
+                <th className="py-2.5 px-3 text-right text-blue-800 bg-slate-100">Pupuk Urea (Kg)</th>
+                <th className="py-2.5 px-3 text-right text-emerald-800 bg-slate-100">Pupuk NPK (Kg)</th>
+                <th className="py-2.5 px-3 text-right text-teal-800 bg-slate-100">Pupuk NPK Formula (Kg)</th>
+                <th className="py-2.5 px-3 text-right text-amber-800 bg-slate-100">Pupuk Organik (Kg)</th>
+                <th className="py-2.5 px-3 text-right text-indigo-800 bg-slate-100">Pupuk ZA (Kg)</th>
+                <th className="py-2.5 px-3 text-right font-black text-slate-900 bg-slate-100">Total Pupuk (Kg)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
@@ -604,16 +711,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <td className="py-2.5 px-3 text-right font-black text-slate-900 bg-slate-50/60">{formatKg(detailedMtTotals.mt3.pupuk)}</td>
               </tr>
             </tbody>
-            <tfoot className="bg-slate-900 text-white font-black text-xs border-t-2 border-slate-700">
+            <tfoot className="bg-slate-900 text-white font-black text-xs border-t-2 border-slate-700 sticky bottom-0 z-20">
               <tr>
-                <td className="py-3 px-3 uppercase tracking-wide">GRAND TOTAL (3 MT)</td>
-                <td className="py-3 px-3 text-right text-amber-300">{formatHa(stats.totalLuasLahanHa)}</td>
-                <td className="py-3 px-3 text-right text-blue-300">{formatKg(stats.totalUrea)}</td>
-                <td className="py-3 px-3 text-right text-emerald-300">{formatKg(stats.totalNpk)}</td>
-                <td className="py-3 px-3 text-right text-teal-300">{formatKg(stats.totalNpkFormula)}</td>
-                <td className="py-3 px-3 text-right text-amber-300">{formatKg(stats.totalOrganik)}</td>
-                <td className="py-3 px-3 text-right text-indigo-300">{formatKg(stats.totalZa)}</td>
-                <td className="py-3 px-3 text-right text-white font-extrabold text-sm">{formatKg(stats.grandTotalPupuk)}</td>
+                <td className="py-3 px-3 uppercase tracking-wide bg-slate-900">GRAND TOTAL (3 MT)</td>
+                <td className="py-3 px-3 text-right text-amber-300 bg-slate-900">{formatHa(stats.totalLuasLahanHa)}</td>
+                <td className="py-3 px-3 text-right text-blue-300 bg-slate-900">{formatKg(stats.totalUrea)}</td>
+                <td className="py-3 px-3 text-right text-emerald-300 bg-slate-900">{formatKg(stats.totalNpk)}</td>
+                <td className="py-3 px-3 text-right text-teal-300 bg-slate-900">{formatKg(stats.totalNpkFormula)}</td>
+                <td className="py-3 px-3 text-right text-amber-300 bg-slate-900">{formatKg(stats.totalOrganik)}</td>
+                <td className="py-3 px-3 text-right text-indigo-300 bg-slate-900">{formatKg(stats.totalZa)}</td>
+                <td className="py-3 px-3 text-right text-white font-extrabold text-sm bg-slate-900">{formatKg(stats.grandTotalPupuk)}</td>
               </tr>
             </tfoot>
           </table>
