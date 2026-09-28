@@ -69,6 +69,7 @@ import {
   subscribeUsers,
   saveUsersBatch,
   deleteUserDoc,
+  auth,
 } from './utils/firebaseService';
 
 // Components

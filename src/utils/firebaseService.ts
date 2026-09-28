@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import {
   getFirestore,
   collection,
@@ -21,11 +21,6 @@ import { getDeletedUsernames } from './auth';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-
-// Authenticate anonymously so security rules (`request.auth != null`) pass seamlessly
-signInAnonymously(auth).catch((err) => {
-  console.warn('Firebase anonymous auth error:', err);
-});
 
 enum OperationType {
   CREATE = 'create',
