@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "PetaniRecord": {
+      "title": "PetaniRecord",
+      "description": "Master data petani pupuk bersubsidi",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "kabupaten": { "type": "string" },
+        "kecamatan": { "type": "string" },
+        "namaPenyuluh": { "type": "string" },
+        "kodeDesa": { "type": "string" },
+        "kodeKios": { "type": "string" },
+        "namaKios": { "type": "string" },
+        "gapoktan": { "type": "string" },
+        "namaPoktan": { "type": "string" },
+        "namaPetani": { "type": "string" },
+        "ktp": { "type": "string" },
+        "tempatLahir": { "type": "string" },
+        "tanggalLahir": { "type": "string" },
+        "namaIbuKandung": { "type": "string" },
+        "alamat": { "type": "string" },
+        "subsektor": { "type": "string" }
+      },
+      "required": ["id", "namaPetani", "ktp"]
+    },
+    "WilayahRecord": {
+      "title": "WilayahRecord",
+      "description": "Registered wilayah kabupaten and kecamatan",
+      "type": "object",
+      "properties": {
+        "namaKabupaten": { "type": "string" },
+        "namaKecamatan": { "type": "string" }
+      },
+      "required": ["namaKabupaten", "namaKecamatan"]
+    },
+    "TransaksiKartuTani": {
+      "title": "TransaksiKartuTani",
+      "description": "Transaksi Kartu Tani records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ktp": { "type": "string" },
+        "namaPetani": { "type": "string" }
+      },
+      "required": ["id", "ktp"]
+    },
+    "TransaksiIpubers": {
+      "title": "TransaksiIpubers",
+      "description": "Transaksi i-Pubers records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ktp": { "type": "string" },
+        "namaPetani": { "type": "string" }
+      },
+      "required": ["id", "ktp"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "User account and roles",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["id", "username", "role"]
+    }
+  },
+  "firestore": {
+    "/petani_records/{recordId}": {
+      "schema": "PetaniRecord",
+      "description": "Master farmer records collection"
+    },
+    "/registered_wilayah/{wilayahId}": {
+      "schema": "WilayahRecord",
+      "description": "Registered wilayah collection"
+    },
+    "/transaksi_kartu_tani/{transaksiId}": {
+      "schema": "TransaksiKartuTani",
+      "description": "Kartu Tani transactions collection"
+    },
+    "/transaksi_ipubers/{transaksiId}": {
+      "schema": "TransaksiIpubers",
+      "description": "i-Pubers transactions collection"
+    },
+    "/users/{userId}": {
+      "schema": "UserAccount",
+      "description": "Users collection"
+    }
+  }
+}

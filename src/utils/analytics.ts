@@ -1,0 +1,477 @@
+import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
+import { resolveKiosName } from './kiosUtils';
+
+export function aggregateFarmers(records: PetaniRecord[]): {
+  farmers: FarmerAggregated[];
+  byNikMap: Map<string, FarmerAggregated>;
+  stats: {
+    totalRecords: number;
+    totalPetani: number;
+    multiPoktanCount: number;
+    multiKiosCount: number;
+    duplicateRecordCount: number;
+    exceedingLandCount: number;
+    totalUrea: number;
+    totalNpk: number;
+    totalNpkFormula: number;
+    totalOrganik: number;
+    totalZa: number;
+    grandTotalPupuk: number;
+    totalLuasLahanHa: number;
+  };
+} {
+  const nikMap = new Map<string, PetaniRecord[]>();
+
+  records.forEach((record) => {
+    const rawKtp = (record.ktp || '').toString().trim();
+    const cleanKtp = rawKtp.replace(/\s+/g, '');
+    if (!nikMap.has(cleanKtp)) {
+      nikMap.set(cleanKtp, []);
+    }
+    nikMap.get(cleanKtp)!.push(record);
+  });
+
+  const aggregatedList: FarmerAggregated[] = [];
+  const byNikMap = new Map<string, FarmerAggregated>();
+
+  let multiPoktanCount = 0;
+  let multiKiosCount = 0;
+  let duplicateRecordCount = 0;
+  let exceedingLandCount = 0;
+
+  let totalUrea = 0;
+  let totalNpk = 0;
+  let totalNpkFormula = 0;
+  let totalOrganik = 0;
+  let totalZa = 0;
+  let grandTotalPupuk = 0;
+  let totalLuasLahanHa = 0;
+
+  nikMap.forEach((farmerRecords, ktpKey) => {
+    const first = farmerRecords[0];
+
+    const kabupatenSet = new Set<string>();
+    const kecamatanSet = new Set<string>();
+    const poktanSet = new Set<string>();
+    const kiosMap = new Map<string, string>(); // code -> name
+    const penyuluhSet = new Set<string>();
+    const desaSet = new Set<string>();
+    const komoditasSet = new Set<string>();
+
+    let totalLuasLahanMT1 = 0;
+    let totalLuasLahanMT2 = 0;
+    let totalLuasLahanMT3 = 0;
+
+    let ureaMT1 = 0;
+    let npkMT1 = 0;
+    let npkFormulaMT1 = 0;
+    let organikMT1 = 0;
+    let zaMT1 = 0;
+
+    let ureaMT2 = 0;
+    let npkMT2 = 0;
+    let npkFormulaMT2 = 0;
+    let organikMT2 = 0;
+    let zaMT2 = 0;
+
+    let ureaMT3 = 0;
+    let npkMT3 = 0;
+    let npkFormulaMT3 = 0;
+    let organikMT3 = 0;
+    let zaMT3 = 0;
+
+    farmerRecords.forEach((r) => {
+      if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
+      if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
+      if (r.namaPoktan) poktanSet.add(r.namaPoktan.trim());
+      if (r.kodeKios || r.namaKios) {
+        const kCode = (r.kodeKios || '').trim();
+        const kName = resolveKiosName(kCode, r.namaKios);
+        kiosMap.set(kCode || kName, kName);
+      }
+      if (r.namaPenyuluh) penyuluhSet.add(r.namaPenyuluh.trim());
+      if (r.kodeDesa) desaSet.add(r.kodeDesa.trim());
+
+      if (r.komoditasMT1) komoditasSet.add(r.komoditasMT1.trim());
+      if (r.komoditasMT2) komoditasSet.add(r.komoditasMT2.trim());
+      if (r.komoditasMT3) komoditasSet.add(r.komoditasMT3.trim());
+
+      totalLuasLahanMT1 += Number(r.luasLahanMT1) || 0;
+      totalLuasLahanMT2 += Number(r.luasLahanMT2) || 0;
+      totalLuasLahanMT3 += Number(r.luasLahanMT3) || 0;
+
+      ureaMT1 += Number(r.pupukUreaMT1) || 0;
+      npkMT1 += Number(r.pupukNpkMT1) || 0;
+      npkFormulaMT1 += Number(r.pupukNpkFormulaMT1) || 0;
+      organikMT1 += Number(r.pupukOrganikMT1) || 0;
+      zaMT1 += Number(r.pupukZaMT1) || 0;
+
+      ureaMT2 += Number(r.pupukUreaMT2) || 0;
+      npkMT2 += Number(r.pupukNpkMT2) || 0;
+      npkFormulaMT2 += Number(r.pupukNpkFormulaMT2) || 0;
+      organikMT2 += Number(r.pupukOrganikMT2) || 0;
+      zaMT2 += Number(r.pupukZaMT2) || 0;
+
+      ureaMT3 += Number(r.pupukUreaMT3) || 0;
+      npkMT3 += Number(r.pupukNpkMT3) || 0;
+      npkFormulaMT3 += Number(r.pupukNpkFormulaMT3) || 0;
+      organikMT3 += Number(r.pupukOrganikMT3) || 0;
+      zaMT3 += Number(r.pupukZaMT3) || 0;
+    });
+
+    const totalMT1 = ureaMT1 + npkMT1 + npkFormulaMT1 + organikMT1 + zaMT1;
+    const totalMT2 = ureaMT2 + npkMT2 + npkFormulaMT2 + organikMT2 + zaMT2;
+    const totalMT3 = ureaMT3 + npkMT3 + npkFormulaMT3 + organikMT3 + zaMT3;
+
+    const totalUrea1Tahun = ureaMT1 + ureaMT2 + ureaMT3;
+    const totalNpk1Tahun = npkMT1 + npkMT2 + npkMT3;
+    const totalNpkFormula1Tahun = npkFormulaMT1 + npkFormulaMT2 + npkFormulaMT3;
+    const totalOrganik1Tahun = organikMT1 + organikMT2 + organikMT3;
+    const totalZa1Tahun = zaMT1 + zaMT2 + zaMT3;
+    const grandTotalPupuk1Tahun = totalMT1 + totalMT2 + totalMT3;
+
+    const maxLuasLahanMT = Math.max(totalLuasLahanMT1, totalLuasLahanMT2, totalLuasLahanMT3);
+
+    // Anomalies
+    const isMultiPoktan = poktanSet.size > 1;
+    const isMultiKios = kiosMap.size > 1;
+    const isDuplicateEntry = farmerRecords.length > 1;
+    const isExceedingMaxLand = maxLuasLahanMT > 2.0;
+    const isInvalidNik = ktpKey.length !== 16 || !/^\d{16}$/.test(ktpKey);
+
+    const anomalyReasons: string[] = [];
+    if (isMultiPoktan) {
+      anomalyReasons.push(`Terdaftar di ${poktanSet.size} Poktan (${Array.from(poktanSet).join(', ')})`);
+      multiPoktanCount++;
+    }
+    if (isMultiKios) {
+      const kiosNames = Array.from(kiosMap.values()).join(', ');
+      anomalyReasons.push(`Terdaftar di ${kiosMap.size} Kios Pengecer (${kiosNames})`);
+      multiKiosCount++;
+    }
+    if (isDuplicateEntry) {
+      anomalyReasons.push(`Memiliki ${farmerRecords.length} entri baris data ganda`);
+      duplicateRecordCount++;
+    }
+    if (isExceedingMaxLand) {
+      anomalyReasons.push(`Luas lahan akumulasi ${maxLuasLahanMT.toFixed(2)} Ha melebihi ambang batas maksimal 2.0 Ha`);
+      exceedingLandCount++;
+    }
+    if (isInvalidNik) {
+      anomalyReasons.push(`Format NIK tidak standar (${ktpKey.length} digit, seharusnya 16 digit angka)`);
+    }
+
+    const kiosList = Array.from(kiosMap.entries()).map(([kode, nama]) => ({ kode, nama }));
+
+    const aggregated: FarmerAggregated = {
+      ktp: ktpKey,
+      namaPetani: first.namaPetani,
+      tempatLahir: first.tempatLahir,
+      tanggalLahir: first.tanggalLahir,
+      namaIbuKandung: first.namaIbuKandung,
+      alamat: first.alamat,
+      subsektor: first.subsektor,
+
+      kabupatenList: Array.from(kabupatenSet),
+      kecamatanList: Array.from(kecamatanSet),
+      poktanList: Array.from(poktanSet),
+      kiosList,
+      penyuluhList: Array.from(penyuluhSet),
+      desaList: Array.from(desaSet),
+      records: farmerRecords,
+
+      totalLuasLahanMT1,
+      totalLuasLahanMT2,
+      totalLuasLahanMT3,
+      maxLuasLahanMT,
+
+      ureaMT1,
+      npkMT1,
+      npkFormulaMT1,
+      organikMT1,
+      zaMT1,
+      totalMT1,
+
+      ureaMT2,
+      npkMT2,
+      npkFormulaMT2,
+      organikMT2,
+      zaMT2,
+      totalMT2,
+
+      ureaMT3,
+      npkMT3,
+      npkFormulaMT3,
+      organikMT3,
+      zaMT3,
+      totalMT3,
+
+      totalUrea1Tahun,
+      totalNpk1Tahun,
+      totalNpkFormula1Tahun,
+      totalOrganik1Tahun,
+      totalZa1Tahun,
+      grandTotalPupuk1Tahun,
+
+      komoditasList: Array.from(komoditasSet).filter(Boolean),
+
+      isMultiPoktan,
+      isMultiKios,
+      isDuplicateEntry,
+      isExceedingMaxLand,
+      isInvalidNik,
+      anomalyReasons,
+    };
+
+    aggregatedList.push(aggregated);
+    byNikMap.set(ktpKey, aggregated);
+
+    totalUrea += totalUrea1Tahun;
+    totalNpk += totalNpk1Tahun;
+    totalNpkFormula += totalNpkFormula1Tahun;
+    totalOrganik += totalOrganik1Tahun;
+    totalZa += totalZa1Tahun;
+    grandTotalPupuk += grandTotalPupuk1Tahun;
+    totalLuasLahanHa += maxLuasLahanMT;
+  });
+
+  return {
+    farmers: aggregatedList,
+    byNikMap,
+    stats: {
+      totalRecords: records.length,
+      totalPetani: aggregatedList.length,
+      multiPoktanCount,
+      multiKiosCount,
+      duplicateRecordCount,
+      exceedingLandCount,
+      totalUrea,
+      totalNpk,
+      totalNpkFormula,
+      totalOrganik,
+      totalZa,
+      grandTotalPupuk,
+      totalLuasLahanHa,
+    },
+  };
+}
+
+export function aggregateCommodities(records: PetaniRecord[]) {
+  const map = new Map<string, {
+    komoditas: string;
+    subsektor: string;
+    totalLuasHa: number;
+    ureaKg: number;
+    npkKg: number;
+    npkFormulaKg: number;
+    organikKg: number;
+    zaKg: number;
+    totalPupukKg: number;
+    petaniCount: Set<string>;
+  }>();
+
+  records.forEach((r) => {
+    // MT1
+    if (r.komoditasMT1) {
+      const k = r.komoditasMT1.trim();
+      if (!map.has(k)) {
+        map.set(k, {
+          komoditas: k,
+          subsektor: r.subsektor || 'Tanaman Pangan',
+          totalLuasHa: 0,
+          ureaKg: 0,
+          npkKg: 0,
+          npkFormulaKg: 0,
+          organikKg: 0,
+          zaKg: 0,
+          totalPupukKg: 0,
+          petaniCount: new Set(),
+        });
+      }
+      const entry = map.get(k)!;
+      entry.totalLuasHa += Number(r.luasLahanMT1) || 0;
+      entry.ureaKg += Number(r.pupukUreaMT1) || 0;
+      entry.npkKg += Number(r.pupukNpkMT1) || 0;
+      entry.npkFormulaKg += Number(r.pupukNpkFormulaMT1) || 0;
+      entry.organikKg += Number(r.pupukOrganikMT1) || 0;
+      entry.zaKg += Number(r.pupukZaMT1) || 0;
+      if (r.ktp) entry.petaniCount.add(r.ktp);
+    }
+
+    // MT2
+    if (r.komoditasMT2) {
+      const k = r.komoditasMT2.trim();
+      if (!map.has(k)) {
+        map.set(k, {
+          komoditas: k,
+          subsektor: r.subsektor || 'Tanaman Pangan',
+          totalLuasHa: 0,
+          ureaKg: 0,
+          npkKg: 0,
+          npkFormulaKg: 0,
+          organikKg: 0,
+          zaKg: 0,
+          totalPupukKg: 0,
+          petaniCount: new Set(),
+        });
+      }
+      const entry = map.get(k)!;
+      entry.totalLuasHa += Number(r.luasLahanMT2) || 0;
+      entry.ureaKg += Number(r.pupukUreaMT2) || 0;
+      entry.npkKg += Number(r.pupukNpkMT2) || 0;
+      entry.npkFormulaKg += Number(r.pupukNpkFormulaMT2) || 0;
+      entry.organikKg += Number(r.pupukOrganikMT2) || 0;
+      entry.zaKg += Number(r.pupukZaMT2) || 0;
+      if (r.ktp) entry.petaniCount.add(r.ktp);
+    }
+
+    // MT3
+    if (r.komoditasMT3) {
+      const k = r.komoditasMT3.trim();
+      if (!map.has(k)) {
+        map.set(k, {
+          komoditas: k,
+          subsektor: r.subsektor || 'Tanaman Pangan',
+          totalLuasHa: 0,
+          ureaKg: 0,
+          npkKg: 0,
+          npkFormulaKg: 0,
+          organikKg: 0,
+          zaKg: 0,
+          totalPupukKg: 0,
+          petaniCount: new Set(),
+        });
+      }
+      const entry = map.get(k)!;
+      entry.totalLuasHa += Number(r.luasLahanMT3) || 0;
+      entry.ureaKg += Number(r.pupukUreaMT3) || 0;
+      entry.npkKg += Number(r.pupukNpkMT3) || 0;
+      entry.npkFormulaKg += Number(r.pupukNpkFormulaMT3) || 0;
+      entry.organikKg += Number(r.pupukOrganikMT3) || 0;
+      entry.zaKg += Number(r.pupukZaMT3) || 0;
+      if (r.ktp) entry.petaniCount.add(r.ktp);
+    }
+  });
+
+  const list = Array.from(map.values()).map((item) => ({
+    ...item,
+    totalPupukKg: item.ureaKg + item.npkKg + item.npkFormulaKg + item.organikKg + item.zaKg,
+    totalPetani: item.petaniCount.size,
+  }));
+
+  list.sort((a, b) => b.totalPupukKg - a.totalPupukKg);
+  return list;
+}
+
+export function formatKg(val: number): string {
+  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(val);
+}
+
+export function formatHa(val: number): string {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val);
+}
+
+export interface WilayahSummary {
+  kabupaten: string;
+  kecamatan: string;
+  totalPetani: number;
+  totalDesa: number;
+  totalPoktan: number;
+  totalKios: number;
+  totalLuasHa: number;
+  ureaKg: number;
+  npkKg: number;
+  npkFormulaKg: number;
+  organikKg: number;
+  zaKg: number;
+  totalPupukKg: number;
+}
+
+export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
+  const map = new Map<string, {
+    kabupaten: string;
+    kecamatan: string;
+    petaniSet: Set<string>;
+    desaSet: Set<string>;
+    poktanSet: Set<string>;
+    kiosSet: Set<string>;
+    totalLuasHa: number;
+    ureaKg: number;
+    npkKg: number;
+    npkFormulaKg: number;
+    organikKg: number;
+    zaKg: number;
+  }>();
+
+  records.forEach((r) => {
+    const kab = (r.kabupaten || '').trim() || 'Kabupaten Belum Ditentukan';
+    const kec = (r.kecamatan || '').trim() || 'Kecamatan Belum Ditentukan';
+    const key = `${kab}___${kec}`;
+
+    if (!map.has(key)) {
+      map.set(key, {
+        kabupaten: kab,
+        kecamatan: kec,
+        petaniSet: new Set(),
+        desaSet: new Set(),
+        poktanSet: new Set(),
+        kiosSet: new Set(),
+        totalLuasHa: 0,
+        ureaKg: 0,
+        npkKg: 0,
+        npkFormulaKg: 0,
+        organikKg: 0,
+        zaKg: 0,
+      });
+    }
+
+    const item = map.get(key)!;
+    if (r.ktp) item.petaniSet.add(r.ktp);
+    if (r.kodeDesa) item.desaSet.add(r.kodeDesa);
+    if (r.namaPoktan && r.namaPoktan.trim()) item.poktanSet.add(r.namaPoktan.trim());
+    const kName = resolveKiosName(r.kodeKios, r.namaKios);
+    if (kName) item.kiosSet.add(kName);
+
+    const luas = Math.max(
+      Number(r.luasLahanMT1) || 0,
+      Number(r.luasLahanMT2) || 0,
+      Number(r.luasLahanMT3) || 0
+    );
+    item.totalLuasHa += luas;
+
+    const u = (Number(r.pupukUreaMT1) || 0) + (Number(r.pupukUreaMT2) || 0) + (Number(r.pupukUreaMT3) || 0);
+    const n = (Number(r.pupukNpkMT1) || 0) + (Number(r.pupukNpkMT2) || 0) + (Number(r.pupukNpkMT3) || 0);
+    const nf = (Number(r.pupukNpkFormulaMT1) || 0) + (Number(r.pupukNpkFormulaMT2) || 0) + (Number(r.pupukNpkFormulaMT3) || 0);
+    const o = (Number(r.pupukOrganikMT1) || 0) + (Number(r.pupukOrganikMT2) || 0) + (Number(r.pupukOrganikMT3) || 0);
+    const z = (Number(r.pupukZaMT1) || 0) + (Number(r.pupukZaMT2) || 0) + (Number(r.pupukZaMT3) || 0);
+
+    item.ureaKg += u;
+    item.npkKg += n;
+    item.npkFormulaKg += nf;
+    item.organikKg += o;
+    item.zaKg += z;
+  });
+
+  const list: WilayahSummary[] = Array.from(map.values()).map((v) => ({
+    kabupaten: v.kabupaten,
+    kecamatan: v.kecamatan,
+    totalPetani: v.petaniSet.size,
+    totalDesa: v.desaSet.size,
+    totalPoktan: v.poktanSet.size,
+    totalKios: v.kiosSet.size,
+    totalLuasHa: v.totalLuasHa,
+    ureaKg: v.ureaKg,
+    npkKg: v.npkKg,
+    npkFormulaKg: v.npkFormulaKg,
+    organikKg: v.organikKg,
+    zaKg: v.zaKg,
+    totalPupukKg: v.ureaKg + v.npkKg + v.npkFormulaKg + v.organikKg + v.zaKg,
+  }));
+
+  list.sort((a, b) => {
+    if (a.kabupaten !== b.kabupaten) return a.kabupaten.localeCompare(b.kabupaten);
+    return a.kecamatan.localeCompare(b.kecamatan);
+  });
+
+  return list;
+}

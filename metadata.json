@@ -1,0 +1,8 @@
+{
+  "name": "SI-PUPUK: Manajemen Pupuk Bersubsidi \u0026 Audit e-Alokasi",
+  "description": "Sistem Informasi Manajemen Pupuk Subsidi, Rekap Alokasi MT1-MT3, By Name By NIK, Deteksi Duplikasi \u0026 NIK Multi-Poktan / Multi-Kios",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

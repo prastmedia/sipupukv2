@@ -1,0 +1,697 @@
+import React, { useState, useRef } from 'react';
+import {
+  Database,
+  Download,
+  Upload,
+  Trash2,
+  RotateCcw,
+  CheckCircle2,
+  AlertTriangle,
+  FileJson,
+  FileSpreadsheet,
+  HardDrive,
+  ShieldAlert,
+  Clock,
+  Check,
+  X,
+  RefreshCw,
+  Info,
+} from 'lucide-react';
+import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilizer';
+import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
+import { exportMasterDataToExcel } from '../utils/excelHandler';
+import { RegisteredWilayah } from '../utils/wilayahUtils';
+import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+
+interface DatabaseManagementViewProps {
+  records: PetaniRecord[];
+  users: UserAccount[];
+  currentUser: UserAccount | null;
+  registeredWilayah?: RegisteredWilayah[];
+  kartuTaniCount?: number;
+  ipubersCount?: number;
+  kartuTaniRecords?: TransaksiKartuTani[];
+  ipubersRecords?: TransaksiIpubers[];
+  onRestoreRecords: (records: PetaniRecord[], replaceMode: boolean) => void;
+  onClearDatabase: (options?: {
+    master?: boolean;
+    kartuTani?: boolean;
+    ipubers?: boolean;
+    wilayah?: boolean;
+  }) => void;
+  onResetSampleData: () => void;
+  showToast: (msg: string) => void;
+}
+
+export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
+  records,
+  users,
+  currentUser,
+  registeredWilayah = [],
+  kartuTaniCount = 0,
+  ipubersCount = 0,
+  kartuTaniRecords = [],
+  ipubersRecords = [],
+  onRestoreRecords,
+  onClearDatabase,
+  onResetSampleData,
+  showToast,
+}) => {
+  // Modal states
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [deleteSafetyInput, setDeleteSafetyInput] = useState('');
+  const [clearMasterChecked, setClearMasterChecked] = useState(true);
+  const [clearKartuTaniChecked, setClearKartuTaniChecked] = useState(true);
+  const [clearIpubersChecked, setClearIpubersChecked] = useState(true);
+  const [clearWilayahChecked, setClearWilayahChecked] = useState(true);
+  const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
+  const [restorePayload, setRestorePayload] = useState<FullBackupPayload | null>(null);
+  const [restoreReplaceMode, setRestoreReplaceMode] = useState(true);
+  const [restoreError, setRestoreError] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Backup history stored in localStorage
+  const [backupLogs, setBackupLogs] = useState<{ id: string; name: string; date: string; count: number }[]>(() => {
+    try {
+      const saved = localStorage.getItem('si_pupuk_backup_history_v1');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [
+      {
+        id: 'b-init',
+        name: 'Auto_Backup_System_Setup.json',
+        date: new Date().toLocaleDateString('id-ID'),
+        count: records.length,
+      },
+    ];
+  });
+
+  // Calculate approximate database size
+  const dataSizeKb = Math.round(
+    (JSON.stringify(records).length + JSON.stringify(users).length) / 1024
+  );
+
+  // Trigger Backup JSON download
+  const handleDownloadBackup = () => {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const dateFormatted = new Date().toLocaleDateString('id-ID');
+
+    const payload: FullBackupPayload = {
+      version: '2.5.0',
+      exportedAt: new Date().toISOString(),
+      exportedBy: currentUser?.username || 'pihc_klt',
+      meta: {
+        recordCount: records.length,
+        userCount: users.length,
+      },
+      records: records,
+      users: users,
+    };
+
+    const jsonString = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const fileName = `Backup_SI_PUPUK_${timestamp}.json`;
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    // Save to backup logs
+    const newLog = {
+      id: 'b-' + Date.now(),
+      name: fileName,
+      date: dateFormatted + ' ' + new Date().toLocaleTimeString('id-ID'),
+      count: records.length,
+    };
+    const updatedLogs = [newLog, ...backupLogs.slice(0, 9)];
+    setBackupLogs(updatedLogs);
+    try {
+      localStorage.setItem('si_pupuk_backup_history_v1', JSON.stringify(updatedLogs));
+    } catch (_) {}
+
+    showToast(`File cadangan database "${fileName}" berhasil diunduh!`);
+  };
+
+  // Trigger Excel Backup download
+  const handleDownloadExcelBackup = () => {
+    const timestamp = new Date().toISOString().slice(0, 10);
+    exportMasterDataToExcel(records, `Backup_MasterData_Petani_${timestamp}.xlsx`);
+    showToast('Cadangan format Excel berhasil diekspor.');
+  };
+
+  // Handle Restore file selection
+  const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setRestoreError('');
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const parsed = JSON.parse(text);
+
+        // Validation: verify if it contains records array
+        if (Array.isArray(parsed)) {
+          // Direct array of records
+          setRestorePayload({
+            version: '1.0.0',
+            exportedAt: new Date().toISOString(),
+            exportedBy: 'Imported File',
+            meta: { recordCount: parsed.length, userCount: 0 },
+            records: parsed,
+          });
+          setIsRestoreModalOpen(true);
+        } else if (parsed && Array.isArray(parsed.records)) {
+          // Structured backup payload
+          setRestorePayload(parsed);
+          setIsRestoreModalOpen(true);
+        } else {
+          throw new Error('Format file backup tidak valid. Harus memuat array data petani.');
+        }
+      } catch (err: any) {
+        setRestoreError(err?.message || 'Gagal membaca file JSON backup.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = ''; // Reset input
+  };
+
+  // Execute restore
+  const handleExecuteRestore = () => {
+    if (!restorePayload || !restorePayload.records) return;
+
+    onRestoreRecords(restorePayload.records, restoreReplaceMode);
+    setIsRestoreModalOpen(false);
+    setRestorePayload(null);
+    showToast(
+      `Pemulihan berhasil! ${restorePayload.records.length} baris data dipulihkan ke dalam sistem.`
+    );
+  };
+
+  // Execute Wipe / Clear Database
+  const handleExecuteDelete = () => {
+    if (deleteSafetyInput.trim() !== 'HAPUS DATABASE') {
+      alert('Harap ketik "HAPUS DATABASE" dengan benar untuk konfirmasi.');
+      return;
+    }
+
+    onClearDatabase({
+      master: clearMasterChecked,
+      kartuTani: clearKartuTaniChecked,
+      ipubers: clearIpubersChecked,
+      wilayah: clearWilayahChecked,
+    });
+    setIsConfirmDeleteOpen(false);
+    setDeleteSafetyInput('');
+    showToast('Database berhasil dikosongkan. Data contoh tidak akan dimuat kembali!');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="p-2 rounded-xl bg-indigo-100 text-indigo-800">
+              <Database className="w-5 h-5" />
+            </span>
+            <h2 className="text-base font-extrabold text-slate-900">
+              Manajemen Database & Keamanan Data
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500">
+            Fasilitas pencadangan berkala (Backup), pemulihan data (Restore), dan pembersihan database e-RDKK.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-600 self-start md:self-auto">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span>Status Storage: Normal & Terenkripsi</span>
+        </div>
+      </div>
+
+      {/* Database Storage Metrics Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <Database className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Total Baris Master
+            </div>
+            <div className="text-xl font-black text-slate-900 mt-0.5">
+              {records.length.toLocaleString()} Record
+            </div>
+            <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+              Format 34 Atribut e-RDKK
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+            <HardDrive className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Ukuran Storage
+            </div>
+            <div className="text-xl font-black text-slate-900 mt-0.5">
+              ~{dataSizeKb} KB
+            </div>
+            <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+              IndexedDB Storage (Tanpa Batas 5MB)
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Akun Pengguna
+            </div>
+            <div className="text-xl font-black text-slate-900 mt-0.5">
+              {users.length} Akun
+            </div>
+            <div className="text-[11px] text-purple-700 font-semibold mt-0.5">
+              Super Admin: pihc_klt
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+            <Clock className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Riwayat Backup
+            </div>
+            <div className="text-xl font-black text-slate-900 mt-0.5">
+              {backupLogs.length} Arsip
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Tersimpan di sistem
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 3 Action Panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Panel 1: Backup Database */}
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between space-y-5">
+          <div className="space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+              <Download className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">1. Backup Database (Cadangkan Data)</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Ekspor seluruh data master petani, akun pengguna, dan konfigurasi sistem ke dalam file arsip aman.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+              <div className="flex items-center justify-between">
+                <span>Format Cadangan Utama:</span>
+                <strong className="font-mono text-emerald-800">JSON (.json)</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Jumlah Record Termasuk:</span>
+                <strong>{records.length} Petani</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2">
+            <button
+              onClick={handleDownloadBackup}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <FileJson className="w-4 h-4" />
+              <span>Download Backup JSON</span>
+            </button>
+
+            <button
+              onClick={handleDownloadExcelBackup}
+              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Download Backup Excel (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Panel 2: Restore Database */}
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between space-y-5">
+          <div className="space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center">
+              <Upload className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">2. Restore Database (Pulihkan Data)</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Unggah file cadangan JSON untuk memulihkan dataset e-RDKK atau pulihkan ke data percontohan standar.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs text-indigo-900 space-y-1">
+              <div className="font-semibold flex items-center gap-1">
+                <Info className="w-3.5 h-3.5 text-indigo-700" />
+                <span>Mendukung File Cadangan JSON</span>
+              </div>
+              <p className="text-[11px] text-indigo-800">
+                Sistem akan memvalidasi struktur data secara otomatis sebelum disimpan.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleRestoreFileChange}
+              className="hidden"
+            />
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Unggah File Backup JSON</span>
+            </button>
+
+            <button
+              onClick={onResetSampleData}
+              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-indigo-700" />
+              <span>Muat Ulang Data Percontohan e-RDKK</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Panel 3: Hapus Database (Reset) */}
+        <div className="bg-white rounded-2xl p-6 border border-rose-200 shadow-xs flex flex-col justify-between space-y-5 bg-rose-50/20">
+          <div className="space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-rose-900">3. Hapus Database (Kosongkan Data)</h3>
+              <p className="text-xs text-rose-700/80 mt-1">
+                Zona berbahaya. Kosongkan seluruh data master petani e-RDKK, transaksi, serta semua wilayah untuk memulai dari nol. Data Hak Akses & Pengguna tetap dipertahankan.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
+              <div className="font-bold flex items-center gap-1">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Peringatan Penghapusan Data:</span>
+              </div>
+              <p className="text-[11px] leading-relaxed">
+                Tindakan ini akan mengosongkan {records.length} baris data petani. Pastikan Anda telah mengunduh Backup JSON terlebih dahulu.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              onClick={() => setIsConfirmDeleteOpen(true)}
+              className="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Hapus / Kosongkan Database...</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Backup History Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Log Aktivitas Pencadangan (Backup) Terakhir</h3>
+            <p className="text-xs text-slate-500">Daftar arsip cadangan data yang telah diekspor pada peramban ini.</p>
+          </div>
+          <button
+            onClick={handleDownloadBackup}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+          >
+            <span>+ Cadangkan Sekarang</span>
+          </button>
+        </div>
+
+        <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+              <tr>
+                <th className="p-3">Nama File Cadangan</th>
+                <th className="p-3">Waktu Pencadangan</th>
+                <th className="p-3 text-right">Jumlah Record</th>
+                <th className="p-3 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {backupLogs.map((log) => (
+                <tr key={log.id} className="hover:bg-slate-50">
+                  <td className="p-3 font-mono font-semibold text-slate-800 flex items-center gap-2">
+                    <FileJson className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{log.name}</span>
+                  </td>
+                  <td className="p-3 text-slate-500">{log.date}</td>
+                  <td className="p-3 text-right font-bold text-slate-800">{log.count} Data</td>
+                  <td className="p-3 text-center">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      Tersimpan
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal Double-Safety Confirmation: Delete Database */}
+      {isConfirmDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-200 animate-fade-in">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Konfirmasi Penghapusan Database</h3>
+                <p className="text-xs text-rose-700 font-semibold">Tindakan ini bersifat permanen!</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Pilih data yang ingin Anda kosongkan secara permanen dari sistem SI-PUPUK:
+            </p>
+
+            <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearMasterChecked}
+                  onChange={(e) => setClearMasterChecked(e.target.checked)}
+                  className="rounded text-rose-600 focus:ring-rose-500"
+                />
+                <span>Master Data Petani e-RDKK ({records.length} data)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearKartuTaniChecked}
+                  onChange={(e) => setClearKartuTaniChecked(e.target.checked)}
+                  className="rounded text-rose-600 focus:ring-rose-500"
+                />
+                <span>Transaksi Kartu Tani ({kartuTaniCount} data)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearIpubersChecked}
+                  onChange={(e) => setClearIpubersChecked(e.target.checked)}
+                  className="rounded text-rose-600 focus:ring-rose-500"
+                />
+                <span>Transaksi i-Pubers ({ipubersCount} data)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearWilayahChecked}
+                  onChange={(e) => setClearWilayahChecked(e.target.checked)}
+                  className="rounded text-rose-600 focus:ring-rose-500"
+                />
+                <span>Seluruh Wilayah Kabupaten & Kecamatan ({registeredWilayah.length} wilayah)</span>
+              </label>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 leading-normal flex items-start gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Pengecualian:</strong> Data <strong>Hak Akses & Pengguna ({users.length} akun)</strong> tetap aman dan tidak akan dihapus.
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 leading-normal flex items-start gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Jaminan Bersih:</strong> Setelah dikosongkan, database akan tetap kosong dan sistem <strong>tidak akan</strong> menambahkan data contoh secara otomatis.
+              </span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <label className="block text-xs font-bold text-slate-700">
+                Ketik teks di bawah untuk mengonfirmasi:
+              </label>
+              <div className="text-xs font-mono font-black text-rose-600 bg-white p-2 rounded-lg border border-rose-200 text-center select-all">
+                HAPUS DATABASE
+              </div>
+              <input
+                type="text"
+                value={deleteSafetyInput}
+                onChange={(e) => setDeleteSafetyInput(e.target.value)}
+                placeholder="Ketik HAPUS DATABASE di sini"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsConfirmDeleteOpen(false);
+                  setDeleteSafetyInput('');
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleteSafetyInput.trim() !== 'HAPUS DATABASE'}
+                onClick={handleExecuteDelete}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold transition shadow-xs"
+              >
+                Konfirmasi Hapus Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Preview & Confirmation: Restore Database */}
+      {isRestoreModalOpen && restorePayload && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 animate-fade-in">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                <Upload className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Konfirmasi Pemulihan Database (Restore)</h3>
+                <p className="text-xs text-indigo-700 font-semibold">
+                  Ditemukan {restorePayload.records?.length || 0} baris data petani dalam file
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+              <div className="flex justify-between">
+                <span>Versi Cadangan:</span>
+                <strong className="font-mono">{restorePayload.version || '1.0.0'}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Tanggal Ekspor Cadangan:</span>
+                <strong>{restorePayload.exportedAt ? new Date(restorePayload.exportedAt).toLocaleString('id-ID') : '-'}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Diekspor Oleh:</span>
+                <strong className="text-emerald-800">{restorePayload.exportedBy || 'User'}</strong>
+              </div>
+            </div>
+
+            {/* Restore Mode Choice */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-700">Pilih Metode Pemulihan:</label>
+              <div className="space-y-1.5">
+                <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={restoreReplaceMode}
+                    onChange={() => setRestoreReplaceMode(true)}
+                    className="text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Gantikan Seluruh Data (Replace All)</div>
+                    <div className="text-[11px] text-slate-500">
+                      Hapus data yang ada sekarang dan gantikan seluruhnya dengan data dari file ini ({restorePayload.records?.length} record).
+                    </div>
+                  </div>
+                </label>
+
+                <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={!restoreReplaceMode}
+                    onChange={() => setRestoreReplaceMode(false)}
+                    className="text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Gabungkan / Tambahkan ke Data yang Ada (Append)</div>
+                    <div className="text-[11px] text-slate-500">
+                      Pertahankan data lama ({records.length} record) dan sisipkan record baru dari file backup.
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRestoreModalOpen(false);
+                  setRestorePayload(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteRestore}
+                className="px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold transition shadow-xs"
+              >
+                Pulihkan Data Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,869 @@
+import * as XLSX from 'xlsx';
+import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
+import { WilayahSummary } from './analytics';
+import { resolveKiosName } from './kiosUtils';
+
+// Standard 34-column header format of e-RDKK as specified:
+// Nama Penyuluh, Kode Desa, Kode Kios Pengecer, Nama Kios Pengecer, Gapoktan, Nama Poktan, Nama Petani, KTP, Tempat Lahir, Tanggal Lahir, Nama Ibu Kandung, Alamat, Subsektor, Komoditas MT1, Luas Lahan (Ha) MT1, Pupuk Urea (Kg) MT1, Pupuk NPK (Kg) MT1, Pupuk NPK Formula (Kg) MT1, Pupuk Organik (Kg) MT1, Pupuk ZA (Kg) MT1, Komoditas MT2, Luas Lahan (Ha) MT2, Pupuk Urea (Kg) MT2, Pupuk NPK (Kg) MT2, Pupuk NPK Formula (Kg) MT2, Pupuk Organik (Kg) MT2, Pupuk ZA (Kg) MT2, Komoditas MT3, Luas Lahan (Ha) MT3, Pupuk Urea (Kg) MT3, Pupuk NPK (Kg) MT3, Pupuk NPK Formula (Kg) MT3, Pupuk Organik (Kg) MT3, Pupuk ZA (Kg) MT3
+export const ERDKK_STANDARD_HEADERS = [
+  'Nama Penyuluh',
+  'Kode Desa',
+  'Kode Kios Pengecer',
+  'Nama Kios Pengecer',
+  'Gapoktan',
+  'Nama Poktan',
+  'Nama Petani',
+  'KTP',
+  'Tempat Lahir',
+  'Tanggal Lahir',
+  'Nama Ibu Kandung',
+  'Alamat',
+  'Subsektor',
+  // MT1
+  'Komoditas MT1',
+  'Luas Lahan (Ha) MT1',
+  'Pupuk Urea (Kg) MT1',
+  'Pupuk NPK (Kg) MT1',
+  'Pupuk NPK Formula (Kg) MT1',
+  'Pupuk Organik (Kg) MT1',
+  'Pupuk ZA (Kg) MT1',
+  // MT2
+  'Komoditas MT2',
+  'Luas Lahan (Ha) MT2',
+  'Pupuk Urea (Kg) MT2',
+  'Pupuk NPK (Kg) MT2',
+  'Pupuk NPK Formula (Kg) MT2',
+  'Pupuk Organik (Kg) MT2',
+  'Pupuk ZA (Kg) MT2',
+  // MT3
+  'Komoditas MT3',
+  'Luas Lahan (Ha) MT3',
+  'Pupuk Urea (Kg) MT3',
+  'Pupuk NPK (Kg) MT3',
+  'Pupuk NPK Formula (Kg) MT3',
+  'Pupuk Organik (Kg) MT3',
+  'Pupuk ZA (Kg) MT3',
+];
+
+export const EXCEL_HEADERS = [
+  'Kabupaten',
+  'Kecamatan',
+  'Nama Penyuluh',
+  'Kode Desa',
+  'Kode Kios Pengecer',
+  'Nama Kios Pengecer',
+  'Gapoktan',
+  'Nama Poktan',
+  'Nama Petani',
+  'KTP',
+  'Tempat Lahir',
+  'Tanggal Lahir',
+  'Nama Ibu Kandung',
+  'Alamat',
+  'Subsektor',
+  // MT1
+  'Komoditas MT1',
+  'Luas Lahan (Ha) MT1',
+  'Pupuk Urea (Kg) MT1',
+  'Pupuk NPK (Kg) MT1',
+  'Pupuk NPK Formula (Kg) MT1',
+  'Pupuk Organik (Kg) MT1',
+  'Pupuk ZA (Kg) MT1',
+  // MT2
+  'Komoditas MT2',
+  'Luas Lahan (Ha) MT2',
+  'Pupuk Urea (Kg) MT2',
+  'Pupuk NPK (Kg) MT2',
+  'Pupuk NPK Formula (Kg) MT2',
+  'Pupuk Organik (Kg) MT2',
+  'Pupuk ZA (Kg) MT2',
+  // MT3
+  'Komoditas MT3',
+  'Luas Lahan (Ha) MT3',
+  'Pupuk Urea (Kg) MT3',
+  'Pupuk NPK (Kg) MT3',
+  'Pupuk NPK Formula (Kg) MT3',
+  'Pupuk Organik (Kg) MT3',
+  'Pupuk ZA (Kg) MT3',
+];
+
+export function exportMasterDataToExcel(records: PetaniRecord[], fileName = 'Master_Data_Pupuk_Subsidi.xlsx') {
+  const dataRows = records.map((r) => [
+    r.kabupaten || '',
+    r.kecamatan || '',
+    r.namaPenyuluh,
+    r.kodeDesa,
+    r.kodeKios,
+    r.namaKios,
+    r.gapoktan,
+    r.namaPoktan,
+    r.namaPetani,
+    r.ktp,
+    r.tempatLahir,
+    r.tanggalLahir,
+    r.namaIbuKandung,
+    r.alamat,
+    r.subsektor,
+    // MT1
+    r.komoditasMT1,
+    r.luasLahanMT1,
+    r.pupukUreaMT1,
+    r.pupukNpkMT1,
+    r.pupukNpkFormulaMT1,
+    r.pupukOrganikMT1,
+    r.pupukZaMT1,
+    // MT2
+    r.komoditasMT2,
+    r.luasLahanMT2,
+    r.pupukUreaMT2,
+    r.pupukNpkMT2,
+    r.pupukNpkFormulaMT2,
+    r.pupukOrganikMT2,
+    r.pupukZaMT2,
+    // MT3
+    r.komoditasMT3,
+    r.luasLahanMT3,
+    r.pupukUreaMT3,
+    r.pupukNpkMT3,
+    r.pupukNpkFormulaMT3,
+    r.pupukOrganikMT3,
+    r.pupukZaMT3,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...dataRows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Master Data Petani');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportAuditReportToExcel(farmers: FarmerAggregated[], fileName = 'Laporan_Audit_Anomali_NIK.xlsx') {
+  const headers = [
+    'NIK / No KTP',
+    'Nama Petani',
+    'Status Anomali',
+    'Jumlah Poktan',
+    'Daftar Poktan',
+    'Jumlah Kios',
+    'Daftar Kios Pengecer',
+    'Jumlah Record Duplikat',
+    'Maks Luas Lahan (Ha)',
+    'Total Urea 1 Thn (Kg)',
+    'Total NPK 1 Thn (Kg)',
+    'Total NPK Formula 1 Thn (Kg)',
+    'Total Organik 1 Thn (Kg)',
+    'Total ZA 1 Thn (Kg)',
+    'Grand Total Pupuk (Kg)',
+    'Rincian Catatan Indikasi Anomali',
+  ];
+
+  const rows = farmers.map((f) => {
+    let statusText = 'Normal';
+    if (f.isMultiPoktan && f.isMultiKios) statusText = 'Multi-Poktan & Multi-Kios';
+    else if (f.isMultiPoktan) statusText = 'Multi-Poktan';
+    else if (f.isMultiKios) statusText = 'Multi-Kios';
+    else if (f.isDuplicateEntry) statusText = 'Duplikasi Data';
+    else if (f.isExceedingMaxLand) statusText = 'Lahan > 2 Ha';
+
+    return [
+      f.ktp,
+      f.namaPetani,
+      statusText,
+      f.poktanList.length,
+      f.poktanList.join('; '),
+      f.kiosList.length,
+      f.kiosList.map((k) => `${k.nama} (${k.kode})`).join('; '),
+      f.records.length,
+      f.maxLuasLahanMT,
+      f.totalUrea1Tahun,
+      f.totalNpk1Tahun,
+      f.totalNpkFormula1Tahun,
+      f.totalOrganik1Tahun,
+      f.totalZa1Tahun,
+      f.grandTotalPupuk1Tahun,
+      f.anomalyReasons.join(' | ') || 'Data terverifikasi valid',
+    ];
+  });
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Hasil Audit Integritas Data');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName = 'Rekapitulasi_Alokasi_1Tahun_By_NIK.xlsx') {
+  const headers = [
+    'No KTP (NIK)',
+    'Nama Petani',
+    'Kabupaten',
+    'Kecamatan',
+    'Nama Ibu Kandung',
+    'Desa',
+    'Poktan',
+    'Kios Pengecer',
+    'Komoditas Terdaftar',
+    // MT1
+    'Luas MT1 (Ha)',
+    'Urea MT1 (Kg)',
+    'NPK MT1 (Kg)',
+    'NPK Form MT1 (Kg)',
+    'Organik MT1 (Kg)',
+    'ZA MT1 (Kg)',
+    'Total MT1 (Kg)',
+    // MT2
+    'Luas MT2 (Ha)',
+    'Urea MT2 (Kg)',
+    'NPK MT2 (Kg)',
+    'NPK Form MT2 (Kg)',
+    'Organik MT2 (Kg)',
+    'ZA MT2 (Kg)',
+    'Total MT2 (Kg)',
+    // MT3
+    'Luas MT3 (Ha)',
+    'Urea MT3 (Kg)',
+    'NPK MT3 (Kg)',
+    'NPK Form MT3 (Kg)',
+    'Organik MT3 (Kg)',
+    'ZA MT3 (Kg)',
+    'Total MT3 (Kg)',
+    // 1 Tahun Total
+    'Total Urea 1 Thn (Kg)',
+    'Total NPK 1 Thn (Kg)',
+    'Total NPK Form 1 Thn (Kg)',
+    'Total Organik 1 Thn (Kg)',
+    'Total ZA 1 Thn (Kg)',
+    'GRAND TOTAL 1 THN (Kg)',
+  ];
+
+  const rows = farmers.map((f) => [
+    f.ktp,
+    f.namaPetani,
+    f.kabupatenList.join(', '),
+    f.kecamatanList.join(', '),
+    f.namaIbuKandung,
+    f.desaList.join(', '),
+    f.poktanList.join(', '),
+    f.kiosList.map((k) => k.nama).join(', '),
+    f.komoditasList.join(', '),
+    // MT1
+    f.totalLuasLahanMT1,
+    f.ureaMT1,
+    f.npkMT1,
+    f.npkFormulaMT1,
+    f.organikMT1,
+    f.zaMT1,
+    f.totalMT1,
+    // MT2
+    f.totalLuasLahanMT2,
+    f.ureaMT2,
+    f.npkMT2,
+    f.npkFormulaMT2,
+    f.organikMT2,
+    f.zaMT2,
+    f.totalMT2,
+    // MT3
+    f.totalLuasLahanMT3,
+    f.ureaMT3,
+    f.npkMT3,
+    f.npkFormulaMT3,
+    f.organikMT3,
+    f.zaMT3,
+    f.totalMT3,
+    // 1 Tahun
+    f.totalUrea1Tahun,
+    f.totalNpk1Tahun,
+    f.totalNpkFormula1Tahun,
+    f.totalOrganik1Tahun,
+    f.totalZa1Tahun,
+    f.grandTotalPupuk1Tahun,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap 1 Tahun Per Petani');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportRekapWilayahToExcel(wilayahList: WilayahSummary[], fileName = 'Rekapitulasi_Alokasi_Per_Wilayah.xlsx') {
+  const headers = [
+    'Kabupaten',
+    'Kecamatan',
+    'Total Petani (NIK)',
+    'Total Desa',
+    'Total Poktan',
+    'Total Kios Pengecer',
+    'Maks Luas Lahan (Ha)',
+    'Total Urea (Kg)',
+    'Total NPK (Kg)',
+    'Total NPK Formula (Kg)',
+    'Total Organik (Kg)',
+    'Total ZA (Kg)',
+    'Grand Total Pupuk (Kg)',
+  ];
+
+  const rows = wilayahList.map((w) => [
+    w.kabupaten,
+    w.kecamatan,
+    w.totalPetani,
+    w.totalDesa,
+    w.totalPoktan,
+    w.totalKios,
+    w.totalLuasHa,
+    w.ureaKg,
+    w.npkKg,
+    w.npkFormulaKg,
+    w.organikKg,
+    w.zaKg,
+    w.totalPupukKg,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Wilayah');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function downloadEmptyTemplate(fileName = 'Template_eRDKK_Pupuk_Subsidi_34_Kolom.xlsx') {
+  // Official standard 34 columns of e-RDKK
+  const sampleRow = [
+    'Budi Santoso, S.P.',
+    '32.15.08.2001',
+    'KS-001',
+    'UD Tani Mandiri Sejahtera',
+    'Gapoktan Harapan Mulya',
+    'Poktan Makmur I',
+    'Sutisna',
+    '3215080101800001',
+    'Karawang',
+    '1980-01-01',
+    'Siti Rohmah',
+    'Ds. Sukamaju RT 01/RW 02',
+    'Tanaman Pangan',
+    // MT1
+    'Padi', 1.00, 200, 150, 0, 300, 0,
+    // MT2
+    'Padi', 1.00, 200, 150, 0, 300, 0,
+    // MT3
+    'Jagung', 0.80, 160, 120, 0, 200, 0,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet([ERDKK_STANDARD_HEADERS, sampleRow]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Master e-RDKK (34 Kolom)');
+  XLSX.writeFile(workbook, fileName);
+}
+
+// Smart parser for Excel/CSV file upload (supports both standard 34 columns e-RDKK & 36 columns with Kab/Kec)
+export async function parseExcelOrCsvFile(
+  file: File,
+  defaultKabupaten = '',
+  defaultKecamatan = ''
+): Promise<PetaniRecord[]> {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[sheetName];
+  const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+  if (!rawData || rawData.length < 2) {
+    throw new Error('File tidak memiliki data atau tidak memiliki baris header.');
+  }
+
+  const rawHeaders = rawData[0].map((h: any) => String(h || '').trim().toLowerCase());
+
+  // Check if standard 34-column e-RDKK format (as specified in standard order)
+  const isStandard34Columns =
+    rawHeaders.length >= 34 &&
+    (rawHeaders[0].includes('penyuluh') || rawHeaders[0] === 'nama penyuluh') &&
+    (rawHeaders[1].includes('desa') || rawHeaders[1] === 'kode desa');
+
+  let idxKabupaten = -1;
+  let idxKecamatan = -1;
+  let idxNamaPenyuluh = -1;
+  let idxKodeDesa = -1;
+  let idxKodeKios = -1;
+  let idxNamaKios = -1;
+  let idxGapoktan = -1;
+  let idxNamaPoktan = -1;
+  let idxNamaPetani = -1;
+  let idxKtp = -1;
+  let idxTempatLahir = -1;
+  let idxTanggalLahir = -1;
+  let idxNamaIbuKandung = -1;
+  let idxAlamat = -1;
+  let idxSubsektor = -1;
+
+  let idxKomoditasMT1 = -1;
+  let idxLuasLahanMT1 = -1;
+  let idxUreaMT1 = -1;
+  let idxNpkMT1 = -1;
+  let idxNpkFormulaMT1 = -1;
+  let idxOrganikMT1 = -1;
+  let idxZaMT1 = -1;
+
+  let idxKomoditasMT2 = -1;
+  let idxLuasLahanMT2 = -1;
+  let idxUreaMT2 = -1;
+  let idxNpkMT2 = -1;
+  let idxNpkFormulaMT2 = -1;
+  let idxOrganikMT2 = -1;
+  let idxZaMT2 = -1;
+
+  let idxKomoditasMT3 = -1;
+  let idxLuasLahanMT3 = -1;
+  let idxUreaMT3 = -1;
+  let idxNpkMT3 = -1;
+  let idxNpkFormulaMT3 = -1;
+  let idxOrganikMT3 = -1;
+  let idxZaMT3 = -1;
+
+  if (isStandard34Columns) {
+    // Exact standard 34-column mapping:
+    // 0: Nama Penyuluh, 1: Kode Desa, 2: Kode Kios Pengecer, 3: Nama Kios Pengecer (Nama PPTS),
+    // 4: Gapoktan, 5: Nama Poktan, 6: Nama Petani, 7: KTP, 8: Tempat Lahir, 9: Tanggal Lahir,
+    // 10: Nama Ibu Kandung, 11: Alamat, 12: Subsektor,
+    // MT1: 13: Komoditas, 14: Luas, 15: Urea, 16: NPK, 17: NPK Formula, 18: Organik, 19: ZA
+    // MT2: 20: Komoditas, 21: Luas, 22: Urea, 23: NPK, 24: NPK Formula, 25: Organik, 26: ZA
+    // MT3: 27: Komoditas, 28: Luas, 29: Urea, 30: NPK, 31: NPK Formula, 32: Organik, 33: ZA
+    idxNamaPenyuluh = 0;
+    idxKodeDesa = 1;
+    idxKodeKios = 2;
+    idxNamaKios = 3;
+    idxGapoktan = 4;
+    idxNamaPoktan = 5;
+    idxNamaPetani = 6;
+    idxKtp = 7;
+    idxTempatLahir = 8;
+    idxTanggalLahir = 9;
+    idxNamaIbuKandung = 10;
+    idxAlamat = 11;
+    idxSubsektor = 12;
+
+    idxKomoditasMT1 = 13;
+    idxLuasLahanMT1 = 14;
+    idxUreaMT1 = 15;
+    idxNpkMT1 = 16;
+    idxNpkFormulaMT1 = 17;
+    idxOrganikMT1 = 18;
+    idxZaMT1 = 19;
+
+    idxKomoditasMT2 = 20;
+    idxLuasLahanMT2 = 21;
+    idxUreaMT2 = 22;
+    idxNpkMT2 = 23;
+    idxNpkFormulaMT2 = 24;
+    idxOrganikMT2 = 25;
+    idxZaMT2 = 26;
+
+    idxKomoditasMT3 = 27;
+    idxLuasLahanMT3 = 28;
+    idxUreaMT3 = 29;
+    idxNpkMT3 = 30;
+    idxNpkFormulaMT3 = 31;
+    idxOrganikMT3 = 32;
+    idxZaMT3 = 33;
+  } else {
+    // Smart keyword matching with exact match priority and collision prevention
+    const findExact = (keywords: string[]): number =>
+      rawHeaders.findIndex((h) => keywords.some((k) => h === k));
+
+    const findSmart = (exactKeys: string[], partialKeys: string[] = []): number => {
+      const e = findExact(exactKeys);
+      if (e !== -1) return e;
+      return rawHeaders.findIndex((h) => partialKeys.some((k) => h.includes(k)));
+    };
+
+    idxKabupaten = findSmart(['kabupaten', 'nama kabupaten', 'kab'], ['kabupaten', 'kab']);
+    idxKecamatan = findSmart(['kecamatan', 'nama kecamatan', 'kec'], ['kecamatan', 'kec']);
+    idxNamaPenyuluh = findSmart(['nama penyuluh', 'penyuluh'], ['penyuluh']);
+    idxKodeDesa = findSmart(['kode desa', 'kodedesa'], ['kode desa', 'kodedesa']);
+    if (idxKodeDesa === -1) {
+      idxKodeDesa = rawHeaders.findIndex((h) => h === 'desa');
+    }
+
+    // Distinguish Kode Kios vs Nama Kios (PPTS)
+    idxKodeKios = findSmart(
+      ['kode kios pengecer', 'kode kios', 'kode_kios', 'kode pengecer', 'kode ppts'],
+      ['kode kios', 'kode pengecer', 'kode ppts']
+    );
+    idxNamaKios = rawHeaders.findIndex(
+      (h) =>
+        (h === 'nama kios pengecer' ||
+          h === 'nama kios' ||
+          h === 'nama ppts' ||
+          h === 'kios pengecer' ||
+          h === 'nama kios pengecer (ppts)' ||
+          h === 'kios') &&
+        !h.includes('kode')
+    );
+    if (idxNamaKios === -1) {
+      idxNamaKios = rawHeaders.findIndex(
+        (h) => (h.includes('kios') || h.includes('ppts')) && !h.includes('kode')
+      );
+    }
+
+    // Distinguish Gapoktan vs Nama Poktan (Nama Poktan = Nama Poktan atau Kelompok tani)
+    idxGapoktan = findSmart(['gapoktan', 'gabungan kelompok tani'], ['gapoktan']);
+    idxNamaPoktan = rawHeaders.findIndex(
+      (h) =>
+        (h === 'nama poktan' ||
+          h === 'nama poktan atau kelompok tani' ||
+          h === 'nama kelompok tani' ||
+          h === 'kelompok tani' ||
+          h === 'poktan') &&
+        !h.includes('gapoktan')
+    );
+    if (idxNamaPoktan === -1) {
+      idxNamaPoktan = rawHeaders.findIndex(
+        (h) => (h.includes('poktan') || h.includes('kelompok tani')) && !h.includes('gapoktan')
+      );
+    }
+
+    idxNamaPetani = findSmart(['nama petani', 'nama lengkap', 'petani'], ['nama petani']);
+    idxKtp = findSmart(['ktp', 'nik', 'no ktp', 'noktp', 'no. ktp', 'nomor ktp'], ['ktp', 'nik']);
+    idxTempatLahir = findSmart(['tempat lahir', 'tmp lahir', 'tmpt lahir'], ['tempat lahir']);
+    idxTanggalLahir = findSmart(['tanggal lahir', 'tgl lahir', 'tgllahir'], ['tanggal lahir', 'tgl lahir']);
+    idxNamaIbuKandung = findSmart(['nama ibu kandung', 'ibu kandung', 'nama ibu'], ['ibu kandung', 'nama ibu']);
+    idxAlamat = findSmart(['alamat'], ['alamat']);
+    idxSubsektor = findSmart(['subsektor', 'sub sektor'], ['subsektor', 'sub sektor']);
+
+    // Helper for MT match
+    const findMTIdx = (prefix: string, mtNum: string): number => {
+      return rawHeaders.findIndex((h) => {
+        const isMt = h.includes(`mt${mtNum}`) || h.includes(`mt ${mtNum}`) || h.includes(`musim ${mtNum}`);
+        if (!isMt) return false;
+        if (prefix === 'npk') {
+          return h.includes('npk') && !h.includes('formula') && !h.includes('khusus');
+        }
+        if (prefix === 'formula') {
+          return h.includes('formula') || h.includes('khusus');
+        }
+        return h.includes(prefix.toLowerCase());
+      });
+    };
+
+    idxKomoditasMT1 = findMTIdx('komoditas', '1');
+    idxLuasLahanMT1 = findMTIdx('luas', '1');
+    idxUreaMT1 = findMTIdx('urea', '1');
+    idxNpkMT1 = findMTIdx('npk', '1');
+    idxNpkFormulaMT1 = findMTIdx('formula', '1');
+    idxOrganikMT1 = findMTIdx('organik', '1');
+    idxZaMT1 = findMTIdx('za', '1');
+
+    idxKomoditasMT2 = findMTIdx('komoditas', '2');
+    idxLuasLahanMT2 = findMTIdx('luas', '2');
+    idxUreaMT2 = findMTIdx('urea', '2');
+    idxNpkMT2 = findMTIdx('npk', '2');
+    idxNpkFormulaMT2 = findMTIdx('formula', '2');
+    idxOrganikMT2 = findMTIdx('organik', '2');
+    idxZaMT2 = findMTIdx('za', '2');
+
+    idxKomoditasMT3 = findMTIdx('komoditas', '3');
+    idxLuasLahanMT3 = findMTIdx('luas', '3');
+    idxUreaMT3 = findMTIdx('urea', '3');
+    idxNpkMT3 = findMTIdx('npk', '3');
+    idxNpkFormulaMT3 = findMTIdx('formula', '3');
+    idxOrganikMT3 = findMTIdx('organik', '3');
+    idxZaMT3 = findMTIdx('za', '3');
+  }
+
+  const parsedRecords: PetaniRecord[] = [];
+
+  for (let i = 1; i < rawData.length; i++) {
+    const row = rawData[i];
+    if (!row || row.length === 0 || row.every((c) => c === '' || c === undefined || c === null)) {
+      continue;
+    }
+
+    const val = (idx: number, fallback = '') => (idx >= 0 && row[idx] !== undefined ? String(row[idx]).trim() : fallback);
+    const num = (idx: number, fallback = 0) => {
+      if (idx < 0 || row[idx] === undefined || row[idx] === '') return fallback;
+      const parsed = parseFloat(String(row[idx]).replace(',', '.').replace(/[^\d.-]/g, ''));
+      return isNaN(parsed) ? fallback : parsed;
+    };
+
+    const ktpVal = val(idxKtp).replace(/[^\d]/g, '');
+    const namaVal = val(idxNamaPetani);
+
+    // Skip row if no name and no NIK
+    if (!ktpVal && !namaVal) continue;
+
+    parsedRecords.push({
+      id: 'imp-' + Date.now() + '-' + i,
+      kabupaten: val(idxKabupaten, defaultKabupaten).trim() || defaultKabupaten,
+      kecamatan: val(idxKecamatan, defaultKecamatan).trim() || defaultKecamatan,
+      namaPenyuluh: val(idxNamaPenyuluh, 'Penyuluh Wilayah'),
+      kodeDesa: val(idxKodeDesa),
+      kodeKios: val(idxKodeKios),
+      namaKios: resolveKiosName(val(idxKodeKios), val(idxNamaKios)),
+      gapoktan: val(idxGapoktan),
+      namaPoktan: val(idxNamaPoktan, 'Poktan Umum'),
+      namaPetani: namaVal,
+      ktp: ktpVal,
+      tempatLahir: val(idxTempatLahir),
+      tanggalLahir: val(idxTanggalLahir),
+      namaIbuKandung: val(idxNamaIbuKandung),
+      alamat: val(idxAlamat),
+      subsektor: val(idxSubsektor, 'Tanaman Pangan'),
+
+      komoditasMT1: val(idxKomoditasMT1, 'Padi'),
+      luasLahanMT1: num(idxLuasLahanMT1),
+      pupukUreaMT1: num(idxUreaMT1),
+      pupukNpkMT1: num(idxNpkMT1),
+      pupukNpkFormulaMT1: num(idxNpkFormulaMT1),
+      pupukOrganikMT1: num(idxOrganikMT1),
+      pupukZaMT1: num(idxZaMT1),
+
+      komoditasMT2: val(idxKomoditasMT2, 'Padi'),
+      luasLahanMT2: num(idxLuasLahanMT2),
+      pupukUreaMT2: num(idxUreaMT2),
+      pupukNpkMT2: num(idxNpkMT2),
+      pupukNpkFormulaMT2: num(idxNpkFormulaMT2),
+      pupukOrganikMT2: num(idxOrganikMT2),
+      pupukZaMT2: num(idxZaMT2),
+
+      komoditasMT3: val(idxKomoditasMT3),
+      luasLahanMT3: num(idxLuasLahanMT3),
+      pupukUreaMT3: num(idxUreaMT3),
+      pupukNpkMT3: num(idxNpkMT3),
+      pupukNpkFormulaMT3: num(idxNpkFormulaMT3),
+      pupukOrganikMT3: num(idxOrganikMT3),
+      pupukZaMT3: num(idxZaMT3),
+
+      statusVerifikasi: 'valid',
+    });
+  }
+
+  return parsedRecords;
+}
+
+export interface RekapPoktanRow {
+  namaPoktan: string;
+  gapoktan: string;
+  desa: string;
+  kecamatan: string;
+  kabupaten: string;
+  totalPetani: number;
+  totalLuasHa: number;
+  urea: number;
+  npk: number;
+  npkFormula: number;
+  organik: number;
+  za: number;
+  total: number;
+}
+
+export function exportRekapPoktanToExcel(
+  poktanList: RekapPoktanRow[],
+  fileName = 'Rekapitulasi_Alokasi_Per_Nama_Poktan.xlsx'
+) {
+  const headers = [
+    'No',
+    'Nama Kelompok Tani (Poktan)',
+    'Gapoktan',
+    'Desa',
+    'Kecamatan',
+    'Kabupaten',
+    'Jumlah Petani (NIK)',
+    'Total Luas Lahan (Ha)',
+    'Alokasi Urea (Kg)',
+    'Alokasi NPK (Kg)',
+    'Alokasi NPK Formula (Kg)',
+    'Alokasi Organik (Kg)',
+    'Alokasi ZA (Kg)',
+    'Grand Total Pupuk (Kg)',
+  ];
+
+  const rows = poktanList.map((p, idx) => [
+    idx + 1,
+    p.namaPoktan,
+    p.gapoktan || '-',
+    p.desa || '-',
+    p.kecamatan || '-',
+    p.kabupaten || '-',
+    p.totalPetani,
+    p.totalLuasHa,
+    p.urea,
+    p.npk,
+    p.npkFormula,
+    p.organik,
+    p.za,
+    p.total,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Poktan');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export interface RekapKiosRow {
+  kode: string;
+  nama: string;
+  desa: string;
+  totalPetani: number;
+  urea: number;
+  npk: number;
+  npkFormula: number;
+  organik: number;
+  za: number;
+  total: number;
+}
+
+export function exportRekapKiosToExcel(
+  kiosList: RekapKiosRow[],
+  fileName = 'Rekapitulasi_Kios_Pengecer_Resmi_PPTS.xlsx'
+) {
+  const headers = [
+    'No',
+    'Kode Pengecer Resmi (PPTS)',
+    'Nama Kios Pengecer (PPTS)',
+    'Desa Cakupan',
+    'Petani Dilayani (NIK)',
+    'Alokasi Urea (Kg)',
+    'Alokasi NPK (Kg)',
+    'Alokasi NPK Formula (Kg)',
+    'Alokasi Organik (Kg)',
+    'Alokasi ZA (Kg)',
+    'Total Kuota Kios (Kg)',
+  ];
+
+  const rows = kiosList.map((k, idx) => [
+    idx + 1,
+    k.kode,
+    k.nama,
+    k.desa || '-',
+    k.totalPetani,
+    k.urea,
+    k.npk,
+    k.npkFormula,
+    k.organik,
+    k.za,
+    k.total,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Kios PPTS');
+  XLSX.writeFile(workbook, fileName);
+}
+
+export interface MonitoringExportRow {
+  nik: string;
+  namaPetani: string;
+  namaKios: string;
+  kodeKios: string;
+  namaPoktan: string;
+  desa: string;
+  musimTanam: string;
+  // Alokasi e-RDKK
+  alokasiUrea: number;
+  alokasiNpk: number;
+  alokasiZa: number;
+  alokasiSp36: number;
+  alokasiOrganik: number;
+  alokasiOrganikCair: number;
+  alokasiNpkFormula: number;
+  totalAlokasi: number;
+  // Tebus Kartu Tani
+  ktUrea: number;
+  ktNpk: number;
+  ktTotal: number;
+  // Tebus i-Pubers
+  ipUrea: number;
+  ipNpk: number;
+  ipTotal: number;
+  // Total Tebus
+  totalTebusUrea: number;
+  totalTebusNpk: number;
+  totalTebusZa: number;
+  totalTebusSp36: number;
+  totalTebusOrganik: number;
+  totalTebusOrganikCair: number;
+  totalTebusNpkFormula: number;
+  grandTotalTebus: number;
+  // Sisa Kuota
+  sisaUrea: number;
+  sisaNpk: number;
+  sisaTotal: number;
+  // Status
+  status: string;
+  keterangan: string;
+}
+
+export function exportMonitoringTransaksiToExcel(
+  items: MonitoringExportRow[],
+  fileName = 'Monitoring_Transaksi_Petani_vs_eRDKK.xlsx'
+) {
+  const headers = [
+    'No',
+    'NIK Petani',
+    'Nama Petani',
+    'Kode Kios PPTS',
+    'Nama Kios Pengecer',
+    'Kelompok Tani (Poktan)',
+    'Desa',
+    'Musim Tanam',
+    'Alokasi Urea (Kg)',
+    'Alokasi NPK (Kg)',
+    'Alokasi ZA (Kg)',
+    'Alokasi SP36 (Kg)',
+    'Alokasi Organik (Kg)',
+    'Alokasi Organik Cair (L/Kg)',
+    'Alokasi NPK Formula (Kg)',
+    'TOTAL ALOKASI e-RDKK (Kg)',
+    'Tebus Kartu Tani (Kg)',
+    'Tebus i-Pubers (Kg)',
+    'Total Tebus Urea (Kg)',
+    'Total Tebus NPK (Kg)',
+    'Total Tebus ZA (Kg)',
+    'Total Tebus SP36 (Kg)',
+    'Total Tebus Organik (Kg)',
+    'Total Tebus Organik Cair (L/Kg)',
+    'Total Tebus NPK Formula (Kg)',
+    'GRAND TOTAL REALISASI TEBUS (Kg)',
+    'Sisa Kuota Urea (Kg)',
+    'Sisa Kuota NPK (Kg)',
+    'SISA TOTAL ALOKASI (Kg)',
+    'Status Penebusan',
+    'Keterangan Over-quota',
+  ];
+
+  const rows = items.map((r, idx) => [
+    idx + 1,
+    r.nik,
+    r.namaPetani,
+    r.kodeKios || '-',
+    r.namaKios || '-',
+    r.namaPoktan || '-',
+    r.desa || '-',
+    r.musimTanam,
+    r.alokasiUrea,
+    r.alokasiNpk,
+    r.alokasiZa,
+    r.alokasiSp36,
+    r.alokasiOrganik,
+    r.alokasiOrganikCair,
+    r.alokasiNpkFormula,
+    r.totalAlokasi,
+    r.ktTotal,
+    r.ipTotal,
+    r.totalTebusUrea,
+    r.totalTebusNpk,
+    r.totalTebusZa,
+    r.totalTebusSp36,
+    r.totalTebusOrganik,
+    r.totalTebusOrganikCair,
+    r.totalTebusNpkFormula,
+    r.grandTotalTebus,
+    r.sisaUrea,
+    r.sisaNpk,
+    r.sisaTotal,
+    r.status,
+    r.keterangan || '-',
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Monitoring Transaksi eRDKK');
+  XLSX.writeFile(workbook, fileName);
+}

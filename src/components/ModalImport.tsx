@@ -1,0 +1,364 @@
+import React, { useState, useRef } from 'react';
+import {
+  X,
+  Upload,
+  FileSpreadsheet,
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Download,
+  MapPin,
+  Building2,
+} from 'lucide-react';
+import { PetaniRecord } from '../types/fertilizer';
+import { parseExcelOrCsvFile, downloadEmptyTemplate } from '../utils/excelHandler';
+import { resolveKiosName } from '../utils/kiosUtils';
+
+interface ModalImportProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onImportComplete: (records: PetaniRecord[], replaceMode: boolean) => void;
+}
+
+export const ModalImport: React.FC<ModalImportProps> = ({
+  isOpen,
+  onClose,
+  onImportComplete,
+}) => {
+  const [namaKabupaten, setNamaKabupaten] = useState('Kabupaten Karawang');
+  const [namaKecamatan, setNamaKecamatan] = useState('Kecamatan Rawamerta');
+  const [file, setFile] = useState<File | null>(null);
+  const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [replaceMode, setReplaceMode] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const processFile = async (selectedFile: File, kab: string, kec: string) => {
+    setErrorMsg('');
+    setIsProcessing(true);
+
+    try {
+      const records = await parseExcelOrCsvFile(selectedFile, kab.trim(), kec.trim());
+      if (records.length === 0) {
+        throw new Error('Tidak ada baris data valid yang berhasil dibaca.');
+      }
+      setPreviewRecords(records);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal memproses file. Pastikan format kolom sesuai.');
+      setPreviewRecords([]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0];
+    if (!selected) return;
+    setFile(selected);
+    await processFile(selected, namaKabupaten, namaKecamatan);
+  };
+
+  const handleKabupatenChange = (val: string) => {
+    setNamaKabupaten(val);
+    if (previewRecords.length > 0) {
+      setPreviewRecords((prev) =>
+        prev.map((r) => ({
+          ...r,
+          kabupaten: val.trim() || r.kabupaten,
+        }))
+      );
+    }
+  };
+
+  const handleKecamatanChange = (val: string) => {
+    setNamaKecamatan(val);
+    if (previewRecords.length > 0) {
+      setPreviewRecords((prev) =>
+        prev.map((r) => ({
+          ...r,
+          kecamatan: val.trim() || r.kecamatan,
+        }))
+      );
+    }
+  };
+
+  const handleConfirmImport = () => {
+    if (previewRecords.length === 0) return;
+    // Ensure all records have assigned kabupaten and kecamatan
+    const finalizedRecords = previewRecords.map((r) => ({
+      ...r,
+      kabupaten: (r.kabupaten || namaKabupaten.trim() || 'Kabupaten Belum Ditentukan').trim(),
+      kecamatan: (r.kecamatan || namaKecamatan.trim() || 'Kecamatan Belum Ditentukan').trim(),
+    }));
+
+    onImportComplete(finalizedRecords, replaceMode);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+        {/* Header */}
+        <div className="p-5 bg-emerald-900 text-white flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-800 text-emerald-300">
+              <Upload className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">Import Data e-RDKK & Tambah Kecamatan</h3>
+              <p className="text-xs text-emerald-200">
+                Otomatis mendaftarkan Kecamatan baru dan memilah alokasi pupuk per Kabupaten & Kecamatan
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-emerald-200 hover:text-white flex items-center justify-center transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 overflow-y-auto space-y-5">
+          {/* Template helper banner */}
+          <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-extrabold text-slate-900">Format Resmi Standar e-RDKK (34 Kolom)</div>
+                <div className="text-[11px] text-slate-600">
+                  Mendukung template 34 kolom e-RDKK Kementan maupun file dengan kolom Kabupaten &amp; Kecamatan tambahan.
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => downloadEmptyTemplate()}
+              className="text-xs font-bold text-emerald-800 hover:text-emerald-950 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-100/90 hover:bg-emerald-200 border border-emerald-300/80 transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Unduh Template e-RDKK 34 Kolom</span>
+            </button>
+          </div>
+
+          {/* Mapping Guide Notice */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+            <div className="font-bold text-slate-800 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>Aturan Penyelarasan Kolom e-RDKK:</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1">
+              <div className="bg-white p-2 rounded-lg border border-slate-200">
+                <strong className="text-purple-700">Nama Kios Pengecer</strong> = <span className="font-semibold text-slate-800">Nama PPTS</span> (Pengecer Resmi)
+              </div>
+              <div className="bg-white p-2 rounded-lg border border-slate-200">
+                <strong className="text-emerald-700">Nama Poktan</strong> = <span className="font-semibold text-slate-800">Nama Poktan atau Kelompok tani</span>
+              </div>
+              <div className="bg-white p-2 rounded-lg border border-slate-200">
+                <strong className="text-blue-700">KTP</strong> = <span className="font-semibold text-slate-800">Nomor Induk Kependudukan (NIK 16 Digit)</span>
+              </div>
+              <div className="bg-white p-2 rounded-lg border border-slate-200">
+                <strong className="text-amber-700">MT1, MT2, MT3</strong> = <span className="font-semibold text-slate-800">5 Jenis Pupuk (Urea, NPK, NPK Formula, Organik, ZA)</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Form Wilayah: Nama Kabupaten & Nama Kecamatan */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <MapPin className="w-4 h-4 text-emerald-600" />
+              <span>Identitas Wilayah untuk Pemilahan Data</span>
+              <span className="text-[11px] font-normal text-slate-500">(Wajib diisi untuk pengelompokan rekapitulasi)</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Kabupaten <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    list="kabupaten-list"
+                    value={namaKabupaten}
+                    onChange={(e) => handleKabupatenChange(e.target.value)}
+                    placeholder="Contoh: Kabupaten Karawang"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <datalist id="kabupaten-list">
+                    <option value="Kabupaten Karawang" />
+                    <option value="Kabupaten Bandung" />
+                    <option value="Kabupaten Subang" />
+                    <option value="Kabupaten Indramayu" />
+                    <option value="Kabupaten Cirebon" />
+                    <option value="Kabupaten Garut" />
+                    <option value="Kabupaten Majalengka" />
+                    <option value="Kabupaten Cianjur" />
+                  </datalist>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Kecamatan <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    list="kecamatan-list"
+                    value={namaKecamatan}
+                    onChange={(e) => handleKecamatanChange(e.target.value)}
+                    placeholder="Contoh: Kecamatan Rawamerta"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <datalist id="kecamatan-list">
+                    <option value="Kecamatan Rawamerta" />
+                    <option value="Kecamatan Telagasari" />
+                    <option value="Kecamatan Majalaya" />
+                    <option value="Kecamatan Tempuran" />
+                    <option value="Kecamatan Cilamaya Wetan" />
+                    <option value="Kecamatan Lemahabang" />
+                    <option value="Kecamatan Ciparay" />
+                    <option value="Kecamatan Soreang" />
+                  </datalist>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 italic">
+              * Jika file Excel Anda sudah memiliki kolom "Kabupaten" dan "Kecamatan", nilai pada baris file akan diprioritaskan. Jika kolom tersebut kosong/tidak ada, data akan otomatis dipetakan ke Kabupaten &amp; Kecamatan di atas.
+            </p>
+          </div>
+
+          {/* Upload Drop Zone */}
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-7 text-center cursor-pointer bg-slate-50/50 hover:bg-emerald-50/30 transition group"
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx, .xls, .csv"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition">
+              <FileSpreadsheet className="w-6 h-6" />
+            </div>
+            <div className="text-sm font-bold text-slate-800">
+              {file ? file.name : 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'}
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              File memuat 34 kolom standar e-RDKK: Nama Petani, KTP, Poktan, Kios Pengecer (PPTS), Penyuluh, Desa, dan alokasi MT1-MT3.
+            </p>
+          </div>
+
+          {/* Error Message */}
+          {errorMsg && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Preview success message */}
+          {previewRecords.length > 0 && (
+            <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Berhasil Membaca {previewRecords.length} Baris Data Petani!</span>
+                </div>
+                <div className="text-[11px] px-2.5 py-1 rounded-md bg-emerald-200/70 text-emerald-900 font-semibold">
+                  Wilayah Target: {namaKabupaten || '-'} &bull; {namaKecamatan || '-'}
+                </div>
+              </div>
+
+              {/* Sample preview table with 34-column e-RDKK mapping */}
+              <div className="max-h-56 overflow-y-auto border border-emerald-200 rounded-lg bg-white shadow-xs">
+                <table className="w-full text-[11px] text-left">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0">
+                    <tr>
+                      <th className="p-2">No</th>
+                      <th className="p-2">KTP (NIK)</th>
+                      <th className="p-2">Nama Petani</th>
+                      <th className="p-2">Nama Kelompok Tani (Poktan)</th>
+                      <th className="p-2">Nama Kios Pengecer (PPTS)</th>
+                      <th className="p-2">Kode Desa</th>
+                      <th className="p-2">Penyuluh</th>
+                      <th className="p-2">Kabupaten / Kecamatan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {previewRecords.slice(0, 6).map((r, i) => (
+                      <tr key={i} className="hover:bg-slate-50">
+                        <td className="p-2 font-mono text-slate-400">{i + 1}</td>
+                        <td className="p-2 font-mono font-bold text-emerald-800">{r.ktp}</td>
+                        <td className="p-2 font-bold text-slate-800">{r.namaPetani}</td>
+                        <td className="p-2 text-slate-700">{r.namaPoktan}</td>
+                        <td className="p-2 text-slate-700">
+                          <div className="font-semibold text-slate-800">{resolveKiosName(r.kodeKios, r.namaKios)}</div>
+                          {r.kodeKios && <div className="text-[10px] text-purple-700 font-mono">Kode: {r.kodeKios}</div>}
+                        </td>
+                        <td className="p-2 font-mono text-slate-600">{r.kodeDesa || '-'}</td>
+                        <td className="p-2 text-slate-600">{r.namaPenyuluh || '-'}</td>
+                        <td className="p-2 text-slate-600">
+                          <div className="text-emerald-800 font-semibold">{r.kabupaten || namaKabupaten}</div>
+                          <div className="text-teal-800 text-[10px]">{r.kecamatan || namaKecamatan}</div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Replace vs Append switch */}
+              <div className="pt-1 flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  id="replaceMode"
+                  checked={replaceMode}
+                  onChange={(e) => setReplaceMode(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <label htmlFor="replaceMode" className="cursor-pointer font-medium text-slate-700">
+                  Gantikan seluruh data master sebelumnya (Hapus data lama dan ganti dengan batch ini saja)
+                </label>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+          <div className="text-[11px] text-slate-500 hidden sm:block">
+            {previewRecords.length > 0 && `${previewRecords.length} record siap disimpan`}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+            >
+              Batal
+            </button>
+            <button
+              disabled={previewRecords.length === 0 || isProcessing || !namaKabupaten.trim() || !namaKecamatan.trim()}
+              onClick={handleConfirmImport}
+              className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Masukkan {previewRecords.length} Data ke Sistem</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
