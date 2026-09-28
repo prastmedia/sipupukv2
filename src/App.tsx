@@ -212,6 +212,11 @@ export default function App() {
   const isRemoteIpubersRef = useRef(false);
   const isRemoteUsersRef = useRef(false);
 
+  // Local write block protection flags to prevent partial updates from overriding state
+  const isLocalWritingRef = useRef(false);
+  const isLocalWritingKartuTaniRef = useRef(false);
+  const isLocalWritingIpubersRef = useRef(false);
+
   // Keep track of previous states for comparison to support deletions
   const prevRecordsRef = useRef<PetaniRecord[]>([]);
   const prevWilayahRef = useRef<RegisteredWilayah[]>([]);
@@ -239,6 +244,11 @@ export default function App() {
     // 1. Subscribe to Petani Records
     const unsubPetani = subscribePetaniRecords((remoteRecords) => {
       if (!isMounted) return;
+
+      if (isLocalWritingRef.current) {
+        console.log("Local write in progress. Ignoring transient petani records snapshot.");
+        return;
+      }
 
       const localRecords = getStoredMasterRecords() || [];
 
@@ -369,6 +379,11 @@ export default function App() {
     const unsubKartuTani = subscribeKartuTani((remoteItems) => {
       if (!isMounted) return;
 
+      if (isLocalWritingKartuTaniRef.current) {
+        console.log("Local write in progress. Ignoring transient kartu tani snapshot.");
+        return;
+      }
+
       const localItems = getStoredTransaksiKartuTani() || [];
 
       if (remoteItems.length === 0 && localItems.length > 0 && !isDatabaseCleared()) {
@@ -407,6 +422,11 @@ export default function App() {
     // 5. Subscribe to i-Pubers Transactions
     const unsubIpubers = subscribeIpubers((remoteItems) => {
       if (!isMounted) return;
+
+      if (isLocalWritingIpubersRef.current) {
+        console.log("Local write in progress. Ignoring transient ipubers snapshot.");
+        return;
+      }
 
       const localItems = getStoredTransaksiIpubers() || [];
 
@@ -482,9 +502,14 @@ export default function App() {
       (p) => !records.some((c) => c.id === p.id)
     );
     if (deleted.length > 0) {
-      deleted.forEach((r) => {
-        deletePetaniRecordDoc(r.id).catch(() => {});
-      });
+      isLocalWritingRef.current = true;
+      Promise.all(deleted.map((r) => deletePetaniRecordDoc(r.id)))
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingRef.current = false;
+          }, 1500);
+        });
     }
 
     // 2. Identify additions or edits
@@ -495,7 +520,14 @@ export default function App() {
     });
 
     if (upserted.length > 0) {
-      savePetaniRecordsBatch(upserted).catch(() => {});
+      isLocalWritingRef.current = true;
+      savePetaniRecordsBatch(upserted)
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingRef.current = false;
+          }, 1500);
+        });
     }
 
     saveStoredMasterRecords(records);
@@ -545,9 +577,14 @@ export default function App() {
       (p) => !kartuTaniRecords.some((c) => c.id === p.id)
     );
     if (deleted.length > 0) {
-      deleted.forEach((r) => {
-        deleteKartuTaniDoc(r.id).catch(() => {});
-      });
+      isLocalWritingKartuTaniRef.current = true;
+      Promise.all(deleted.map((r) => deleteKartuTaniDoc(r.id)))
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingKartuTaniRef.current = false;
+          }, 1500);
+        });
     }
 
     // 2. Identify additions or edits
@@ -558,7 +595,14 @@ export default function App() {
     });
 
     if (upserted.length > 0) {
-      saveKartuTaniBatch(upserted).catch(() => {});
+      isLocalWritingKartuTaniRef.current = true;
+      saveKartuTaniBatch(upserted)
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingKartuTaniRef.current = false;
+          }, 1500);
+        });
     }
 
     saveStoredTransaksiKartuTani(kartuTaniRecords);
@@ -579,9 +623,14 @@ export default function App() {
       (p) => !ipubersRecords.some((c) => c.id === p.id)
     );
     if (deleted.length > 0) {
-      deleted.forEach((r) => {
-        deleteIpubersDoc(r.id).catch(() => {});
-      });
+      isLocalWritingIpubersRef.current = true;
+      Promise.all(deleted.map((r) => deleteIpubersDoc(r.id)))
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingIpubersRef.current = false;
+          }, 1500);
+        });
     }
 
     // 2. Identify additions or edits
@@ -592,7 +641,14 @@ export default function App() {
     });
 
     if (upserted.length > 0) {
-      saveIpubersBatch(upserted).catch(() => {});
+      isLocalWritingIpubersRef.current = true;
+      saveIpubersBatch(upserted)
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isLocalWritingIpubersRef.current = false;
+          }, 1500);
+        });
     }
 
     saveStoredTransaksiIpubers(ipubersRecords);
