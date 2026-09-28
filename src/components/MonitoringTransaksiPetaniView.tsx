@@ -19,6 +19,9 @@ import {
   AlertCircle,
   TrendingDown,
   TrendingUp,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
@@ -531,12 +534,95 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     });
   }, [monitoringData, selectedMT, selectedStatus, filterKios, filterPoktan, searchTerm]);
 
+  // Sorting State
+  const [sortKey, setSortKey] = useState<string>('namaPetani');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
+
+  const renderSortIcon = (key: string) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-60 inline-block ml-1" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-emerald-400 inline-block ml-1" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-emerald-400 inline-block ml-1" />
+    );
+  };
+
+  // Sorted Rows
+  const sortedRows = useMemo(() => {
+    const list = [...filteredRows];
+    if (!sortKey) return list;
+
+    list.sort((a, b) => {
+      let valA: any = (a as any)[sortKey];
+      let valB: any = (b as any)[sortKey];
+
+      // Custom numeric keys for breakdowns depending on selectedMT
+      if (sortKey === 'alokasi') {
+        const aObj = selectedMT === 'MT1' ? a.alokasiMT1 : selectedMT === 'MT2' ? a.alokasiMT2 : selectedMT === 'MT3' ? a.alokasiMT3 : a.alokasiTahunan;
+        const bObj = selectedMT === 'MT1' ? b.alokasiMT1 : selectedMT === 'MT2' ? b.alokasiMT2 : selectedMT === 'MT3' ? b.alokasiMT3 : b.alokasiTahunan;
+        valA = aObj.total;
+        valB = bObj.total;
+      } else if (sortKey === 'ktTotal') {
+        const aObj = selectedMT === 'MT1' ? a.ktMT1 : selectedMT === 'MT2' ? a.ktMT2 : selectedMT === 'MT3' ? a.ktMT3 : a.ktTahunan;
+        const bObj = selectedMT === 'MT1' ? b.ktMT1 : selectedMT === 'MT2' ? b.ktMT2 : selectedMT === 'MT3' ? b.ktMT3 : b.ktTahunan;
+        valA = aObj.total;
+        valB = bObj.total;
+      } else if (sortKey === 'ipTotal') {
+        const aObj = selectedMT === 'MT1' ? a.ipMT1 : selectedMT === 'MT2' ? a.ipMT2 : selectedMT === 'MT3' ? a.ipMT3 : a.ipTahunan;
+        const bObj = selectedMT === 'MT1' ? b.ipMT1 : selectedMT === 'MT2' ? b.ipMT2 : selectedMT === 'MT3' ? b.ipMT3 : b.ipTahunan;
+        valA = aObj.total;
+        valB = bObj.total;
+      } else if (sortKey === 'tebusTotal') {
+        const aObj = selectedMT === 'MT1' ? a.tebusMT1 : selectedMT === 'MT2' ? a.tebusMT2 : selectedMT === 'MT3' ? a.tebusMT3 : a.tebusTahunan;
+        const bObj = selectedMT === 'MT1' ? b.tebusMT1 : selectedMT === 'MT2' ? b.tebusMT2 : selectedMT === 'MT3' ? b.tebusMT3 : b.tebusTahunan;
+        valA = aObj.total;
+        valB = bObj.total;
+      } else if (sortKey === 'sisaTotal') {
+        const aObj = selectedMT === 'MT1' ? a.sisaMT1 : selectedMT === 'MT2' ? a.sisaMT2 : selectedMT === 'MT3' ? a.sisaMT3 : a.sisaTahunan;
+        const bObj = selectedMT === 'MT1' ? b.sisaMT1 : selectedMT === 'MT2' ? b.sisaMT2 : selectedMT === 'MT3' ? b.sisaMT3 : b.sisaTahunan;
+        valA = aObj.total;
+        valB = bObj.total;
+      } else if (sortKey === 'status') {
+        valA = selectedMT === 'MT1' ? a.statusMT1 : selectedMT === 'MT2' ? a.statusMT2 : selectedMT === 'MT3' ? a.statusMT3 : a.statusTahunan;
+        valB = selectedMT === 'MT1' ? b.statusMT1 : selectedMT === 'MT2' ? b.statusMT2 : selectedMT === 'MT3' ? b.statusMT3 : b.statusTahunan;
+      }
+
+      if (valA === undefined || valA === null) valA = '';
+      if (valB === undefined || valB === null) valB = '';
+
+      const numA = Number(valA);
+      const numB = Number(valB);
+      if (!isNaN(numA) && !isNaN(numB) && typeof valA !== 'string') {
+        return sortDir === 'asc' ? numA - numB : numB - numA;
+      }
+
+      const strA = String(valA).toLowerCase();
+      const strB = String(valB).toLowerCase();
+      if (strA < strB) return sortDir === 'asc' ? -1 : 1;
+      if (strA > strB) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return list;
+  }, [filteredRows, sortKey, sortDir, selectedMT]);
+
   // Pagination
-  const totalPages = Math.ceil(filteredRows.length / pageSize) || 1;
+  const totalPages = Math.ceil(sortedRows.length / pageSize) || 1;
   const paginatedRows = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return filteredRows.slice(start, start + pageSize);
-  }, [filteredRows, currentPage, pageSize]);
+    return sortedRows.slice(start, start + pageSize);
+  }, [sortedRows, currentPage, pageSize]);
 
   // Active MT Label
   const getMTLabel = (mt: MusimTanamFilter) => {

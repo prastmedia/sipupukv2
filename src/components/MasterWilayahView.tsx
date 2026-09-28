@@ -390,50 +390,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-emerald-800/40 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 uppercase tracking-widest">
-                Master Data Wilayah
-              </span>
-              <span className="text-xs text-slate-400 font-semibold">
-                Sistem Penyelarasan Hak Akses Multi-Kabupaten
-              </span>
-            </div>
-
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
-              <Building2 className="w-7 h-7 text-emerald-400" />
-              <span>Master Wilayah & Sinkronisasi Hak Akses</span>
-            </h2>
-
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Pusat kendali master data kabupaten dan kecamatan, pemilahan isolasi data wilayah, serta
-              sinkronisasi hak akses per kabupaten untuk memastikan keamanan dan integritas penyaluran pupuk bersubsidi.
-            </p>
-          </div>
-
-          {/* Quick Active County Indicator Card */}
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/15 flex flex-col gap-2 shrink-0 min-w-[240px]">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5" />
-              <span>Wilayah Kerja Aktif Anda</span>
-            </div>
-            <div className="text-base font-black text-white truncate">
-              {currentUser?.activeKabupaten || 'Kabupaten Karawang'}
-            </div>
-            <div className="text-[11px] text-slate-300 flex items-center justify-between">
-              <span>Status Otoritas:</span>
-              <span className="font-bold text-emerald-400">
-                {isSuperAdminOrMulti ? 'Super Admin / Multi' : 'Terkunci'}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Global Quick Summary Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">

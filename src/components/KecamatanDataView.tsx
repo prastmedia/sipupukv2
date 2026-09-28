@@ -310,263 +310,215 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   return (
     <div className="space-y-6">
       {/* ============================================================ */}
-      {/* Wilayah Navigation Header & Quick Switcher Banner            */}
+      {/* Compact Wilayah Header & Navigation                          */}
       {/* ============================================================ */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 rounded-3xl p-6 text-white shadow-xl border border-emerald-800/50">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Title & Hierarchy Breadcrumb */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <span className="flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5" />
-                {activeKabupaten}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-emerald-400/60" />
-              <span className="flex items-center gap-1 text-white bg-emerald-700/60 px-2 py-0.5 rounded-lg border border-emerald-500/40">
-                <MapPin className="w-3.5 h-3.5 text-emerald-300" />
-                Kecamatan {activeKecamatan}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Kecamatan {activeKecamatan}
-              </h2>
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <MapPin className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-500">{activeKabupaten}</span>
+              <span className="text-slate-300">/</span>
+              <h2 className="text-sm font-extrabold text-slate-900">Kecamatan {activeKecamatan}</h2>
               {anomalyCountKec > 0 ? (
-                <span className="px-3 py-1 rounded-full text-xs font-black bg-rose-500 text-white border border-rose-400 flex items-center gap-1.5 shadow-md">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  {anomalyCountKec} Temuan Anomali
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" />
+                  {anomalyCountKec} Anomali
                 </span>
               ) : (
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                   Status Integritas Valid
                 </span>
               )}
             </div>
-
-            <p className="text-xs sm:text-sm text-emerald-200/80 max-w-2xl">
-              Data e-RDKK pupuk bersubsidi resmi untuk wilayah Kecamatan {activeKecamatan},{' '}
-              {activeKabupaten}. Tersimpan aman di LocalStorage.
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Data e-RDKK pupuk bersubsidi resmi untuk wilayah Kecamatan {activeKecamatan}, {activeKabupaten}. Tersimpan aman di LocalStorage.
             </p>
           </div>
+        </div>
 
-          {/* Quick Selectors & Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Quick Select Kabupaten & Delete Kabupaten Button */}
-            <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-700/60 rounded-xl px-2 py-1">
-              <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <select
-                aria-label="Pilih Kabupaten"
-                value={activeKabupaten}
-                onChange={(e) => {
-                  const newKab = e.target.value;
-                  const targetKabGroup = hierarchy.find(
-                    (g) => g.namaKabupaten.toLowerCase() === newKab.toLowerCase()
-                  );
-                  const firstKec = targetKabGroup?.kecamatanList[0]?.namaKecamatan || '';
-                  onSelectWilayah(newKab, firstKec);
-                }}
-                className="bg-transparent text-emerald-100 text-xs font-bold pr-2 focus:outline-none cursor-pointer"
-              >
-                {hierarchy.map((kab) => (
-                  <option key={kab.namaKabupaten} value={kab.namaKabupaten} className="bg-slate-900 text-white">
-                    {kab.namaKabupaten}
-                  </option>
-                ))}
-              </select>
+        {/* Quick Selectors & Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Quick Select Kabupaten */}
+          <select
+            aria-label="Pilih Kabupaten"
+            value={activeKabupaten}
+            onChange={(e) => {
+              const newKab = e.target.value;
+              const targetKabGroup = hierarchy.find(
+                (g) => g.namaKabupaten.toLowerCase() === newKab.toLowerCase()
+              );
+              const firstKec = targetKabGroup?.kecamatanList[0]?.namaKecamatan || '';
+              onSelectWilayah(newKab, firstKec);
+            }}
+            className="bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+          >
+            {hierarchy.map((kab) => (
+              <option key={kab.namaKabupaten} value={kab.namaKabupaten}>
+                {kab.namaKabupaten}
+              </option>
+            ))}
+          </select>
 
-              {onRequestDeleteKabupaten && (
-                <button
-                  type="button"
-                  onClick={() => onRequestDeleteKabupaten(activeKabupaten)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 transition cursor-pointer"
-                  title={`Hapus Seluruh ${activeKabupaten}`}
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+          {/* Quick Select Kecamatan */}
+          <select
+            aria-label="Pilih Kecamatan"
+            value={activeKecamatan}
+            onChange={(e) => onSelectWilayah(activeKabupaten, e.target.value)}
+            className="bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+          >
+            {currentKabGroup?.kecamatanList.map((kec) => (
+              <option key={kec.namaKecamatan} value={kec.namaKecamatan}>
+                Kec. {kec.namaKecamatan} ({kec.totalPetani})
+              </option>
+            ))}
+          </select>
 
-            {/* Quick Select Kecamatan */}
-            <div className="relative">
-              <select
-                aria-label="Pilih Kecamatan"
-                value={activeKecamatan}
-                onChange={(e) => onSelectWilayah(activeKabupaten, e.target.value)}
-                className="bg-emerald-950/80 border border-emerald-700/60 text-emerald-100 text-xs font-bold rounded-xl px-3 py-2 pr-7 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
-              >
-                {currentKabGroup?.kecamatanList.map((kec) => (
-                  <option key={kec.namaKecamatan} value={kec.namaKecamatan} className="bg-slate-900 text-white">
-                    Kec. {kec.namaKecamatan} ({kec.totalPetani} Petani)
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Add New Kecamatan Button */}
+          <button
+            onClick={onOpenImport || onOpenAddKecamatan}
+            className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-1 transition shadow-xs cursor-pointer"
+            title="Tambah Kecamatan baru"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Tambah</span>
+          </button>
 
-            {/* Add New Kecamatan Button */}
+          {/* Export Excel */}
+          {kecamatanRecords.length > 0 && (
             <button
-              onClick={onOpenImport || onOpenAddKecamatan}
-              className="px-3 py-2 bg-emerald-800/80 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl border border-emerald-500/50 flex items-center gap-1.5 transition shadow-sm cursor-pointer"
-              title="Tambah Kecamatan baru via Impor File Excel e-RDKK"
+              onClick={() => exportMasterDataToExcel(kecamatanRecords)}
+              className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 flex items-center transition cursor-pointer"
+              title="Unduh Data Excel Kecamatan"
             >
-              <Upload className="w-3.5 h-3.5 text-teal-300" />
-              <span>Tambah Kecamatan</span>
+              <Download className="w-3.5 h-3.5" />
             </button>
+          )}
+        </div>
+      </div>
 
-            {/* Delete this Kecamatan Button */}
-            {onRequestDeleteKecamatan && (
-              <button
-                type="button"
-                onClick={() => onRequestDeleteKecamatan(activeKabupaten, activeKecamatan)}
-                className="px-3 py-2 bg-rose-950/60 hover:bg-rose-700 text-rose-300 hover:text-white text-xs font-bold rounded-xl border border-rose-600/50 flex items-center gap-1.5 transition cursor-pointer"
-                title={`Hapus Kecamatan ${activeKecamatan}`}
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-400 group-hover:text-white" />
-                <span>Hapus Kec</span>
-              </button>
-            )}
-
-            {/* Export Excel for this Kecamatan */}
-            {kecamatanRecords.length > 0 && (
-              <button
-                onClick={() => exportMasterDataToExcel(kecamatanRecords)}
-                className="p-2 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl border border-white/20 flex items-center gap-1 transition cursor-pointer"
-                title="Unduh Data Excel Kecamatan"
-              >
-                <Download className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+      {/* Compact KPI Quick Stats Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Total Petani (NIK)</span>
+          <span className="text-sm font-black text-slate-900">{kecamatanStats.totalPetani.toLocaleString()}</span>
         </div>
 
-        {/* Kecamatan KPI Quick Stats Strip */}
-        <div className="mt-6 pt-5 border-t border-emerald-800/60 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Total Petani (NIK)</span>
-            <span className="text-lg font-black text-white">{kecamatanStats.totalPetani.toLocaleString()}</span>
-          </div>
-
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Baris e-RDKK</span>
-            <span className="text-lg font-black text-emerald-200">{kecamatanStats.totalRecords.toLocaleString()}</span>
-          </div>
-
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Luas Lahan</span>
-            <span className="text-lg font-black text-amber-300">{formatHa(kecamatanStats.totalLuasLahanHa)}</span>
-          </div>
-
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Total Urea</span>
-            <span className="text-lg font-black text-teal-300">{formatKg(kecamatanStats.totalUrea)}</span>
-          </div>
-
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Total NPK</span>
-            <span className="text-lg font-black text-blue-300">{formatKg(kecamatanStats.totalNpk)}</span>
-          </div>
-
-          <div className="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-800/40">
-            <span className="text-[10px] text-emerald-300 font-semibold block">Grand Total Pupuk</span>
-            <span className="text-lg font-black text-white">{formatKg(kecamatanStats.grandTotalPupuk)}</span>
-          </div>
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Baris e-RDKK</span>
+          <span className="text-sm font-black text-emerald-800">{kecamatanStats.totalRecords.toLocaleString()}</span>
         </div>
 
-        {/* ============================================================ */}
-        {/* Navigation Tabs (As requested by user)                       */}
-        {/* 1. Dashboard Utama per kecamatan                             */}
-        {/* 2. Audit Integritas & Deteksi Anomali NIK                     */}
-        {/* 3. By Name By NIK                                            */}
-        {/* 4. Rekapitulasi Alokasi                                      */}
-        {/* 5. Master Data e-RDKK                                        */}
-        {/* ============================================================ */}
-        <div className="mt-6 flex flex-wrap gap-2 border-t border-emerald-800/60 pt-4">
-          <button
-            onClick={() => handleSwitchTab('dashboard')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'dashboard'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <LayoutDashboard className="w-4 h-4 text-emerald-600" />
-            <span>1. Dashboard Utama</span>
-          </button>
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Luas Lahan</span>
+          <span className="text-sm font-black text-amber-700">{formatHa(kecamatanStats.totalLuasLahanHa)}</span>
+        </div>
 
-          <button
-            onClick={() => handleSwitchTab('audit')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'audit'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <ShieldAlert className={`w-4 h-4 ${anomalyCountKec > 0 ? 'text-rose-500' : 'text-emerald-500'}`} />
-            <span>2. Audit Integritas & Anomali NIK</span>
-            {anomalyCountKec > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">
-                {anomalyCountKec}
-              </span>
-            )}
-          </button>
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Total Urea</span>
+          <span className="text-sm font-black text-teal-700">{formatKg(kecamatanStats.totalUrea)}</span>
+        </div>
 
-          <button
-            onClick={() => handleSwitchTab('by_name_nik')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'by_name_nik'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <UserCheck className="w-4 h-4 text-emerald-600" />
-            <span>3. By Name By NIK</span>
-          </button>
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Total NPK</span>
+          <span className="text-sm font-black text-blue-700">{formatKg(kecamatanStats.totalNpk)}</span>
+        </div>
 
-          <button
-            onClick={() => handleSwitchTab('rekapitulasi')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'rekapitulasi'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4 text-emerald-600" />
-            <span>4. Rekapitulasi Alokasi</span>
-          </button>
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-[10px] text-slate-400 font-semibold block">Grand Total Pupuk</span>
+          <span className="text-sm font-black text-slate-900">{formatKg(kecamatanStats.grandTotalPupuk)}</span>
+        </div>
+      </div>
 
-          <button
-            onClick={() => handleSwitchTab('monitoring_transaksi')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'monitoring_transaksi'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <Activity className="w-4 h-4 text-emerald-600" />
-            <span>5. Monitoring Transaksi Petani</span>
-            {overQuotaCountInKec > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
-                {overQuotaCountInKec} Lebih
-              </span>
-            )}
-          </button>
+      {/* Navigation Sub-Tabs */}
+      <div className="flex flex-wrap gap-1.5 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs">
+        <button
+          onClick={() => handleSwitchTab('dashboard')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'dashboard'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <LayoutDashboard className="w-3.5 h-3.5" />
+          <span>Dashboard Utama</span>
+        </button>
 
-          <button
-            onClick={() => handleSwitchTab('master_data')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-              currentSubTab === 'master_data'
-                ? 'bg-white text-emerald-950 shadow-md shadow-emerald-950/50 scale-102'
-                : 'bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900 hover:text-white border border-emerald-700/40'
-            }`}
-          >
-            <TableProperties className="w-4 h-4 text-emerald-600" />
-            <span>6. Master Data e-RDKK</span>
-            <span className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
-              {kecamatanRecords.length}
+        <button
+          onClick={() => handleSwitchTab('audit')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'audit'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <ShieldAlert className={`w-3.5 h-3.5 ${anomalyCountKec > 0 ? 'text-rose-400' : ''}`} />
+          <span>Audit Anomali NIK</span>
+          {anomalyCountKec > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-500 text-white">
+              {anomalyCountKec}
             </span>
-          </button>
-        </div>
+          )}
+        </button>
+
+        <button
+          onClick={() => handleSwitchTab('by_name_nik')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'by_name_nik'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <UserCheck className="w-3.5 h-3.5" />
+          <span>By Name By NIK</span>
+        </button>
+
+        <button
+          onClick={() => handleSwitchTab('rekapitulasi')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'rekapitulasi'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          <span>Rekapitulasi</span>
+        </button>
+
+        <button
+          onClick={() => handleSwitchTab('monitoring_transaksi')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'monitoring_transaksi'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5" />
+          <span>Monitoring Transaksi</span>
+          {overQuotaCountInKec > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-500 text-white">
+              {overQuotaCountInKec}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => handleSwitchTab('master_data')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+            currentSubTab === 'master_data'
+              ? 'bg-emerald-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <TableProperties className="w-3.5 h-3.5" />
+          <span>Master e-RDKK</span>
+          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-200 text-slate-700">
+            {kecamatanRecords.length}
+          </span>
+        </button>
       </div>
 
       {/* ============================================================ */}

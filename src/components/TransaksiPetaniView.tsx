@@ -23,6 +23,9 @@ import {
   CheckSquare,
   Square,
   Calendar,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import {
   TransaksiKartuTani,
@@ -216,26 +219,98 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     });
   }, [ipubersRecords, searchTerm, filterKabupaten, filterKecamatan, filterPoktan, filterStatus, filterBulan, masterRecords]);
 
+  // Sorting State
+  const [sortKey, setSortKey] = useState<string>('tglTebus');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
+
+  const renderSortIcon = (key: string) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-60 inline-block ml-1" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-emerald-600 inline-block ml-1" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-emerald-600 inline-block ml-1" />
+    );
+  };
+
+  // Sorted Transaksi Kartu Tani
+  const sortedKartuTani = useMemo(() => {
+    const list = [...filteredKartuTani];
+    if (!sortKey) return list;
+    list.sort((a, b) => {
+      let valA: any = (a as any)[sortKey];
+      let valB: any = (b as any)[sortKey];
+      if (valA === undefined || valA === null) valA = '';
+      if (valB === undefined || valB === null) valB = '';
+
+      const numA = Number(valA);
+      const numB = Number(valB);
+      if (!isNaN(numA) && !isNaN(numB) && typeof valA !== 'string') {
+        return sortDir === 'asc' ? numA - numB : numB - numA;
+      }
+      const strA = String(valA).toLowerCase();
+      const strB = String(valB).toLowerCase();
+      if (strA < strB) return sortDir === 'asc' ? -1 : 1;
+      if (strA > strB) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+    return list;
+  }, [filteredKartuTani, sortKey, sortDir]);
+
+  // Sorted Transaksi i-Pubers
+  const sortedIpubers = useMemo(() => {
+    const list = [...filteredIpubers];
+    if (!sortKey) return list;
+    list.sort((a, b) => {
+      let valA: any = (a as any)[sortKey];
+      let valB: any = (b as any)[sortKey];
+      if (valA === undefined || valA === null) valA = '';
+      if (valB === undefined || valB === null) valB = '';
+
+      const numA = Number(valA);
+      const numB = Number(valB);
+      if (!isNaN(numA) && !isNaN(numB) && typeof valA !== 'string') {
+        return sortDir === 'asc' ? numA - numB : numB - numA;
+      }
+      const strA = String(valA).toLowerCase();
+      const strB = String(valB).toLowerCase();
+      if (strA < strB) return sortDir === 'asc' ? -1 : 1;
+      if (strA > strB) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+    return list;
+  }, [filteredIpubers, sortKey, sortDir]);
+
   // Active selections
   const currentSelectedSet = activeSubTab === 'kartu_tani' ? selectedKartuTaniIds : selectedIpubersIds;
   const setCurrentSelectedSet = activeSubTab === 'kartu_tani' ? setSelectedKartuTaniIds : setSelectedIpubersIds;
-  const currentFilteredList = activeSubTab === 'kartu_tani' ? filteredKartuTani : filteredIpubers;
+  const currentFilteredList = activeSubTab === 'kartu_tani' ? sortedKartuTani : sortedIpubers;
   const selectedCount = currentSelectedSet.size;
 
   // Pagination slicing
   const activeRecordsCount =
-    activeSubTab === 'kartu_tani' ? filteredKartuTani.length : filteredIpubers.length;
+    activeSubTab === 'kartu_tani' ? sortedKartuTani.length : sortedIpubers.length;
   const totalPages = Math.max(1, Math.ceil(activeRecordsCount / itemsPerPage));
 
   const paginatedKartuTani = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
-    return filteredKartuTani.slice(start, start + itemsPerPage);
-  }, [filteredKartuTani, currentPage, itemsPerPage]);
+    return sortedKartuTani.slice(start, start + itemsPerPage);
+  }, [sortedKartuTani, currentPage, itemsPerPage]);
 
   const paginatedIpubers = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
-    return filteredIpubers.slice(start, start + itemsPerPage);
-  }, [filteredIpubers, currentPage, itemsPerPage]);
+    return sortedIpubers.slice(start, start + itemsPerPage);
+  }, [sortedIpubers, currentPage, itemsPerPage]);
 
   // Selection toggle helpers
   const handleToggleSelectRow = (id: string) => {
@@ -786,9 +861,9 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {activeSubTab === 'kartu_tani' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
-                  <th className="px-3 py-3 text-center w-10">
+                  <th className="px-3 py-2.5 text-center w-10">
                     <input
                       type="checkbox"
                       checked={isAllVisibleSelected}
@@ -797,32 +872,62 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                       title="Pilih semua baris di halaman ini"
                     />
                   </th>
-                  <th className="px-3 py-3 text-center">NO</th>
-                  <th className="px-3 py-3">KABUPATEN</th>
-                  <th className="px-3 py-3">KECAMATAN</th>
-                  <th className="px-3 py-3 font-mono">KODE KIOS</th>
-                  <th className="px-3 py-3">NAMA KIOS PENGECER RESMI (PPTS)</th>
-                  <th className="px-3 py-3">NAMA KELOMPOK TANI (POKTAN)</th>
-                  <th className="px-3 py-3 font-mono">NIK</th>
-                  <th className="px-3 py-3">NAMA PETANI</th>
-                  <th className="px-3 py-3 text-center bg-blue-50/70 text-blue-900 font-bold">
-                    BULAN
+                  <th className="px-3 py-2.5 text-center">NO</th>
+                  <th onClick={() => handleSort('kabupaten')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KABUPATEN {renderSortIcon('kabupaten')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right bg-emerald-50/70 text-emerald-900 font-mono">
-                    UREA
+                  <th onClick={() => handleSort('kecamatan')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KECAMATAN {renderSortIcon('kecamatan')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right bg-teal-50/70 text-teal-900 font-mono">
-                    NPK
+                  <th onClick={() => handleSort('kodeKios')} className="px-3 py-2.5 font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KODE KIOS {renderSortIcon('kodeKios')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right font-mono">SP36</th>
-                  <th className="px-3 py-3 text-right font-mono">ZA</th>
-                  <th className="px-3 py-3 text-right font-mono">NPK FORMULA</th>
-                  <th className="px-3 py-3 text-right font-mono">ORGANIK</th>
-                  <th className="px-3 py-3 text-right font-mono">ORGANIK CAIR</th>
-                  <th className="px-3 py-3">TGL TEBUS</th>
-                  <th className="px-3 py-3">TGL INPUT</th>
-                  <th className="px-3 py-3 text-center">STATUS</th>
-                  <th className="px-3 py-3 text-center">AKSI</th>
+                  <th onClick={() => handleSort('namaKios')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA KIOS (PPTS) {renderSortIcon('namaKios')}</span>
+                  </th>
+                  <th onClick={() => handleSort('poktan')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA POKTAN {renderSortIcon('poktan')}</span>
+                  </th>
+                  <th onClick={() => handleSort('nik')} className="px-3 py-2.5 font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NIK {renderSortIcon('nik')}</span>
+                  </th>
+                  <th onClick={() => handleSort('namaPetani')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA PETANI {renderSortIcon('namaPetani')}</span>
+                  </th>
+                  <th onClick={() => handleSort('bulan')} className="px-3 py-2.5 text-center bg-blue-50/70 text-blue-900 font-bold cursor-pointer hover:bg-blue-100">
+                    <span className="flex items-center justify-center gap-1">BULAN {renderSortIcon('bulan')}</span>
+                  </th>
+                  <th onClick={() => handleSort('urea')} className="px-3 py-2.5 text-right bg-emerald-50/70 text-emerald-900 font-mono cursor-pointer hover:bg-emerald-100">
+                    <span className="flex items-center justify-end gap-1">UREA {renderSortIcon('urea')}</span>
+                  </th>
+                  <th onClick={() => handleSort('npk')} className="px-3 py-2.5 text-right bg-teal-50/70 text-teal-900 font-mono cursor-pointer hover:bg-teal-100">
+                    <span className="flex items-center justify-end gap-1">NPK {renderSortIcon('npk')}</span>
+                  </th>
+                  <th onClick={() => handleSort('sp36')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">SP36 {renderSortIcon('sp36')}</span>
+                  </th>
+                  <th onClick={() => handleSort('za')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ZA {renderSortIcon('za')}</span>
+                  </th>
+                  <th onClick={() => handleSort('npkFormula')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">NPK FORM {renderSortIcon('npkFormula')}</span>
+                  </th>
+                  <th onClick={() => handleSort('organik')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ORGANIK {renderSortIcon('organik')}</span>
+                  </th>
+                  <th onClick={() => handleSort('organikCair')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ORG CAIR {renderSortIcon('organikCair')}</span>
+                  </th>
+                  <th onClick={() => handleSort('tglTebus')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">TGL TEBUS {renderSortIcon('tglTebus')}</span>
+                  </th>
+                  <th onClick={() => handleSort('tglInput')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">TGL INPUT {renderSortIcon('tglInput')}</span>
+                  </th>
+                  <th onClick={() => handleSort('status')} className="px-3 py-2.5 text-center cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-center gap-1">STATUS {renderSortIcon('status')}</span>
+                  </th>
+                  <th className="px-3 py-2.5 text-center">AKSI</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800">
@@ -952,9 +1057,9 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {activeSubTab === 'ipubers' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
-                  <th className="px-3 py-3 text-center w-10">
+                  <th className="px-3 py-2.5 text-center w-10">
                     <input
                       type="checkbox"
                       checked={isAllVisibleSelected}
@@ -963,34 +1068,68 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                       title="Pilih semua baris di halaman ini"
                     />
                   </th>
-                  <th className="px-3 py-3 text-center">NO</th>
-                  <th className="px-3 py-3">KABUPATEN</th>
-                  <th className="px-3 py-3">KECAMATAN</th>
-                  <th className="px-3 py-3 font-mono">NO TRANSAKSI</th>
-                  <th className="px-3 py-3 font-mono">KODE KIOS</th>
-                  <th className="px-3 py-3">NAMA KIOS PENGECER RESMI (PPTS)</th>
-                  <th className="px-3 py-3">NAMA KELOMPOK TANI (POKTAN)</th>
-                  <th className="px-3 py-3 font-mono">NIK</th>
-                  <th className="px-3 py-3">NAMA PETANI</th>
-                  <th className="px-3 py-3">KOMODITAS</th>
-                  <th className="px-3 py-3 text-center bg-blue-50/70 text-blue-900 font-bold">
-                    BULAN
+                  <th className="px-3 py-2.5 text-center">NO</th>
+                  <th onClick={() => handleSort('kabupaten')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KABUPATEN {renderSortIcon('kabupaten')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right bg-emerald-50/70 text-emerald-900 font-mono">
-                    UREA
+                  <th onClick={() => handleSort('kecamatan')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KECAMATAN {renderSortIcon('kecamatan')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right bg-teal-50/70 text-teal-900 font-mono">
-                    NPK
+                  <th onClick={() => handleSort('noTransaksi')} className="px-3 py-2.5 font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NO TRANSAKSI {renderSortIcon('noTransaksi')}</span>
                   </th>
-                  <th className="px-3 py-3 text-right font-mono">SP36</th>
-                  <th className="px-3 py-3 text-right font-mono">ZA</th>
-                  <th className="px-3 py-3 text-right font-mono">NPK FORMULA</th>
-                  <th className="px-3 py-3 text-right font-mono">ORGANIK</th>
-                  <th className="px-3 py-3 text-right font-mono">ORGANIK CAIR</th>
-                  <th className="px-3 py-3">TGL TEBUS</th>
-                  <th className="px-3 py-3">TGL INPUT</th>
-                  <th className="px-3 py-3 text-center">STATUS</th>
-                  <th className="px-3 py-3 text-center">AKSI</th>
+                  <th onClick={() => handleSort('kodeKios')} className="px-3 py-2.5 font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KODE KIOS {renderSortIcon('kodeKios')}</span>
+                  </th>
+                  <th onClick={() => handleSort('namaKios')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA KIOS (PPTS) {renderSortIcon('namaKios')}</span>
+                  </th>
+                  <th onClick={() => handleSort('poktan')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA POKTAN {renderSortIcon('poktan')}</span>
+                  </th>
+                  <th onClick={() => handleSort('nik')} className="px-3 py-2.5 font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NIK {renderSortIcon('nik')}</span>
+                  </th>
+                  <th onClick={() => handleSort('namaPetani')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">NAMA PETANI {renderSortIcon('namaPetani')}</span>
+                  </th>
+                  <th onClick={() => handleSort('komoditas')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">KOMODITAS {renderSortIcon('komoditas')}</span>
+                  </th>
+                  <th onClick={() => handleSort('bulan')} className="px-3 py-2.5 text-center bg-blue-50/70 text-blue-900 font-bold cursor-pointer hover:bg-blue-100">
+                    <span className="flex items-center justify-center gap-1">BULAN {renderSortIcon('bulan')}</span>
+                  </th>
+                  <th onClick={() => handleSort('urea')} className="px-3 py-2.5 text-right bg-emerald-50/70 text-emerald-900 font-mono cursor-pointer hover:bg-emerald-100">
+                    <span className="flex items-center justify-end gap-1">UREA {renderSortIcon('urea')}</span>
+                  </th>
+                  <th onClick={() => handleSort('npk')} className="px-3 py-2.5 text-right bg-teal-50/70 text-teal-900 font-mono cursor-pointer hover:bg-teal-100">
+                    <span className="flex items-center justify-end gap-1">NPK {renderSortIcon('npk')}</span>
+                  </th>
+                  <th onClick={() => handleSort('sp36')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">SP36 {renderSortIcon('sp36')}</span>
+                  </th>
+                  <th onClick={() => handleSort('za')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ZA {renderSortIcon('za')}</span>
+                  </th>
+                  <th onClick={() => handleSort('npkFormula')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">NPK FORM {renderSortIcon('npkFormula')}</span>
+                  </th>
+                  <th onClick={() => handleSort('organik')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ORGANIK {renderSortIcon('organik')}</span>
+                  </th>
+                  <th onClick={() => handleSort('organikCair')} className="px-3 py-2.5 text-right font-mono cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-end gap-1">ORG CAIR {renderSortIcon('organikCair')}</span>
+                  </th>
+                  <th onClick={() => handleSort('tglTebus')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">TGL TEBUS {renderSortIcon('tglTebus')}</span>
+                  </th>
+                  <th onClick={() => handleSort('tglInput')} className="px-3 py-2.5 cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center gap-1">TGL INPUT {renderSortIcon('tglInput')}</span>
+                  </th>
+                  <th onClick={() => handleSort('status')} className="px-3 py-2.5 text-center cursor-pointer hover:bg-slate-200">
+                    <span className="flex items-center justify-center gap-1">STATUS {renderSortIcon('status')}</span>
+                  </th>
+                  <th className="px-3 py-2.5 text-center">AKSI</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800">
