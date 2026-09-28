@@ -129,10 +129,7 @@ export default function App() {
     if (fromLocalStorage !== null) {
       return fromLocalStorage;
     }
-    if (isDatabaseCleared()) {
-      return [];
-    }
-    return INITIAL_SAMPLE_PETANI;
+    return [];
   });
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
@@ -195,19 +192,9 @@ export default function App() {
     const unsubPetani = subscribePetaniRecords((remoteRecords) => {
       if (!isMounted) return;
       isRemoteUpdateRef.current = true;
-      if (remoteRecords.length > 0) {
-        setRecords(remoteRecords);
-        saveStoredMasterRecords(remoteRecords);
-        saveMasterRecordsToDB(remoteRecords).catch(() => {});
-      } else {
-        const local = getStoredMasterRecords();
-        if (local && local.length > 0) {
-          savePetaniRecordsBatch(local);
-        } else if (!isDatabaseCleared()) {
-          savePetaniRecordsBatch(INITIAL_SAMPLE_PETANI);
-          setRecords(INITIAL_SAMPLE_PETANI);
-        }
-      }
+      setRecords(remoteRecords);
+      saveStoredMasterRecords(remoteRecords);
+      saveMasterRecordsToDB(remoteRecords).catch(() => {});
       setIsDataLoaded(true);
     });
 
@@ -215,30 +202,24 @@ export default function App() {
     const unsubWilayah = subscribeWilayahList((remoteWilayah) => {
       if (!isMounted) return;
       isRemoteUpdateRef.current = true;
-      if (remoteWilayah.length > 0) {
-        setRegisteredWilayah(remoteWilayah);
-        saveStoredWilayahList(remoteWilayah);
-      }
+      setRegisteredWilayah(remoteWilayah);
+      saveStoredWilayahList(remoteWilayah);
     });
 
     // 3. Subscribe to Kartu Tani Transactions
     const unsubKartuTani = subscribeKartuTani((remoteItems) => {
       if (!isMounted) return;
       isRemoteUpdateRef.current = true;
-      if (remoteItems.length > 0) {
-        setKartuTaniRecords(remoteItems);
-        saveStoredTransaksiKartuTani(remoteItems);
-      }
+      setKartuTaniRecords(remoteItems);
+      saveStoredTransaksiKartuTani(remoteItems);
     });
 
     // 4. Subscribe to i-Pubers Transactions
     const unsubIpubers = subscribeIpubers((remoteItems) => {
       if (!isMounted) return;
       isRemoteUpdateRef.current = true;
-      if (remoteItems.length > 0) {
-        setIpubersRecords(remoteItems);
-        saveStoredTransaksiIpubers(remoteItems);
-      }
+      setIpubersRecords(remoteItems);
+      saveStoredTransaksiIpubers(remoteItems);
     });
 
     // 5. Subscribe to Users
@@ -249,9 +230,6 @@ export default function App() {
         const clean = deduplicateUsers(remoteUsers);
         setUsers(clean);
         saveStoredUsers(clean);
-      } else {
-        const defaults = deduplicateUsers(DEFAULT_USERS);
-        saveUsersBatch(defaults);
       }
     });
 
