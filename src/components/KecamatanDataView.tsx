@@ -309,26 +309,24 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* ============================================================ */}
-      {/* Compact Wilayah Header & Navigation                          */}
-      {/* ============================================================ */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <MapPin className="w-5 h-5" />
+      {/* Compact Wilayah Header & Navigation (With Accent Border) */}
+      <div className="bg-white rounded-xl p-3 border-t-3 border-t-emerald-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <MapPin className="w-4 h-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-slate-500">{activeKabupaten}</span>
               <span className="text-slate-300">/</span>
-              <h2 className="text-sm font-extrabold text-slate-900">Kecamatan {activeKecamatan}</h2>
+              <h2 className="text-xs sm:text-sm font-black text-slate-900">Kecamatan {activeKecamatan}</h2>
               {anomalyCountKec > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white flex items-center gap-1">
+                <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-rose-600 text-white flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" />
                   {anomalyCountKec} Anomali
                 </span>
               ) : (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                   Status Integritas Valid
                 </span>

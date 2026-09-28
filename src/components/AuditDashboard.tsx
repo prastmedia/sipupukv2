@@ -147,23 +147,23 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header Banner (Compact) */}
-      <div className="bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white rounded-xl p-4 sm:p-5 shadow-sm border border-rose-900/50">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 bg-rose-600/30 border border-rose-500/40 rounded-xl text-rose-400 shrink-0">
-              <ShieldAlert className="w-6 h-6" />
+      {/* Header Banner (Compact with Top Border Accent) */}
+      <div className="bg-slate-900 text-white rounded-xl p-3.5 shadow-sm border-t-4 border-t-rose-500 border-x border-b border-slate-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-start gap-2.5">
+            <div className="p-2 bg-rose-500/20 border border-rose-500/30 rounded-lg text-rose-400 shrink-0">
+              <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
+                <h2 className="text-xs sm:text-sm font-black tracking-tight text-white">
                   Pusat Pengawasan & Audit Integritas NIK
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">
-                  Anti-Fraud
+                <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-rose-600 text-white">
+                  Anti-Fraud e-RDKK
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-0.5 max-w-2xl leading-relaxed">
+              <p className="text-[11px] text-slate-300 mt-0.5 max-w-2xl leading-relaxed">
                 Modul deteksi dini otomatis untuk menyaring NIK petani terdaftar ganda di &gt;1 Poktan, &gt;1 Kios Pengecer, duplikasi data, dan alokasi luas lahan &gt;2 Ha.
               </p>
             </div>
@@ -172,14 +172,14 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
             <button
               onClick={handleExportAuditExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-2xs transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Excel</span>
             </button>
             <button
               onClick={handleExportAuditPDF}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs shadow-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-700 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export PDF</span>
@@ -188,22 +188,22 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         </div>
 
         {/* Quick Audit Metrics inside Banner */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4 pt-3.5 border-t border-rose-900/60 text-xs">
-          <div className="bg-rose-900/30 border border-rose-800/40 p-2.5 rounded-lg">
-            <div className="text-[10px] text-rose-200">Total NIK Terindikasi</div>
-            <div className="text-lg font-black text-white mt-0.5">{allAnomaliesList.length}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-800 text-xs">
+          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
+            <div className="text-[10px] text-slate-400 font-medium">Total NIK Terindikasi</div>
+            <div className="text-base font-black text-rose-400 mt-0.5">{allAnomaliesList.length}</div>
           </div>
-          <div className="bg-rose-900/30 border border-rose-800/40 p-2.5 rounded-lg">
-            <div className="text-[10px] text-rose-200">Multi Poktan (&gt;1)</div>
-            <div className="text-lg font-black text-amber-300 mt-0.5">{multiPoktanList.length}</div>
+          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
+            <div className="text-[10px] text-slate-400 font-medium">Multi Poktan (&gt;1)</div>
+            <div className="text-base font-black text-amber-300 mt-0.5">{multiPoktanList.length}</div>
           </div>
-          <div className="bg-rose-900/30 border border-rose-800/40 p-2.5 rounded-lg">
-            <div className="text-[10px] text-rose-200">Multi Kios (&gt;1 PPTS)</div>
-            <div className="text-lg font-black text-purple-300 mt-0.5">{multiKiosList.length}</div>
+          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
+            <div className="text-[10px] text-slate-400 font-medium">Multi Kios (&gt;1 PPTS)</div>
+            <div className="text-base font-black text-purple-300 mt-0.5">{multiKiosList.length}</div>
           </div>
-          <div className="bg-rose-900/30 border border-rose-800/40 p-2.5 rounded-lg">
-            <div className="text-[10px] text-rose-200">Duplikat & Lahan &gt;2 Ha</div>
-            <div className="text-lg font-black text-rose-300 mt-0.5">
+          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
+            <div className="text-[10px] text-slate-400 font-medium">Duplikat & Lahan &gt;2 Ha</div>
+            <div className="text-base font-black text-rose-300 mt-0.5">
               {duplicateList.length + exceedingLandList.length}
             </div>
           </div>

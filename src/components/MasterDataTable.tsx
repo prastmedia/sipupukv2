@@ -177,23 +177,23 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* Top Action Header (Slim & Crisp) */}
-      <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-300 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Top Action Header (Slim & Crisp with Accent Border) */}
+      <div className="bg-white rounded-xl p-3 border-t-3 border-t-indigo-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
-            <TableProperties className="w-4 h-4 text-emerald-600" />
-            <span>Master Data Petani & Alokasi Pupuk (34 Atribut)</span>
+          <h2 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
+            <TableProperties className="w-4 h-4 text-indigo-600" />
+            <span>Master Data Petani & Alokasi Pupuk (34 Atribut Baku)</span>
           </h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
             Tabel lengkap format e-RDKK Kementerian Pertanian dengan pemisahan MT1, MT2, MT3 per komoditas dan pupuk. Klik header kolom untuk mengurutkan (Ascending / Descending).
           </p>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2 self-start md:self-auto">
+        <div className="flex items-center flex-wrap gap-1.5 self-start md:self-auto shrink-0">
           {onOpenImport && (
             <button
               onClick={onOpenImport}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
               title="Import Data Petani & Alokasi dari Excel e-RDKK"
             >
               <Upload className="w-3.5 h-3.5" />
@@ -202,7 +202,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
           )}
           <button
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Excel</span>

@@ -245,18 +245,18 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Top Banner (Compact with Top Accent Border) */}
+      <div className="bg-white rounded-xl p-3.5 border-t-4 border-t-purple-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="p-2 rounded-xl bg-emerald-100 text-emerald-800">
-              <Shield className="w-5 h-5" />
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="p-1.5 rounded-lg bg-purple-100 text-purple-800">
+              <Shield className="w-4 h-4" />
             </span>
-            <h2 className="text-base font-extrabold text-slate-900">
-              Manajemen Pengguna & Hak Akses (Role-Based Access Control)
+            <h2 className="text-xs sm:text-sm font-black text-slate-900">
+              Manajemen Pengguna & Hak Akses (RBAC)
             </h2>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-[11px] text-slate-500">
             Kelola kredensial akun, password, dan pembatasan hak akses operasional SI-PUPUK untuk menjaga integritas data subsidi.
           </p>
         </div>

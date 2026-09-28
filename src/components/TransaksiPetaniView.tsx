@@ -503,44 +503,44 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         className="hidden"
       />
 
-      {/* Top Banner & Submenu Selector */}
-      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 rounded-3xl p-6 text-white border border-emerald-800/40 shadow-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
-              <ShoppingBag className="w-4 h-4 text-emerald-300" />
+      {/* Top Banner & Submenu Selector (Compact with Top Border Accent) */}
+      <div className="bg-slate-900 rounded-xl p-3.5 text-white border-t-4 border-t-blue-500 border-x border-b border-slate-800 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-blue-400 uppercase tracking-wider">
+              <ShoppingBag className="w-3.5 h-3.5 text-blue-300" />
               <span>Menu Transaksi Petani</span>
               <span>&bull;</span>
               <span className="text-slate-300">Penebusan Pupuk Bersubsidi</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h2 className="text-sm sm:text-base font-black text-white tracking-tight">
               {activeSubTab === 'kartu_tani'
                 ? 'Transaksi Kartu Tani'
                 : 'Transaksi i-Pubers (Kementan & Admin PUD)'}
             </h2>
-            <p className="text-xs sm:text-sm text-emerald-200/80 max-w-2xl">
+            <p className="text-[11px] text-slate-300 max-w-2xl">
               {activeSubTab === 'kartu_tani'
                 ? 'Daftar transaksi penebusan pupuk bersubsidi melalui mekanisme Kartu Tani perbankan di Kios Pengecer Resmi.'
-                : 'Daftar transaksi penebusan pupuk bersubsidi melalui aplikasi integrasi i-Pubers berbasis digital Kementan dan Monitoring Pupuk.'}
+                : 'Daftar transaksi penebusan pupuk bersubsidi melalui aplikasi integrasi i-Pubers berbasis digital Kementan.'}
             </p>
           </div>
 
           {/* Submenu Pills */}
-          <div className="flex items-center bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-inner">
+          <div className="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/80 shrink-0">
             <button
               onClick={() => {
                 onSubTabChange('kartu_tani');
                 setCurrentPage(1);
               }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                 activeSubTab === 'kartu_tani'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/70'
               }`}
             >
-              <CreditCard className="w-4 h-4" />
-              <span>1. Transaksi Kartu Tani</span>
-              <span className="ml-1 px-1.5 py-0.5 rounded-md bg-black/30 text-[10px] font-mono">
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>1. Kartu Tani</span>
+              <span className="ml-1 px-1.5 py-0.2 rounded bg-black/40 text-[10px] font-mono">
                 {kartuTaniRecords.length}
               </span>
             </button>

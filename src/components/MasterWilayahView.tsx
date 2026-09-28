@@ -393,44 +393,44 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
 
       {/* Global Quick Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-            <Building2 className="w-6 h-6" />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-emerald-500 border-x border-b border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black text-slate-900">{knownKabupatens.length}</div>
-            <div className="text-xs font-semibold text-slate-500">Kabupaten Terdaftar</div>
+            <div className="text-base sm:text-lg font-black text-slate-900">{knownKabupatens.length}</div>
+            <div className="text-[10px] font-bold text-slate-500">Kabupaten Terdaftar</div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
-            <MapPin className="w-6 h-6" />
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-teal-500 border-x border-b border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
+            <MapPin className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black text-slate-900">{registeredWilayah.length}</div>
-            <div className="text-xs font-semibold text-slate-500">Kecamatan Terdata</div>
+            <div className="text-base sm:text-lg font-black text-slate-900">{registeredWilayah.length}</div>
+            <div className="text-[10px] font-bold text-slate-500">Kecamatan Terdata</div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
-            <Users className="w-6 h-6" />
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-blue-500 border-x border-b border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black text-slate-900">{users.length}</div>
-            <div className="text-xs font-semibold text-slate-500">Pengguna Terverifikasi</div>
+            <div className="text-base sm:text-lg font-black text-slate-900">{users.length}</div>
+            <div className="text-[10px] font-bold text-slate-500">Pengguna Terverifikasi</div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
-            <Sprout className="w-6 h-6" />
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-purple-500 border-x border-b border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
+            <Sprout className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black text-slate-900">{allRecords.length}</div>
-            <div className="text-xs font-semibold text-slate-500">Total Baris e-RDKK</div>
+            <div className="text-base sm:text-lg font-black text-slate-900">{allRecords.length}</div>
+            <div className="text-[10px] font-bold text-slate-500">Total Baris e-RDKK</div>
           </div>
         </div>
       </div>

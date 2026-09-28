@@ -456,12 +456,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Top Banner and Tabs (Compact) */}
-      <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="space-y-3.5">
+      {/* Top Banner and Tabs (Compact with Accent Border) */}
+      <div className="bg-white rounded-xl p-3 border-t-3 border-t-teal-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-emerald-600" />
+          <h2 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-teal-600" />
             Rekapitulasi Alokasi Pupuk Bersubsidi
           </h2>
           <p className="text-[11px] text-slate-500">
@@ -469,17 +469,17 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
+        <div className="flex items-center gap-1.5 self-start md:self-auto flex-wrap shrink-0">
           <button
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Excel</span>
           </button>
           <button
             onClick={handleExportPDF}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Export PDF</span>

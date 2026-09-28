@@ -164,11 +164,11 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Search & Filter Bar (Compact) */}
-      <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2.5">
+      {/* Top Search & Filter Bar (Compact with Accent Border) */}
+      <div className="bg-white rounded-xl p-3 border-t-3 border-t-emerald-500 border-x border-b border-slate-200/90 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <h2 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
               <User className="w-4 h-4 text-emerald-600" />
               Identifikasi Petani: By Name By NIK
             </h2>
@@ -177,27 +177,27 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0">
             <button
               onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Excel</span>
             </button>
             <button
               onClick={handleExportPDF}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export PDF</span>
             </button>
             <button
               onClick={() => setFilterAnomalyOnly(!filterAnomalyOnly)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition border cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition border cursor-pointer ${
                 filterAnomalyOnly
-                  ? 'bg-rose-50 border-rose-300 text-rose-700'
-                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  ? 'bg-rose-100 border-rose-300 text-rose-800'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
               }`}
             >
               {filterAnomalyOnly ? 'Semua Petani' : 'Hanya NIK Anomali'}

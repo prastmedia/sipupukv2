@@ -214,24 +214,24 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Top Banner (Compact with Accent Border) */}
+      <div className="bg-white rounded-xl p-3.5 border-t-4 border-t-pink-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="p-2 rounded-xl bg-indigo-100 text-indigo-800">
-              <Database className="w-5 h-5" />
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="p-1.5 rounded-lg bg-pink-100 text-pink-800">
+              <Database className="w-4 h-4" />
             </span>
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-xs sm:text-sm font-black text-slate-900">
               Manajemen Database & Keamanan Data
             </h2>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-[11px] text-slate-500">
             Fasilitas pencadangan berkala (Backup), pemulihan data (Restore), dan pembersihan database e-RDKK.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-600 self-start md:self-auto">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 self-start md:self-auto shrink-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span>Status Storage: Normal & Terenkripsi</span>
         </div>
       </div>

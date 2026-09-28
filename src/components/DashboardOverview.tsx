@@ -253,49 +253,146 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Top Action Bar with Export Excel & PDF */}
-      <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
-            Ringkasan Eksekutif Dashboard Utama
-          </h2>
-          <p className="text-[11px] text-slate-500">
-            Monitoring total alokasi pupuk bersubsidi, pencapaian luas tanam MT1-MT3, dan indikasi anomali NIK.
-          </p>
+    <div className="space-y-3.5">
+      {/* IDENTIFIKASI SEMUA MODUL SISTEM (Compact Color-Accented Container) */}
+      <div className="bg-slate-900 rounded-xl p-3.5 border-t-4 border-t-emerald-500 border border-slate-800 shadow-sm text-white">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80 mb-2.5">
+          <div>
+            <h2 className="text-xs sm:text-sm font-black text-white flex items-center gap-2 tracking-tight">
+              <Layers className="w-4 h-4 text-emerald-400" />
+              IDENTIFIKASI MODUL UTAMA SI-PUPUK BERSUBSIDI
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                10 Modul Terintegrasi Realtime
+              </span>
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Pusat identifikasi dan akses cepat seluruh sub-sistem pengelolaan e-RDKK, transaksi, audit, dan hak akses.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
+            <button
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Excel</span>
+            </button>
+            <button
+              onClick={handleExportPDF}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition border border-slate-700 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Export PDF</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        {/* 10 Module Quick Cards Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
           <button
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            onClick={() => onNavigateTab('master_wilayah')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-emerald-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Excel</span>
+            <div className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">Modul 01</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-emerald-300 truncate">Master Wilayah</div>
+            <div className="text-[10px] text-slate-400 truncate">Kabupaten & Hak Akses</div>
           </button>
+
           <button
-            onClick={handleExportPDF}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            onClick={() => onNavigateTab('dashboard')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-teal-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Export PDF</span>
+            <div className="text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">Modul 02</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-teal-300 truncate">Dashboard Utama</div>
+            <div className="text-[10px] text-slate-400 truncate">Monitoring & Analitik</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('audit')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-rose-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-rose-400 uppercase tracking-wider">Modul 03</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-rose-300 truncate">Audit Anomali NIK</div>
+            <div className="text-[10px] text-slate-400 truncate">Deteksi Duplikasi Data</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('by_name_nik')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-amber-500 border-x border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">Modul 04</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-amber-300 truncate">By Name By NIK</div>
+            <div className="text-[10px] text-slate-400 truncate">Kartu Alokasi Petani</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('rekapitulasi')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-cyan-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-cyan-400 uppercase tracking-wider">Modul 05</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 truncate">Rekapitulasi Pupuk</div>
+            <div className="text-[10px] text-slate-400 truncate">Tabel MT1-MT3 & Komoditas</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('master_data')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-indigo-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-indigo-400 uppercase tracking-wider">Modul 06</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-indigo-300 truncate">Master Data 34 Kolom</div>
+            <div className="text-[10px] text-slate-400 truncate">Tabel e-RDKK Baku</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('transaksi_petani')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-blue-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-blue-400 uppercase tracking-wider">Modul 07</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-blue-300 truncate">Transaksi Petani</div>
+            <div className="text-[10px] text-slate-400 truncate">Kartu Tani & i-Pubers</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('wilayah_kecamatan')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-emerald-400 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-emerald-300 uppercase tracking-wider">Modul 08</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-emerald-200 truncate">Detail Kecamatan</div>
+            <div className="text-[10px] text-slate-400 truncate">Desa, Poktan, & Kios</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('users_management')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-purple-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-purple-400 uppercase tracking-wider">Modul 09</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-purple-300 truncate">Hak Akses & User</div>
+            <div className="text-[10px] text-slate-400 truncate">Role & Otentikasi</div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab('database_management')}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-pink-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
+          >
+            <div className="text-[10px] font-extrabold text-pink-400 uppercase tracking-wider">Modul 10</div>
+            <div className="text-xs font-bold text-slate-100 group-hover:text-pink-300 truncate">Database & Security</div>
+            <div className="text-[10px] text-slate-400 truncate">Backup, Restore & Firestore</div>
           </button>
         </div>
       </div>
 
       {/* Early Warning Anomaly Banner */}
       {totalAnomalies > 0 ? (
-        <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border-l-4 border-rose-500 p-3.5 rounded-xl shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border-t-3 border-t-rose-500 border-x border-b border-rose-200 p-3 rounded-xl shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-start gap-2.5">
               <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700 shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+                <AlertTriangle className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-2">
                   Peringatan Integritas Data e-RDKK!
-                  <span className="px-2 py-0.2 rounded-full text-[10px] font-semibold bg-rose-600 text-white">
+                  <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-rose-600 text-white">
                     {anomalyFarmers.length} NIK Bermasalah
                   </span>
                 </h3>
@@ -306,7 +403,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
             <button
               onClick={() => onNavigateTab('audit')}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition shrink-0 cursor-pointer"
             >
               <span>Audit NIK</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -314,70 +411,70 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-emerald-50/80 border border-emerald-200 p-3 rounded-xl flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+        <div className="bg-emerald-50/90 border-t-3 border-t-emerald-500 border-x border-b border-emerald-200 p-2.5 rounded-xl flex items-center gap-2.5 shadow-xs">
+          <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
             <CheckCircle2 className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs font-bold text-emerald-900">Data Master Bersih & Terverifikasi</h4>
-            <p className="text-[11px] text-emerald-700">Tidak ada duplikasi NIK atau pelanggaran kuota subsidi.</p>
+            <h4 className="text-xs font-bold text-emerald-950">Data Master Bersih & Terverifikasi Realtime</h4>
+            <p className="text-[11px] text-emerald-800">Seluruh NIK valid tanpa duplikasi multi-poktan atau kuota berlebih.</p>
           </div>
         </div>
       )}
 
-      {/* Main KPI Stats Cards (Compact) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Main KPI Stats Cards (Compact with Accent Borders) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
         {/* Card 1: Total Petani */}
-        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-blue-500 border-x border-b border-slate-200/90 shadow-2xs hover:shadow-xs transition">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Petani (NIK)</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-4 h-4" />
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Petani (NIK)</span>
+            <div className="w-7 h-7 rounded-lg bg-blue-100/80 text-blue-700 flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{stats.totalPetani}</span>
-            <span className="text-[11px] text-slate-500">petani unik</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-lg sm:text-xl font-black text-slate-900">{stats.totalPetani}</span>
+            <span className="text-[10px] text-slate-500 font-medium">petani unik</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Total Record Baris:</span>
-            <span className="font-semibold text-slate-700">{stats.totalRecords} baris</span>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span>Baris Record Master:</span>
+            <span className="font-bold text-slate-800">{stats.totalRecords} baris</span>
           </div>
         </div>
 
         {/* Card 2: Total Alokasi Pupuk 1 Tahun */}
-        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-emerald-500 border-x border-b border-slate-200/90 shadow-2xs hover:shadow-xs transition">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Pupuk 1 Tahun</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Pupuk 1 Tahun</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-100/80 text-emerald-700 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{formatKg(stats.grandTotalPupuk)}</span>
-            <span className="text-[11px] text-slate-500">Kg ({(stats.grandTotalPupuk / 1000).toFixed(1)} Ton)</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-lg sm:text-xl font-black text-emerald-900">{formatKg(stats.grandTotalPupuk)}</span>
+            <span className="text-[10px] text-slate-500 font-medium">Kg ({(stats.grandTotalPupuk / 1000).toFixed(1)} Ton)</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>3 Musim Tanam:</span>
-            <span className="font-semibold text-emerald-700">MT1 + MT2 + MT3</span>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span>Aktivitas Tanam:</span>
+            <span className="font-bold text-emerald-700">MT1 + MT2 + MT3</span>
           </div>
         </div>
 
         {/* Card 3: Total Luas Lahan */}
-        <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs hover:shadow-sm transition">
+        <div className="bg-white rounded-xl p-3 border-t-3 border-t-teal-500 border-x border-b border-slate-200/90 shadow-2xs hover:shadow-xs transition">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Luas Lahan</span>
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
-              <Sprout className="w-4 h-4" />
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Luas Lahan</span>
+            <div className="w-7 h-7 rounded-lg bg-teal-100/80 text-teal-700 flex items-center justify-center shrink-0">
+              <Sprout className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold text-slate-900">{formatHa(stats.totalLuasLahanHa)}</span>
-            <span className="text-[11px] text-slate-500">Hektar (Ha)</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-lg sm:text-xl font-black text-slate-900">{formatHa(stats.totalLuasLahanHa)}</span>
+            <span className="text-[10px] text-slate-500 font-medium">Hektar (Ha)</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+          <div className="mt-1.5 text-[10px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
             <span>Rerata per Petani:</span>
-            <span className="font-semibold text-slate-700">
+            <span className="font-bold text-slate-800">
               {stats.totalPetani > 0 ? (stats.totalLuasLahanHa / stats.totalPetani).toFixed(2) : 0} Ha
             </span>
           </div>
@@ -386,31 +483,31 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         {/* Card 4: Audit Anomali NIK */}
         <div
           onClick={() => onNavigateTab('audit')}
-          className={`cursor-pointer rounded-xl p-3.5 border transition shadow-xs hover:shadow-sm ${
+          className={`cursor-pointer rounded-xl p-3 border-t-3 border-x border-b transition shadow-2xs hover:shadow-xs ${
             anomalyFarmers.length > 0
-              ? 'bg-rose-50/70 border-rose-200 text-rose-950 hover:bg-rose-50'
-              : 'bg-white border-slate-200/80 hover:bg-slate-50'
+              ? 'border-t-rose-500 border-x-rose-200 border-b-rose-200 bg-rose-50/80 text-rose-950 hover:bg-rose-50'
+              : 'border-t-emerald-500 border-x-slate-200/90 border-b-slate-200/90 bg-white hover:bg-slate-50'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Integritas Data</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Integritas Data</span>
             <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                anomalyFarmers.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-600'
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                anomalyFarmers.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
               }`}
             >
-              <ShieldAlert className="w-4 h-4" />
+              <ShieldAlert className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold text-rose-600">
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-lg sm:text-xl font-black text-rose-600">
               {anomalyFarmers.length}
             </span>
-            <span className="text-[11px] text-rose-700 font-medium">NIK audit</span>
+            <span className="text-[10px] text-rose-700 font-bold">NIK perlu audit</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-600 flex items-center justify-between border-t border-rose-100 pt-1.5">
-            <span className="text-rose-700 font-semibold">Buka Audit &rarr;</span>
-            <span className="text-[11px] text-slate-500">
+          <div className="mt-1.5 text-[10px] text-slate-600 flex items-center justify-between border-t border-rose-200/60 pt-1.5">
+            <span className="text-rose-700 font-bold">Periksa Anomali &rarr;</span>
+            <span className="text-[10px] text-slate-500">
               {stats.multiPoktanCount} Poktan | {stats.multiKiosCount} Kios
             </span>
           </div>
