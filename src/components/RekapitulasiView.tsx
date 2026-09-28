@@ -216,14 +216,15 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     return result;
   }, [activeRecords]);
 
-  // Aggregate by Kelompok Tani (Poktan)
+  // Aggregate by Kelompok Tani (Poktan) - Grouped per Desa to prevent data stacking
   const poktanSummary = useMemo(() => {
     const map = new Map<string, {
+      key: string;
       namaPoktan: string;
+      namaDesa: string;
+      namaKecamatan: string;
+      namaKabupaten: string;
       gapoktan: string;
-      desa: Set<string>;
-      kecamatan: Set<string>;
-      kabupaten: Set<string>;
       petani: Set<string>;
       luasLahan: number;
       urea: number;
@@ -236,13 +237,20 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
     activeRecords.forEach((r) => {
       const namaPoktan = (r.namaPoktan || '').trim() || 'Tanpa Poktan';
-      if (!map.has(namaPoktan)) {
-        map.set(namaPoktan, {
+      const namaDesa = (r.kodeDesa || '').trim() || 'Desa Umum';
+      const namaKecamatan = (r.kecamatan || '').trim() || 'Kecamatan Umum';
+      const namaKabupaten = (r.kabupaten || '').trim() || 'Kabupaten Umum';
+
+      const key = `${namaKabupaten}_${namaKecamatan}_${namaDesa}_${namaPoktan}`.toLowerCase();
+
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
           namaPoktan,
+          namaDesa,
+          namaKecamatan,
+          namaKabupaten,
           gapoktan: r.gapoktan || '-',
-          desa: new Set(),
-          kecamatan: new Set(),
-          kabupaten: new Set(),
           petani: new Set(),
           luasLahan: 0,
           urea: 0,
@@ -254,11 +262,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         });
       }
 
-      const item = map.get(namaPoktan)!;
+      const item = map.get(key)!;
       if (r.gapoktan && item.gapoktan === '-') item.gapoktan = r.gapoktan;
-      if (r.kodeDesa) item.desa.add(r.kodeDesa);
-      if (r.kecamatan) item.kecamatan.add(r.kecamatan);
-      if (r.kabupaten) item.kabupaten.add(r.kabupaten);
       if (r.ktp) item.petani.add(r.ktp);
 
       const luas = Math.max(
@@ -295,7 +300,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       (p) =>
         p.namaPoktan.toLowerCase().includes(q) ||
         p.gapoktan.toLowerCase().includes(q) ||
-        Array.from(p.desa).some((d) => d.toLowerCase().includes(q))
+        p.namaDesa.toLowerCase().includes(q) ||
+        p.namaKecamatan.toLowerCase().includes(q) ||
+        p.namaKabupaten.toLowerCase().includes(q)
     );
   }, [poktanSummary, searchPoktan]);
 
@@ -318,9 +325,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       const rows = filteredPoktanList.map((p) => ({
         namaPoktan: p.namaPoktan,
         gapoktan: p.gapoktan,
-        desa: Array.from(p.desa).join(', '),
-        kecamatan: Array.from(p.kecamatan).join(', '),
-        kabupaten: Array.from(p.kabupaten).join(', '),
+        desa: p.namaDesa,
+        kecamatan: p.namaKecamatan,
+        kabupaten: p.namaKabupaten,
         totalPetani: p.petani.size,
         totalLuasHa: p.luasLahan,
         urea: p.urea,
@@ -1047,6 +1054,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 <tr>
                   <th className="p-2.5 bg-slate-100">No</th>
                   <th className="p-2.5 bg-slate-100">Nama Kelompok Tani (Poktan)</th>
+                  <th className="p-2.5 bg-slate-100">Desa / Wilayah</th>
                   <th className="p-2.5 bg-slate-100">Gapoktan</th>
                   <th className="p-2.5 bg-slate-100 text-center">Petani</th>
                   <th className="p-2.5 bg-slate-100 text-right">Luas (Ha)</th>
@@ -1063,6 +1071,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                   <tr key={idx} className="hover:bg-slate-50">
                     <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
                     <td className="p-2.5 font-bold text-slate-900">{p.namaPoktan}</td>
+                    <td className="p-2.5">
+                      <div className="font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-block text-[11px]">
+                        {p.namaDesa}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                        Kec. {p.namaKecamatan} &bull; {p.namaKabupaten}
+                      </div>
+                    </td>
                     <td className="p-2.5 text-slate-600">{p.gapoktan}</td>
                     <td className="p-2.5 text-center font-bold text-slate-800">{p.petani.size} NIK</td>
                     <td className="p-2.5 text-right font-medium">{formatHa(p.luasLahan)}</td>

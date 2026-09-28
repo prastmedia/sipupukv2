@@ -34,6 +34,18 @@
       },
       "required": ["namaKabupaten", "namaKecamatan"]
     },
+    "DesaRecord": {
+      "title": "DesaRecord",
+      "description": "Registered master desa with kodeDesa and namaDesa",
+      "type": "object",
+      "properties": {
+        "namaKabupaten": { "type": "string" },
+        "namaKecamatan": { "type": "string" },
+        "kodeDesa": { "type": "string" },
+        "namaDesa": { "type": "string" }
+      },
+      "required": ["namaKabupaten", "namaKecamatan", "kodeDesa", "namaDesa"]
+    },
     "TransaksiKartuTani": {
       "title": "TransaksiKartuTani",
       "description": "Transaksi Kartu Tani records",
@@ -76,6 +88,10 @@
     "/registered_wilayah/{wilayahId}": {
       "schema": "WilayahRecord",
       "description": "Registered wilayah collection"
+    },
+    "/registered_desa/{desaId}": {
+      "schema": "DesaRecord",
+      "description": "Registered master desa collection"
     },
     "/transaksi_kartu_tani/{transaksiId}": {
       "schema": "TransaksiKartuTani",

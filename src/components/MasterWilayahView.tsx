@@ -46,11 +46,16 @@ import {
   normalizeKabupaten,
   normalizeKecamatan,
 } from '../utils/wilayahUtils';
+import { RegisteredDesa, lookupDesaByKode } from '../utils/desaUtils';
 
 interface MasterWilayahViewProps {
   users: UserAccount[];
   currentUser: UserAccount | null;
   registeredWilayah: RegisteredWilayah[];
+  registeredDesa?: RegisteredDesa[];
+  onAddDesa?: (entry: RegisteredDesa) => void;
+  onRemoveDesa?: (kodeDesa: string, kabupaten?: string) => void;
+  onSaveDesaList?: (list: RegisteredDesa[]) => void;
   allRecords: PetaniRecord[];
   scopedRecords: PetaniRecord[];
   allKartuTani: TransaksiKartuTani[];
@@ -70,6 +75,10 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   users,
   currentUser,
   registeredWilayah,
+  registeredDesa = [],
+  onAddDesa,
+  onRemoveDesa,
+  onSaveDesaList,
   allRecords,
   scopedRecords,
   allKartuTani,
@@ -84,9 +93,17 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   onNavigateTab,
   showToast,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'matrix' | 'catalog' | 'registry'>('matrix');
+  const [activeSubTab, setActiveSubTab] = useState<'matrix' | 'catalog' | 'registry' | 'desa'>('matrix');
   const [searchTerm, setSearchTerm] = useState('');
   const [kabupatenFilter, setKabupatenFilter] = useState('');
+
+  // Form states for adding new desa
+  const [desaKabupaten, setDesaKabupaten] = useState('');
+  const [desaKecamatan, setDesaKecamatan] = useState('');
+  const [desaKode, setDesaKode] = useState('');
+  const [desaNama, setDesaNama] = useState('');
+  const [testKodeInput, setTestKodeInput] = useState('');
+  const [searchDesaTerm, setSearchDesaTerm] = useState('');
 
   // Form states for adding new kabupaten/kecamatan
   const [newKabupatenName, setNewKabupatenName] = useState('');
@@ -471,6 +488,18 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
         >
           <Plus className="w-4 h-4" />
           <span>Registrasi & Penambahan Wilayah</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('desa')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'desa'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <Building2 className="w-4 h-4 text-amber-300" />
+          <span>Master Nama Desa per Kabupaten ({registeredDesa.length})</span>
         </button>
       </div>
 
@@ -1084,6 +1113,258 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* SUB-TAB 4: MASTER NAMA DESA PER KABUPATEN (E-RDKK LOOKUP)    */}
+      {/* ============================================================ */}
+      {activeSubTab === 'desa' && (
+        <div className="space-y-6">
+          {/* Top Banner (Compact Accent Border) */}
+          <div className="bg-white rounded-xl p-3.5 border-t-4 border-t-amber-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="p-1.5 rounded-lg bg-amber-100 text-amber-800">
+                  <Building2 className="w-4 h-4" />
+                </span>
+                <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                  Master Nama Desa per Kabupaten (Acuan Lookup Kode Desa e-RDKK)
+                </h3>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Peta acuan resmi Kode Desa &amp; Nama Desa. Setelah upload master e-RDKK, nama desa akan otomatis di-lookup berdasarkan kolom Kode Desa agar data Poktan per desa presisi.
+              </p>
+            </div>
+            <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+              {registeredDesa.length} Desa Terdaftar
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Form Register Desa Baru */}
+            <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-200">
+                <div className="p-2 rounded-xl bg-emerald-100 text-emerald-800">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">Registrasi Kode &amp; Nama Desa</h4>
+                  <p className="text-[10px] text-slate-500">Tambah master desa baru ke sistem</p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const targetKab = desaKabupaten || knownKabupatens[0] || 'Kabupaten Karawang';
+                  const targetKec = desaKecamatan || (registeredWilayah.find(w => w.namaKabupaten === targetKab)?.namaKecamatan || 'Rawamerta');
+                  if (!desaKode.trim() || !desaNama.trim()) {
+                    alert('Kode Desa dan Nama Desa wajib diisi!');
+                    return;
+                  }
+                  if (onAddDesa) {
+                    onAddDesa({
+                      namaKabupaten: targetKab,
+                      namaKecamatan: targetKec,
+                      kodeDesa: desaKode.trim(),
+                      namaDesa: desaNama.trim(),
+                    });
+                    setDesaKode('');
+                    setDesaNama('');
+                  }
+                }}
+                className="space-y-3 text-xs"
+              >
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Kabupaten *</label>
+                  <select
+                    value={desaKabupaten || knownKabupatens[0] || ''}
+                    onChange={(e) => setDesaKabupaten(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {knownKabupatens.map((kab) => (
+                      <option key={kab} value={kab}>
+                        {kab}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Kecamatan *</label>
+                  <select
+                    value={desaKecamatan}
+                    onChange={(e) => setDesaKecamatan(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {registeredWilayah
+                      .filter((w) => !desaKabupaten || w.namaKabupaten.trim().toLowerCase() === (desaKabupaten || knownKabupatens[0] || '').trim().toLowerCase())
+                      .map((w, i) => (
+                        <option key={i} value={w.namaKecamatan}>
+                          {w.namaKecamatan}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Kode Desa (e-RDKK) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={desaKode}
+                    onChange={(e) => setDesaKode(e.target.value)}
+                    placeholder="Contoh: 3215012001 atau 32.15.01.2001"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Nama Desa *</label>
+                  <input
+                    type="text"
+                    required
+                    value={desaNama}
+                    onChange={(e) => setDesaNama(e.target.value)}
+                    placeholder="Contoh: Desa Sukamaju"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Daftarkan Master Desa</span>
+                </button>
+              </form>
+
+              {/* Interactive Lookup Benchmark Tester Box */}
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <div className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Penguji Acuan Lookup Kode Desa:</span>
+                </div>
+                <input
+                  type="text"
+                  value={testKodeInput}
+                  onChange={(e) => setTestKodeInput(e.target.value)}
+                  placeholder="Ketik Kode Desa untuk uji lookup..."
+                  className="w-full px-3 py-1.5 bg-amber-50/50 border border-amber-300 rounded-lg text-xs font-mono font-bold text-amber-950 focus:outline-none"
+                />
+                {testKodeInput.trim() && (
+                  <div className="p-2.5 bg-slate-900 text-white rounded-xl text-xs space-y-1">
+                    {(() => {
+                      const match = lookupDesaByKode(testKodeInput.trim(), undefined, undefined, registeredDesa);
+                      if (match) {
+                        return (
+                          <div>
+                            <div className="text-emerald-400 font-bold flex items-center gap-1">
+                              <Check className="w-3 h-3" />
+                              <span>Hasil Mapped: {match.namaDesa}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-300">
+                              Kec. {match.namaKecamatan} &bull; {match.namaKabupaten}
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="text-rose-400 text-[11px]">
+                          &times; Kode Desa &quot;{testKodeInput}&quot; belum terdaftar di Master Desa.
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* List Table of Registered Desa */}
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchDesaTerm}
+                    onChange={(e) => setSearchDesaTerm(e.target.value)}
+                    placeholder="Cari Kode Desa atau Nama Desa..."
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  Menampilkan {registeredDesa.filter((d) => {
+                    if (!searchDesaTerm.trim()) return true;
+                    const q = searchDesaTerm.toLowerCase().trim();
+                    return (
+                      d.kodeDesa.toLowerCase().includes(q) ||
+                      d.namaDesa.toLowerCase().includes(q) ||
+                      d.namaKecamatan.toLowerCase().includes(q) ||
+                      d.namaKabupaten.toLowerCase().includes(q)
+                    );
+                  }).length} Desa
+                </div>
+              </div>
+
+              <div className="max-h-[60vh] overflow-y-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0">
+                    <tr>
+                      <th className="p-2.5">No</th>
+                      <th className="p-2.5">Kode Desa</th>
+                      <th className="p-2.5">Nama Desa</th>
+                      <th className="p-2.5">Kecamatan</th>
+                      <th className="p-2.5">Kabupaten</th>
+                      <th className="p-2.5 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {registeredDesa
+                      .filter((d) => {
+                        if (!searchDesaTerm.trim()) return true;
+                        const q = searchDesaTerm.toLowerCase().trim();
+                        return (
+                          d.kodeDesa.toLowerCase().includes(q) ||
+                          d.namaDesa.toLowerCase().includes(q) ||
+                          d.namaKecamatan.toLowerCase().includes(q) ||
+                          d.namaKabupaten.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((d, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                          <td className="p-2.5 font-mono text-slate-400">{i + 1}</td>
+                          <td className="p-2.5 font-mono font-bold text-emerald-800">{d.kodeDesa}</td>
+                          <td className="p-2.5 font-bold text-slate-900">{d.namaDesa}</td>
+                          <td className="p-2.5 text-slate-700">{d.namaKecamatan}</td>
+                          <td className="p-2.5 text-slate-600">{d.namaKabupaten}</td>
+                          <td className="p-2.5 text-center">
+                            {onRemoveDesa && (
+                              <button
+                                onClick={() => onRemoveDesa(d.kodeDesa, d.namaKabupaten)}
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                title="Hapus Desa"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    {registeredDesa.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="p-8 text-center text-slate-400 italic">
+                          Belum ada Master Nama Desa yang terdaftar. Gunakan formulir di sebelah kiri untuk menaikkan data acuan lookup desa.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

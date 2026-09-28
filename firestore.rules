@@ -12,6 +12,11 @@ service cloud.firestore {
       allow read, write: if request.auth != null;
     }
 
+    // Registered Master Desa Collection
+    match /registered_desa/{desaId} {
+      allow read, write: if request.auth != null;
+    }
+
     // Kartu Tani Transactions Collection
     match /transaksi_kartu_tani/{transaksiId} {
       allow read, write: if request.auth != null;

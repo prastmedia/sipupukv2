@@ -13,6 +13,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import { RegisteredWilayah } from './wilayahUtils';
+import { RegisteredDesa } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { getDeletedUsernames } from './auth';
 
@@ -194,6 +195,60 @@ export async function saveWilayahListFirestore(list: RegisteredWilayah[]): Promi
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, WILAYAH_COLLECTION);
+  }
+}
+
+// ==================== REGISTERED DESA ====================
+const DESA_COLLECTION = 'registered_desa';
+
+export function subscribeDesaList(onData: (desaList: RegisteredDesa[]) => void): () => void {
+  const colRef = collection(db, DESA_COLLECTION);
+  const unsubscribe = onSnapshot(
+    colRef,
+    (snapshot) => {
+      const items: RegisteredDesa[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as RegisteredDesa;
+        if (data && data.kodeDesa && data.namaDesa) {
+          items.push(data);
+        }
+      });
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, DESA_COLLECTION);
+    }
+  );
+  return unsubscribe;
+}
+
+export async function saveDesaListFirestore(list: RegisteredDesa[]): Promise<void> {
+  try {
+    const validList = list.filter((d) => d && d.kodeDesa && d.namaDesa);
+    const snapshot = await getDocs(collection(db, DESA_COLLECTION));
+    const batch = writeBatch(db);
+    snapshot.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+
+    await commitBatchInChunks(validList, (b, item) => {
+      const docId = item.id || `desa_${item.namaKabupaten}_${item.namaKecamatan}_${item.kodeDesa}`.replace(/[^a-zA-Z0-9_]/g, '_');
+      const docRef = doc(db, DESA_COLLECTION, docId);
+      b.set(docRef, item);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, DESA_COLLECTION);
+  }
+}
+
+export async function clearCollectionFirestore(collectionName: string): Promise<void> {
+  try {
+    const snapshot = await getDocs(collection(db, collectionName));
+    const docs = snapshot.docs;
+    await commitBatchInChunks(docs, (b, docSnap) => {
+      b.delete(docSnap.ref);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, collectionName);
   }
 }
 

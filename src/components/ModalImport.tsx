@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   X,
   Upload,
@@ -9,24 +9,61 @@ import {
   Download,
   MapPin,
   Building2,
+  AlertTriangle,
+  Info,
 } from 'lucide-react';
 import { PetaniRecord } from '../types/fertilizer';
 import { parseExcelOrCsvFile, downloadEmptyTemplate } from '../utils/excelHandler';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { RegisteredWilayah } from '../utils/wilayahUtils';
+import { RegisteredDesa, lookupDesaByKode } from '../utils/desaUtils';
 
 interface ModalImportProps {
   isOpen: boolean;
   onClose: () => void;
   onImportComplete: (records: PetaniRecord[], replaceMode: boolean) => void;
+  registeredWilayah?: RegisteredWilayah[];
+  registeredDesa?: RegisteredDesa[];
 }
 
 export const ModalImport: React.FC<ModalImportProps> = ({
   isOpen,
   onClose,
   onImportComplete,
+  registeredWilayah = [],
+  registeredDesa = [],
 }) => {
-  const [namaKabupaten, setNamaKabupaten] = useState('Kabupaten Karawang');
-  const [namaKecamatan, setNamaKecamatan] = useState('Kecamatan Rawamerta');
+  // Available registered Kabupatens
+  const registeredKabupatens = useMemo(() => {
+    return Array.from(
+      new Set(registeredWilayah.map((w) => w.namaKabupaten.trim()).filter(Boolean))
+    ).sort();
+  }, [registeredWilayah]);
+
+  const [namaKabupaten, setNamaKabupaten] = useState<string>(() => registeredKabupatens[0] || '');
+
+  // Available registered Kecamatans under selected Kabupaten
+  const registeredKecamatans = useMemo(() => {
+    if (!namaKabupaten) return [];
+    return Array.from(
+      new Set(
+        registeredWilayah
+          .filter((w) => w.namaKabupaten.trim().toLowerCase() === namaKabupaten.trim().toLowerCase())
+          .map((w) => w.namaKecamatan.trim())
+          .filter(Boolean)
+      )
+    ).sort();
+  }, [registeredWilayah, namaKabupaten]);
+
+  const [namaKecamatan, setNamaKecamatan] = useState<string>(() => registeredKecamatans[0] || '');
+
+  // Auto update selected kecamatan when kabupaten changes
+  React.useEffect(() => {
+    if (registeredKecamatans.length > 0 && !registeredKecamatans.includes(namaKecamatan)) {
+      setNamaKecamatan(registeredKecamatans[0]);
+    }
+  }, [registeredKecamatans, namaKecamatan]);
+
   const [file, setFile] = useState<File | null>(null);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -35,6 +72,8 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
+
+  const hasRegisteredWilayah = registeredWilayah.length > 0 && registeredKabupatens.length > 0;
 
   const processFile = async (selectedFile: File, kab: string, kec: string) => {
     setErrorMsg('');
@@ -87,12 +126,30 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
   const handleConfirmImport = () => {
     if (previewRecords.length === 0) return;
-    // Ensure all records have assigned kabupaten and kecamatan
-    const finalizedRecords = previewRecords.map((r) => ({
-      ...r,
-      kabupaten: (r.kabupaten || namaKabupaten.trim() || 'Kabupaten Belum Ditentukan').trim(),
-      kecamatan: (r.kecamatan || namaKecamatan.trim() || 'Kecamatan Belum Ditentukan').trim(),
-    }));
+
+    // Enforce registered Wilayah lookup and Kode Desa lookup
+    const finalizedRecords = previewRecords.map((r) => {
+      const targetKab = (r.kabupaten || namaKabupaten.trim() || 'Kabupaten Belum Ditentukan').trim();
+      const targetKec = (r.kecamatan || namaKecamatan.trim() || 'Kecamatan Belum Ditentukan').trim();
+
+      // Lookup Desa by Kode Desa if available
+      let resolvedKodeDesa = r.kodeDesa || '';
+      if (resolvedKodeDesa) {
+        const desaMatch = lookupDesaByKode(resolvedKodeDesa, targetKab, targetKec, registeredDesa);
+        if (desaMatch && desaMatch.namaDesa) {
+          if (!resolvedKodeDesa.toLowerCase().includes(desaMatch.namaDesa.toLowerCase())) {
+            resolvedKodeDesa = `${desaMatch.kodeDesa} - ${desaMatch.namaDesa}`;
+          }
+        }
+      }
+
+      return {
+        ...r,
+        kabupaten: targetKab,
+        kecamatan: targetKec,
+        kodeDesa: resolvedKodeDesa,
+      };
+    });
 
     onImportComplete(finalizedRecords, replaceMode);
     onClose();
@@ -168,95 +225,112 @@ export const ModalImport: React.FC<ModalImportProps> = ({
             </div>
           </div>
 
-          {/* Form Wilayah: Nama Kabupaten & Nama Kecamatan */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-              <MapPin className="w-4 h-4 text-emerald-600" />
-              <span>Identitas Wilayah untuk Pemilahan Data</span>
-              <span className="text-[11px] font-normal text-slate-500">(Wajib diisi untuk pengelompokan rekapitulasi)</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Kabupaten <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    list="kabupaten-list"
-                    value={namaKabupaten}
-                    onChange={(e) => handleKabupatenChange(e.target.value)}
-                    placeholder="Contoh: Kabupaten Karawang"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <datalist id="kabupaten-list">
-                    <option value="Kabupaten Karawang" />
-                    <option value="Kabupaten Bandung" />
-                    <option value="Kabupaten Subang" />
-                    <option value="Kabupaten Indramayu" />
-                    <option value="Kabupaten Cirebon" />
-                    <option value="Kabupaten Garut" />
-                    <option value="Kabupaten Majalengka" />
-                    <option value="Kabupaten Cianjur" />
-                  </datalist>
-                </div>
+          {/* Registered Wilayah Validation Gate Banner */}
+          {!hasRegisteredWilayah ? (
+            <div className="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-start gap-3">
+              <div className="p-2 bg-rose-200 rounded-lg text-rose-800 shrink-0 mt-0.5">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Kecamatan <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    list="kecamatan-list"
-                    value={namaKecamatan}
-                    onChange={(e) => handleKecamatanChange(e.target.value)}
-                    placeholder="Contoh: Kecamatan Rawamerta"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <datalist id="kecamatan-list">
-                    <option value="Kecamatan Rawamerta" />
-                    <option value="Kecamatan Telagasari" />
-                    <option value="Kecamatan Majalaya" />
-                    <option value="Kecamatan Tempuran" />
-                    <option value="Kecamatan Cilamaya Wetan" />
-                    <option value="Kecamatan Lemahabang" />
-                    <option value="Kecamatan Ciparay" />
-                    <option value="Kecamatan Soreang" />
-                  </datalist>
+              <div className="space-y-1">
+                <h4 className="text-xs sm:text-sm font-black text-rose-900">
+                  REGISTRASI WILAYAH BELUM TERSEDIA!
+                </h4>
+                <p className="text-xs text-rose-800 leading-relaxed">
+                  Daftar Kabupaten dan Kecamatan belum ada di Registrasi Wilayah. Sistem mengharuskan pendaftaran registrasi awal Wilayah sebelum dapat mengunggah atau memilih wilayah untuk master e-RDKK.
+                </p>
+                <div className="text-[11px] font-bold text-rose-900 pt-1">
+                  &rarr; Harap buka menu <strong>Master Wilayah &gt; Registrasi &amp; Penambahan Wilayah</strong> terlebih dahulu.
                 </div>
               </div>
             </div>
+          ) : (
+            /* Form Wilayah: Select Registered Kabupaten & Registered Kecamatan */
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <MapPin className="w-4 h-4 text-emerald-600" />
+                <span>Pilih Wilayah Terdaftar untuk Pemilahan Data</span>
+                <span className="text-[11px] font-normal text-slate-500">(Master Wilayah Terverifikasi)</span>
+              </div>
 
-            <p className="text-[11px] text-slate-500 italic">
-              * Jika file Excel Anda sudah memiliki kolom "Kabupaten" dan "Kecamatan", nilai pada baris file akan diprioritaskan. Jika kolom tersebut kosong/tidak ada, data akan otomatis dipetakan ke Kabupaten &amp; Kecamatan di atas.
-            </p>
-          </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Kabupaten Terdaftar <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <select
+                      value={namaKabupaten}
+                      onChange={(e) => handleKabupatenChange(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    >
+                      {registeredKabupatens.map((kab) => (
+                        <option key={kab} value={kab}>
+                          {kab}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Kecamatan Terdaftar <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <select
+                      value={namaKecamatan}
+                      onChange={(e) => handleKecamatanChange(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    >
+                      {registeredKecamatans.map((kec) => (
+                        <option key={kec} value={kec}>
+                          {kec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-500 italic">
+                * Data e-RDKK yang diunggah akan dialokasikan secara presisi ke Kabupaten &amp; Kecamatan terdaftar di atas. Kode Desa akan otomatis di-lookup ke Master Nama Desa.
+              </p>
+            </div>
+          )}
 
           {/* Upload Drop Zone */}
           <div
-            onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-7 text-center cursor-pointer bg-slate-50/50 hover:bg-emerald-50/30 transition group"
+            onClick={() => {
+              if (hasRegisteredWilayah) fileInputRef.current?.click();
+            }}
+            className={`border-2 border-dashed rounded-2xl p-7 text-center transition ${
+              hasRegisteredWilayah
+                ? 'border-slate-300 hover:border-emerald-500 cursor-pointer bg-slate-50/50 hover:bg-emerald-50/30 group'
+                : 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
+            }`}
           >
             <input
               ref={fileInputRef}
               type="file"
               accept=".xlsx, .xls, .csv"
+              disabled={!hasRegisteredWilayah}
               onChange={handleFileChange}
               className="hidden"
             />
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3">
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div className="text-sm font-bold text-slate-800">
-              {file ? file.name : 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'}
+              {file
+                ? file.name
+                : hasRegisteredWilayah
+                ? 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'
+                : 'Upload Dikunci - Daftarkan Wilayah Terlebih Dahulu'}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              File memuat 34 kolom standar e-RDKK: Nama Petani, KTP, Poktan, Kios Pengecer (PPTS), Penyuluh, Desa, dan alokasi MT1-MT3.
+              File memuat 34 kolom standar e-RDKK: Nama Petani, KTP, Poktan, Kios Pengecer (PPTS), Kode Desa, dan alokasi MT1-MT3.
             </p>
           </div>
 

@@ -32,6 +32,13 @@ import {
   setDatabaseClearedFlag,
   getAllKnownKabupatenList,
 } from './utils/wilayahUtils';
+import {
+  RegisteredDesa,
+  getStoredDesaList,
+  saveStoredDesaList,
+  addRegisteredDesa,
+  removeRegisteredDesa,
+} from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
 import {
   getStoredTransaksiKartuTani,
@@ -50,6 +57,9 @@ import {
   clearPetaniRecordsCollection,
   subscribeWilayahList,
   saveWilayahListFirestore,
+  subscribeDesaList,
+  saveDesaListFirestore,
+  clearCollectionFirestore,
   subscribeKartuTani,
   saveKartuTaniBatch,
   subscribeIpubers,
@@ -142,6 +152,11 @@ export default function App() {
     getStoredWilayahList()
   );
 
+  // Registered Desa list (persisted in localStorage & Firestore collection registered_desa)
+  const [registeredDesa, setRegisteredDesa] = useState<RegisteredDesa[]>(() =>
+    getStoredDesaList()
+  );
+
   // Navigation State
   const [activeTab, setActiveTab] = useState<ActiveTab>('wilayah_kecamatan');
   const [kecamatanSubTab, setKecamatanSubTab] = useState<KecamatanSubTab>('dashboard');
@@ -189,6 +204,7 @@ export default function App() {
   // Real-time bidirectional synchronization with Firebase Firestore (per-collection flags)
   const isRemotePetaniRef = useRef(false);
   const isRemoteWilayahRef = useRef(false);
+  const isRemoteDesaRef = useRef(false);
   const isRemoteKartuTaniRef = useRef(false);
   const isRemoteIpubersRef = useRef(false);
   const isRemoteUsersRef = useRef(false);
@@ -217,7 +233,15 @@ export default function App() {
       saveStoredWilayahList(remoteWilayah);
     });
 
-    // 3. Subscribe to Kartu Tani Transactions
+    // 3. Subscribe to Registered Desa
+    const unsubDesa = subscribeDesaList((remoteDesa) => {
+      if (!isMounted) return;
+      isRemoteDesaRef.current = true;
+      setRegisteredDesa(remoteDesa);
+      saveStoredDesaList(remoteDesa);
+    });
+
+    // 4. Subscribe to Kartu Tani Transactions
     const unsubKartuTani = subscribeKartuTani((remoteItems) => {
       if (!isMounted) return;
       isRemoteKartuTaniRef.current = true;
@@ -225,7 +249,7 @@ export default function App() {
       saveStoredTransaksiKartuTani(remoteItems);
     });
 
-    // 4. Subscribe to i-Pubers Transactions
+    // 5. Subscribe to i-Pubers Transactions
     const unsubIpubers = subscribeIpubers((remoteItems) => {
       if (!isMounted) return;
       isRemoteIpubersRef.current = true;
@@ -233,7 +257,7 @@ export default function App() {
       saveStoredTransaksiIpubers(remoteItems);
     });
 
-    // 5. Subscribe to Users
+    // 6. Subscribe to Users
     const unsubUsers = subscribeUsers((remoteUsers) => {
       if (!isMounted) return;
       isRemoteUsersRef.current = true;
@@ -249,6 +273,7 @@ export default function App() {
       isMounted = false;
       unsubPetani();
       unsubWilayah();
+      unsubDesa();
       unsubKartuTani();
       unsubIpubers();
       unsubUsers();
@@ -276,6 +301,15 @@ export default function App() {
     saveStoredWilayahList(registeredWilayah);
     saveWilayahListFirestore(registeredWilayah).catch(() => {});
   }, [registeredWilayah]);
+
+  useEffect(() => {
+    if (isRemoteDesaRef.current) {
+      isRemoteDesaRef.current = false;
+      return;
+    }
+    saveStoredDesaList(registeredDesa);
+    saveDesaListFirestore(registeredDesa).catch(() => {});
+  }, [registeredDesa]);
 
   useEffect(() => {
     if (isRemoteKartuTaniRef.current) {
@@ -687,6 +721,29 @@ export default function App() {
     showToast('Data berhasil dipulihkan ke LocalStorage!');
   };
 
+  // Master Desa handlers
+  const handleAddDesa = (entry: RegisteredDesa) => {
+    const updated = addRegisteredDesa(entry);
+    setRegisteredDesa(updated);
+    saveStoredDesaList(updated);
+    saveDesaListFirestore(updated).catch(() => {});
+    showToast(`Desa ${entry.namaDesa} (${entry.kodeDesa}) berhasil didaftarkan!`);
+  };
+
+  const handleRemoveDesa = (kodeDesa: string, kabupaten?: string) => {
+    const updated = removeRegisteredDesa(kodeDesa, kabupaten);
+    setRegisteredDesa(updated);
+    saveStoredDesaList(updated);
+    saveDesaListFirestore(updated).catch(() => {});
+    showToast(`Kode Desa ${kodeDesa} berhasil dihapus dari Master Desa.`);
+  };
+
+  const handleSaveDesaList = (list: RegisteredDesa[]) => {
+    setRegisteredDesa(list);
+    saveStoredDesaList(list);
+    saveDesaListFirestore(list).catch(() => {});
+  };
+
   const handleClearDatabase = (options?: {
     master?: boolean;
     kartuTani?: boolean;
@@ -709,6 +766,7 @@ export default function App() {
           return next;
         });
         setSelectedFarmer(null);
+        clearPetaniRecordsCollection(records).catch(() => {});
       }
       if (clearKartuTani) {
         setKartuTaniRecords((prev) => {
@@ -734,32 +792,44 @@ export default function App() {
           saveStoredWilayahList(next);
           return next;
         });
+        setRegisteredDesa((prev) => {
+          const next = prev.filter((d) => d.namaKabupaten.trim().toLowerCase() !== cleanActive);
+          saveStoredDesaList(next);
+          return next;
+        });
       }
-      showToast(`Database ${userActiveKab} (termasuk wilayah) berhasil dikosongkan. Hak Akses & Pengguna tetap dipertahankan.`);
+      showToast(`Database ${userActiveKab} (termasuk wilayah & desa) berhasil dikosongkan. Hak Akses & Pengguna tetap dipertahankan.`);
     } else {
       if (clearMaster) {
         setRecords([]);
         setSelectedFarmer(null);
         saveStoredMasterRecords([]);
         clearMasterRecordsFromDB();
+        clearCollectionFirestore('petani_records').catch(() => {});
       }
 
       if (clearKartuTani) {
         setKartuTaniRecords([]);
         saveStoredTransaksiKartuTani([]);
+        clearCollectionFirestore('transaksi_kartu_tani').catch(() => {});
       }
 
       if (clearIpubers) {
         setIpubersRecords([]);
         saveStoredTransaksiIpubers([]);
+        clearCollectionFirestore('transaksi_ipubers').catch(() => {});
       }
 
       if (clearWilayah) {
         setRegisteredWilayah([]);
         saveStoredWilayahList([]);
+        setRegisteredDesa([]);
+        saveStoredDesaList([]);
+        clearCollectionFirestore('registered_wilayah').catch(() => {});
+        clearCollectionFirestore('registered_desa').catch(() => {});
       }
 
-      showToast('Seluruh data master, transaksi, dan semua wilayah berhasil dikosongkan. Hak Akses & Pengguna tetap dipertahankan.');
+      showToast('Seluruh data master, transaksi, wilayah, dan desa berhasil dikosongkan. Hak Akses & Pengguna tetap dipertahankan.');
     }
   };
 
@@ -1178,6 +1248,10 @@ export default function App() {
               users={users}
               currentUser={currentUser}
               registeredWilayah={registeredWilayah}
+              registeredDesa={registeredDesa}
+              onAddDesa={handleAddDesa}
+              onRemoveDesa={handleRemoveDesa}
+              onSaveDesaList={handleSaveDesaList}
               allRecords={records}
               scopedRecords={scopedRecords}
               allKartuTani={kartuTaniRecords}
@@ -1284,6 +1358,8 @@ export default function App() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onImportComplete={handleImportComplete}
+        registeredWilayah={scopedRegisteredWilayah}
+        registeredDesa={registeredDesa}
       />
 
       {/* Delete Kabupaten / Kecamatan Confirmation Modal */}
