@@ -54,6 +54,7 @@ import {
   saveSinglePetaniRecord,
   deletePetaniRecordDoc,
   clearPetaniRecordsCollection,
+  clearPetaniRecordsByKabupaten,
   saveWilayahListFirestore,
   saveDesaListFirestore,
   clearCollectionFirestore,
@@ -94,7 +95,7 @@ import { LogOut } from 'lucide-react';
 
 export default function App() {
   // Authentication State
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
@@ -255,73 +256,33 @@ export default function App() {
       const localKartuTani = getStoredTransaksiKartuTani() || [];
       const localIpubers = getStoredTransaksiIpubers() || [];
 
-      // Smart Merge Master Petani
-      let finalRecords = localRecords;
-      if (remoteRecords.length > 0) {
-        const mergedMap = new Map<string, PetaniRecord>();
-        localRecords.forEach((r) => mergedMap.set(r.id, r));
-        remoteRecords.forEach((r) => mergedMap.set(r.id, r));
-        finalRecords = Array.from(mergedMap.values());
-      }
+      // Overwrite local storage with remote database (Single Source of Truth) on login/sync
+      const finalRecords = remoteRecords.length > 0 ? remoteRecords : localRecords;
       isRemotePetaniRef.current = true;
       setRecords(finalRecords);
       saveStoredMasterRecords(finalRecords);
       saveMasterRecordsToDB(finalRecords).catch(() => {});
       prevRecordsRef.current = finalRecords;
 
-      // Smart Merge Registered Wilayah
-      let finalWilayah = localWilayah;
-      if (remoteWilayah.length > 0) {
-        const mergedWilayah = [...remoteWilayah];
-        localWilayah.forEach((l) => {
-          if (!remoteWilayah.some((r) => r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase() && r.namaKecamatan.trim().toLowerCase() === l.namaKecamatan.trim().toLowerCase())) {
-            mergedWilayah.push(l);
-          }
-        });
-        finalWilayah = mergedWilayah;
-      }
+      const finalWilayah = remoteWilayah.length > 0 ? remoteWilayah : localWilayah;
       isRemoteWilayahRef.current = true;
       setRegisteredWilayah(finalWilayah);
       saveStoredWilayahList(finalWilayah);
       prevWilayahRef.current = finalWilayah;
 
-      // Smart Merge Registered Desa
-      let finalDesa = localDesa;
-      if (remoteDesa.length > 0) {
-        const mergedDesa = [...remoteDesa];
-        localDesa.forEach((l) => {
-          if (!remoteDesa.some((r) => r.kodeDesa.trim().toLowerCase() === l.kodeDesa.trim().toLowerCase() && r.namaKabupaten.trim().toLowerCase() === l.namaKabupaten.trim().toLowerCase())) {
-            mergedDesa.push(l);
-          }
-        });
-        finalDesa = mergedDesa;
-      }
+      const finalDesa = remoteDesa.length > 0 ? remoteDesa : localDesa;
       isRemoteDesaRef.current = true;
       setRegisteredDesa(finalDesa);
       saveStoredDesaList(finalDesa);
       prevDesaRef.current = finalDesa;
 
-      // Smart Merge Kartu Tani
-      let finalKartuTani = localKartuTani;
-      if (remoteKartuTani.length > 0) {
-        const mergedMap = new Map<string, TransaksiKartuTani>();
-        localKartuTani.forEach((i) => mergedMap.set(i.id, i));
-        remoteKartuTani.forEach((i) => mergedMap.set(i.id, i));
-        finalKartuTani = Array.from(mergedMap.values());
-      }
+      const finalKartuTani = remoteKartuTani.length > 0 ? remoteKartuTani : localKartuTani;
       isRemoteKartuTaniRef.current = true;
       setKartuTaniRecords(finalKartuTani);
       saveStoredTransaksiKartuTani(finalKartuTani);
       prevKartuTaniRef.current = finalKartuTani;
 
-      // Smart Merge i-Pubers
-      let finalIpubers = localIpubers;
-      if (remoteIpubers.length > 0) {
-        const mergedMap = new Map<string, TransaksiIpubers>();
-        localIpubers.forEach((i) => mergedMap.set(i.id, i));
-        remoteIpubers.forEach((i) => mergedMap.set(i.id, i));
-        finalIpubers = Array.from(mergedMap.values());
-      }
+      const finalIpubers = remoteIpubers.length > 0 ? remoteIpubers : localIpubers;
       isRemoteIpubersRef.current = true;
       setIpubersRecords(finalIpubers);
       saveStoredTransaksiIpubers(finalIpubers);
@@ -936,7 +897,7 @@ export default function App() {
     }
   };
 
-  const handleImportComplete = (imported: PetaniRecord[], replaceMode: boolean) => {
+  const handleImportComplete = async (imported: PetaniRecord[], replaceMode: boolean) => {
     setDatabaseClearedFlag(false);
     const processed = imported.map((r) => {
       if (userActiveKab && userActiveKab !== 'ALL') {
@@ -945,47 +906,109 @@ export default function App() {
       return r;
     });
 
+    showToast(`Memulai sinkronisasi cepat ${processed.length} data ke Cloud...`);
+
     // Register all imported kecamatan so none are lost
     processed.forEach((r) => {
       if (r.kabupaten && r.kecamatan) {
         addRegisteredKecamatan(r.kabupaten, r.kecamatan);
       }
     });
-    setRegisteredWilayah(getStoredWilayahList());
+    const updatedWilayah = getStoredWilayahList();
+    setRegisteredWilayah(updatedWilayah);
 
+    let finalRecordsList: PetaniRecord[] = [];
     if (replaceMode) {
       if (userActiveKab && userActiveKab !== 'ALL') {
         const cleanActive = userActiveKab.trim().toLowerCase();
-        setRecords((prev) => [
-          ...prev.filter((r) => (r.kabupaten || '').trim().toLowerCase() !== cleanActive),
+        finalRecordsList = [
+          ...records.filter((r) => (r.kabupaten || '').trim().toLowerCase() !== cleanActive),
           ...processed,
-        ]);
+        ];
       } else {
-        setRecords(processed);
+        finalRecordsList = processed;
       }
     } else {
-      setRecords((prev) => [...processed, ...prev]);
+      finalRecordsList = [...processed, ...records];
     }
-    showToast(`Berhasil menambahkan ${processed.length} baris master data ke sistem!`);
+
+    // Bypass slow local-change comparison useEffect hook
+    isRemotePetaniRef.current = true;
+    setRecords(finalRecordsList);
+    saveStoredMasterRecords(finalRecordsList);
+    saveMasterRecordsToDB(finalRecordsList).catch(() => {});
+    prevRecordsRef.current = finalRecordsList;
+
+    // Direct, fast, automatic upload to Firestore
+    try {
+      isLocalWritingRef.current = true;
+      
+      // Upload Registered Wilayah List
+      await saveWilayahListFirestore(updatedWilayah);
+
+      if (replaceMode) {
+        if (userActiveKab && userActiveKab !== 'ALL') {
+          await clearPetaniRecordsByKabupaten(userActiveKab);
+        } else {
+          await clearCollectionFirestore('petani_records');
+        }
+      }
+
+      // Upload imported records
+      await savePetaniRecordsBatch(processed);
+      showToast(`Otomatisasi Cloud: Sukses mensinkronisasi ${processed.length} data ke Firebase!`);
+    } catch (e) {
+      console.error("Direct import sync error:", e);
+      showToast("Gagal melakukan otomatisasi sinkronisasi ke Firebase.");
+    } finally {
+      setTimeout(() => {
+        isLocalWritingRef.current = false;
+      }, 1000);
+    }
   };
 
   // Database actions
-  const handleRestoreRecords = (restored: PetaniRecord[], replaceMode: boolean) => {
+  const handleRestoreRecords = async (restored: PetaniRecord[], replaceMode: boolean) => {
     setDatabaseClearedFlag(false);
     restored.forEach((r) => {
       if (r.kabupaten && r.kecamatan) {
         addRegisteredKecamatan(r.kabupaten, r.kecamatan);
       }
     });
-    setRegisteredWilayah(getStoredWilayahList());
+    const updatedWilayah = getStoredWilayahList();
+    setRegisteredWilayah(updatedWilayah);
 
+    let finalRecordsList: PetaniRecord[] = [];
     if (replaceMode) {
-      setRecords(restored);
+      finalRecordsList = restored;
       setSelectedFarmer(null);
     } else {
-      setRecords((prev) => [...restored, ...prev]);
+      finalRecordsList = [...restored, ...records];
     }
-    showToast('Data berhasil dipulihkan ke LocalStorage!');
+
+    // Bypass slow local-change comparison hook
+    isRemotePetaniRef.current = true;
+    setRecords(finalRecordsList);
+    saveStoredMasterRecords(finalRecordsList);
+    saveMasterRecordsToDB(finalRecordsList).catch(() => {});
+    prevRecordsRef.current = finalRecordsList;
+
+    try {
+      isLocalWritingRef.current = true;
+      await saveWilayahListFirestore(updatedWilayah);
+      if (replaceMode) {
+        await clearCollectionFirestore('petani_records');
+      }
+      await savePetaniRecordsBatch(restored);
+      showToast('Otomatisasi Cloud: Sukses memulihkan & mensinkronisasi data ke Firebase!');
+    } catch (e) {
+      console.error("Restore sync error:", e);
+      showToast("Gagal mensinkronisasi data pulihan ke Firebase.");
+    } finally {
+      setTimeout(() => {
+        isLocalWritingRef.current = false;
+      }, 1000);
+    }
   };
 
   // Master Desa handlers

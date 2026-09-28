@@ -151,6 +151,22 @@ export async function clearPetaniRecordsCollection(existingRecords: PetaniRecord
   }
 }
 
+export async function clearPetaniRecordsByKabupaten(kabupaten: string): Promise<void> {
+  try {
+    const q = collection(db, PETANI_COLLECTION);
+    const snapshot = await getDocs(q);
+    const docsToDelete = snapshot.docs.filter((docSnap) => {
+      const data = docSnap.data();
+      return (data?.kabupaten || '').trim().toLowerCase() === kabupaten.trim().toLowerCase();
+    });
+    await commitBatchInChunks(docsToDelete, (batch, docSnap) => {
+      batch.delete(docSnap.ref);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${PETANI_COLLECTION}?kabupaten=${kabupaten}`);
+  }
+}
+
 // ==================== REGISTERED WILAYAH ====================
 const WILAYAH_COLLECTION = 'registered_wilayah';
 
