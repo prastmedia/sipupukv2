@@ -154,6 +154,11 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
         current.push(d);
       }
       count++;
+
+      // Automatically register Kabupaten and Kecamatan from imported desa into registeredWilayah
+      if (d.namaKabupaten && d.namaKecamatan) {
+        addRegisteredKecamatan(d.namaKabupaten, d.namaKecamatan);
+      }
     });
 
     if (onSaveDesaList) {
@@ -164,7 +169,39 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
     setPreviewDesaList([]);
     if (desaFileInputRef.current) desaFileInputRef.current.value = '';
-    showToast(`Berhasil mengimpor ${count} Master Nama Desa dari file Excel!`);
+    showToast(`Berhasil mengimpor ${count} Master Nama Desa dan mendaftarkan Wilayah (Kabupaten & Kecamatan) otomatis!`);
+  };
+
+  // Detect and auto-register unregistered kabupatens and kecamatans from Master Desa entries
+  const handleSyncWilayahFromDesa = () => {
+    let addedCount = 0;
+    const currentList = getStoredWilayahList();
+    const existingSet = new Set(
+      currentList.map((w) => `${w.namaKabupaten.trim().toLowerCase()}|${w.namaKecamatan.trim().toLowerCase()}`)
+    );
+
+    const toAdd: RegisteredWilayah[] = [];
+
+    registeredDesa.forEach((d) => {
+      if (d.namaKabupaten && d.namaKecamatan) {
+        const kab = normalizeKabupaten(d.namaKabupaten);
+        const kec = normalizeKecamatan(d.namaKecamatan);
+        const key = `${kab.trim().toLowerCase()}|${kec.trim().toLowerCase()}`;
+        if (!existingSet.has(key)) {
+          existingSet.add(key);
+          toAdd.push({ namaKabupaten: kab, namaKecamatan: kec });
+          addedCount++;
+        }
+      }
+    });
+
+    if (toAdd.length > 0) {
+      const merged = [...currentList, ...toAdd];
+      saveStoredWilayahList(merged);
+      showToast(`Berhasil mengambil & mendaftarkan ${addedCount} Wilayah (Kabupaten & Kecamatan) dari Master Nama Desa!`);
+    } else {
+      showToast('Seluruh Kabupaten & Kecamatan dari Master Nama Desa sudah terdaftar lengkap di Registrasi Wilayah.');
+    }
   };
 
   // Form states for adding new kabupaten/kecamatan
@@ -979,31 +1016,59 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'registry' && (
         <div className="space-y-6">
-          {/* Top Assistant for Auto-Sync */}
-          <div className="bg-emerald-50 rounded-2xl p-5 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0 mt-0.5">
-                <RefreshCw className="w-5 h-5" />
+          {/* Top Assistants for Auto-Sync */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Sync from Master e-RDKK */}
+            <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-200 flex flex-col justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0 mt-0.5">
+                  <RefreshCw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-950">
+                    Sinkronkan Wilayah dari Master e-RDKK
+                  </h4>
+                  <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
+                    Mendeteksi dan mendaftarkan otomatis Kabupaten &amp; Kecamatan baru dari hasil impor Master Data Petani e-RDKK.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-950">
-                  Sinkronisasi Otomatis dari Master Data Petani e-RDKK
-                </h4>
-                <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                  Jika Anda baru saja mengimpor file Excel master data yang memiliki nama Kabupaten atau Kecamatan baru,
-                  klik tombol di samping untuk mendaftarkannya secara otomatis ke daftar master wilayah.
-                </p>
-              </div>
+
+              <button
+                type="button"
+                onClick={handleAutoRegisterFromRecords}
+                className="w-full py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Deteksi Wilayah dari e-RDKK</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleAutoRegisterFromRecords}
-              className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black transition flex items-center gap-2 shrink-0 cursor-pointer shadow-xs"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>Deteksi & Sinkronkan Wilayah</span>
-            </button>
+            {/* Sync from Master Nama Desa */}
+            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-200 flex flex-col justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-amber-600 text-white shrink-0 mt-0.5">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                    Ambil Wilayah dari Master Nama Desa
+                  </h4>
+                  <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                    Mengambil dan mendaftarkan otomatis Kabupaten &amp; Kecamatan yang ada pada hasil impor Excel Master Nama Desa ({registeredDesa.length} desa).
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSyncWilayahFromDesa}
+                className="w-full py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Ambil Kabupaten &amp; Kecamatan dari Master Desa</span>
+              </button>
+            </div>
           </div>
 
           {/* Dual Creation Forms */}
