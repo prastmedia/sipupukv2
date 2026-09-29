@@ -15,7 +15,7 @@ import {
 import { PetaniRecord } from '../types/fertilizer';
 import { parseExcelOrCsvFile, downloadEmptyTemplate } from '../utils/excelHandler';
 import { resolveKiosName } from '../utils/kiosUtils';
-import { RegisteredWilayah } from '../utils/wilayahUtils';
+import { RegisteredWilayah, isSameKabupaten, isSameKecamatan } from '../utils/wilayahUtils';
 import { RegisteredDesa, lookupDesaByKode } from '../utils/desaUtils';
 
 interface ModalImportProps {
@@ -46,54 +46,77 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
   const [isCustomWilayah, setIsCustomWilayah] = useState<boolean>(false);
   const [namaKabupaten, setNamaKabupaten] = useState<string>(
-    () => registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang'
+    () => defaultKabupaten || registeredKabupatens[0] || 'Kabupaten Karawang'
   );
-
-  // Auto update selected kabupaten when registeredKabupatens changes or modal opens
-  React.useEffect(() => {
-    if (!isCustomWilayah && registeredKabupatens.length > 0) {
-      if (!namaKabupaten || !registeredKabupatens.includes(namaKabupaten)) {
-        const matchDefault = registeredKabupatens.find(
-          (k) => k.toLowerCase() === (defaultKabupaten || '').trim().toLowerCase()
-        );
-        setNamaKabupaten(matchDefault || registeredKabupatens[0]);
-      }
-    } else if (!namaKabupaten && defaultKabupaten) {
-      setNamaKabupaten(defaultKabupaten);
-    }
-  }, [registeredKabupatens, namaKabupaten, defaultKabupaten, isOpen, isCustomWilayah]);
+  const [namaKecamatan, setNamaKecamatan] = useState<string>(
+    () => defaultKecamatan || ''
+  );
 
   // Available registered Kecamatans under selected Kabupaten
   const registeredKecamatans = useMemo(() => {
-    const activeKab = namaKabupaten || registeredKabupatens[0] || '';
+    const activeKab = namaKabupaten || defaultKabupaten || registeredKabupatens[0] || '';
     if (!activeKab) return [];
     return Array.from(
       new Set(
         registeredWilayah
-          .filter((w) => w.namaKabupaten.trim().toLowerCase() === activeKab.trim().toLowerCase())
+          .filter((w) => isSameKabupaten(w.namaKabupaten, activeKab))
           .map((w) => w.namaKecamatan.trim())
           .filter(Boolean)
       )
     ).sort();
-  }, [registeredWilayah, namaKabupaten, registeredKabupatens]);
+  }, [registeredWilayah, namaKabupaten, defaultKabupaten, registeredKabupatens]);
 
-  const [namaKecamatan, setNamaKecamatan] = useState<string>(
-    () => registeredKecamatans[0] || defaultKecamatan || ''
-  );
-
-  // Auto update selected kecamatan when kabupaten changes
+  // Whenever the modal opens or defaultKabupaten/defaultKecamatan changes from the active Kecamatan menu,
+  // automatically synchronize Kabupaten Terdaftar & Kecamatan Terdaftar to match the active menu
   React.useEffect(() => {
-    if (
-      !isCustomWilayah &&
-      registeredKecamatans.length > 0 &&
-      (!namaKecamatan || !registeredKecamatans.includes(namaKecamatan))
-    ) {
-      const matchDefaultKec = registeredKecamatans.find(
-        (k) => k.toLowerCase() === (defaultKecamatan || '').trim().toLowerCase()
+    if (!isOpen) return;
+
+    const matchedKab =
+      (defaultKabupaten
+        ? registeredKabupatens.find((k) => isSameKabupaten(k, defaultKabupaten))
+        : undefined) ||
+      defaultKabupaten ||
+      registeredKabupatens[0] ||
+      '';
+
+    if (matchedKab) {
+      setNamaKabupaten(matchedKab);
+    }
+
+    const kecsInKab = Array.from(
+      new Set(
+        registeredWilayah
+          .filter((w) => isSameKabupaten(w.namaKabupaten, matchedKab))
+          .map((w) => w.namaKecamatan.trim())
+          .filter(Boolean)
+      )
+    ).sort();
+
+    const matchedKec =
+      (defaultKecamatan
+        ? kecsInKab.find((k) => isSameKecamatan(k, defaultKecamatan))
+        : undefined) ||
+      (defaultKecamatan && kecsInKab.length === 0 ? defaultKecamatan : '') ||
+      kecsInKab[0] ||
+      defaultKecamatan ||
+      '';
+
+    setNamaKecamatan(matchedKec);
+  }, [isOpen, defaultKabupaten, defaultKecamatan, registeredKabupatens, registeredWilayah]);
+
+  // Keep Kecamatan valid if user manually switches Kabupaten inside the modal
+  React.useEffect(() => {
+    if (!isOpen || isCustomWilayah) return;
+    if (registeredKecamatans.length > 0) {
+      const existsInCurrentKab = registeredKecamatans.some((k) =>
+        isSameKecamatan(k, namaKecamatan)
       );
-      setNamaKecamatan(matchDefaultKec || registeredKecamatans[0]);
-    } else if (!namaKecamatan && defaultKecamatan) {
-      setNamaKecamatan(defaultKecamatan);
+      if (!existsInCurrentKab) {
+        const matchDefaultKec = defaultKecamatan
+          ? registeredKecamatans.find((k) => isSameKecamatan(k, defaultKecamatan))
+          : undefined;
+        setNamaKecamatan(matchDefaultKec || registeredKecamatans[0]);
+      }
     }
   }, [registeredKecamatans, namaKecamatan, defaultKecamatan, isOpen, isCustomWilayah]);
 
@@ -174,8 +197,8 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
     // Enforce registered Wilayah lookup and Kode Desa lookup
     const finalizedRecords = previewRecords.map((r) => {
-      const targetKab = (r.kabupaten || fallbackKab).trim();
-      const targetKec = (r.kecamatan || fallbackKec).trim();
+      const targetKab = (namaKabupaten.trim() || r.kabupaten || fallbackKab).trim();
+      const targetKec = (namaKecamatan.trim() || r.kecamatan || fallbackKec).trim();
 
       // Lookup Desa by Kode Desa if available
       let resolvedKodeDesa = r.kodeDesa || '';

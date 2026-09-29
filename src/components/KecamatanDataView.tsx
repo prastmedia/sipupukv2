@@ -72,7 +72,7 @@ interface KecamatanDataViewProps {
   onRequestDeleteKabupaten?: (kab: string) => void;
   onEditFarmer: (rec: PetaniRecord) => void;
   onDeleteFarmer: (id: string) => void;
-  onOpenImport?: () => void;
+  onOpenImport?: (kabupaten?: string, kecamatan?: string) => void;
   registeredWilayah?: RegisteredWilayah[];
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
@@ -333,7 +333,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
               )}
             </div>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Data e-RDKK pupuk bersubsidi resmi untuk wilayah Kecamatan {activeKecamatan}, {activeKabupaten}. Tersimpan aman di LocalStorage.
+              Data e-RDKK pupuk bersubsidi resmi untuk wilayah Kecamatan {activeKecamatan}, {activeKabupaten}. Tersimpan otomatis secara real-time di Firebase Cloud.
             </p>
           </div>
         </div>
@@ -377,9 +377,13 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
           {/* Add New Kecamatan Button */}
           <button
-            onClick={onOpenImport || onOpenAddKecamatan}
+            onClick={() =>
+              onOpenImport
+                ? onOpenImport(activeKabupaten, activeKecamatan)
+                : onOpenAddKecamatan()
+            }
             className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-1 transition shadow-xs cursor-pointer"
-            title="Tambah Kecamatan baru"
+            title="Impor e-RDKK Kecamatan"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Tambah</span>
@@ -532,14 +536,14 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
               Kecamatan {activeKecamatan} Belum Memiliki Data e-RDKK
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Kecamatan ini telah resmi terdaftar di sistem dan tersimpan di LocalStorage.
+              Kecamatan ini telah resmi terdaftar di sistem dan tersimpan otomatis di Firebase Cloud.
               Anda dapat mulai menambahkan data petani perseorangan atau mengimpor file Excel e-RDKK untuk kecamatan ini.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             {onOpenImport && (
               <button
-                onClick={onOpenImport}
+                onClick={() => onOpenImport(activeKabupaten, activeKecamatan)}
                 className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md cursor-pointer transition"
               >
                 <FileSpreadsheet className="w-4 h-4 text-emerald-200" />

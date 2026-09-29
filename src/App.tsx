@@ -1230,7 +1230,11 @@ export default function App() {
                 setIsFormOpen(true);
               }}
               onDeleteFarmer={handleDeleteRecord}
-              onOpenImport={() => setIsImportOpen(true)}
+              onOpenImport={(kab, kec) => {
+                if (kab) setSelectedKabupaten(kab);
+                if (kec) setSelectedKecamatan(kec);
+                setIsImportOpen(true);
+              }}
               registeredWilayah={scopedRegisteredWilayah}
               kartuTaniRecords={scopedKartuTaniRecords}
               ipubersRecords={scopedIpubersRecords}
