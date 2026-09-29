@@ -744,14 +744,16 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
             {/* Impor Excel */}
             <button
               onClick={() => {
-                if (activeSubTab === 'kartu_tani') {
-                  fileInputKartuTaniRef.current?.click();
-                } else {
-                  fileInputIpubersRef.current?.click();
-                }
+                setImportModalState({
+                  isOpen: true,
+                  type: activeSubTab,
+                  fileName: '',
+                  parsedKartuTani: [],
+                  parsedIpubers: [],
+                });
               }}
               className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-              title="Impor transaksi dari file Excel / CSV (Mendukung kolom Bulan & Timpa Data)"
+              title="Impor transaksi dari file Excel / CSV (Pilih Kabupaten & Bulan)"
             >
               <Upload className="w-3.5 h-3.5 text-teal-600" />
               <span>Impor Excel</span>
@@ -1334,6 +1336,9 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         parsedIpubers={importModalState.parsedIpubers}
         existingKartuTani={kartuTaniRecords}
         existingIpubers={ipubersRecords}
+        kabupatenList={kabupatenList}
+        defaultKabupaten={filterKabupaten || kabupatenList[0] || ''}
+        defaultBulan={filterBulan || ''}
         onConfirmKartuTani={handleConfirmKartuTaniImport}
         onConfirmIpubers={handleConfirmIpubersImport}
       />

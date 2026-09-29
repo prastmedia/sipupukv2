@@ -101,11 +101,9 @@ export const HEADERS_KARTU_TANI = [
   'KABUPATEN',
   'KECAMATAN',
   'KODE KIOS',
-  'NAMA KIOS PENGECER RESMI (PPTS)',
-  'NAMA KELOMPOK TANI (POKTAN)',
+  'NAMA KIOS',
   'NIK',
   'NAMA PETANI',
-  'BULAN',
   'UREA',
   'NPK',
   'SP36',
@@ -128,10 +126,8 @@ export const exportTransaksiKartuTaniToExcel = (
     r.kecamatan || '',
     r.kodeKios || '',
     resolveKiosName(r.kodeKios, r.namaKios),
-    resolvePoktanName(r.nik, r.namaPetani, r.poktan),
     r.nik || '',
     r.namaPetani || '',
-    r.bulan || getBulanFromDate(r.tglTebus),
     r.urea || 0,
     r.npk || 0,
     r.sp36 || 0,
@@ -156,12 +152,11 @@ export const HEADERS_IPUBERS = [
   'KECAMATAN',
   'NO TRANSAKSI',
   'KODE KIOS',
-  'NAMA KIOS PENGECER RESMI (PPTS)',
-  'NAMA KELOMPOK TANI (POKTAN)',
+  'NAMA KIOS',
+  'POKTAN',
   'NIK',
   'NAMA PETANI',
   'KOMODITAS',
-  'BULAN',
   'UREA',
   'NPK',
   'SP36',
@@ -189,7 +184,6 @@ export const exportTransaksiIpubersToExcel = (
     r.nik || '',
     r.namaPetani || '',
     r.komoditas || '',
-    r.bulan || getBulanFromDate(r.tglTebus),
     r.urea || 0,
     r.npk || 0,
     r.sp36 || 0,
@@ -220,10 +214,8 @@ export const downloadTemplateKartuTani = () => {
     'Rawamerta',
     'KS-RWM-01',
     'UD Tani Sejahtera Rawamerta',
-    'Poktan Makmur Jaya I',
     '3215011205780001',
     'Ahmad Suryadi',
-    'Maret',
     150,
     100,
     0,
@@ -253,7 +245,6 @@ export const downloadTemplateIpubers = () => {
     '3215011205780001',
     'Ahmad Suryadi',
     'Padi',
-    'Maret',
     150,
     100,
     0,
@@ -272,7 +263,11 @@ export const downloadTemplateIpubers = () => {
 };
 
 // Excel / CSV Importers with 'Bulan' Detection
-export const parseExcelTransaksiKartuTani = async (file: File): Promise<TransaksiKartuTani[]> => {
+export const parseExcelTransaksiKartuTani = async (
+  file: File,
+  defaultKabupaten?: string,
+  defaultBulan?: string
+): Promise<TransaksiKartuTani[]> => {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array' });
   const sheetName = workbook.SheetNames[0];
@@ -283,13 +278,22 @@ export const parseExcelTransaksiKartuTani = async (file: File): Promise<Transaks
     throw new Error('File tidak memiliki data atau tidak memiliki baris header.');
   }
 
-  const rawHeaders = rawData[0].map((h: any) => String(h || '').trim().toLowerCase());
-  const findIdx = (keywords: string[]) => rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+  const rawHeaders = rawData[0].map((h: any) =>
+    String(h || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+  );
+  const findIdx = (keywords: string[]) => {
+    const exact = rawHeaders.findIndex((h) => keywords.some((k) => h === k));
+    if (exact !== -1) return exact;
+    return rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+  };
 
   const idxKab = findIdx(['kabupaten', 'kab']);
   const idxKec = findIdx(['kecamatan', 'kec']);
   const idxKodeKios = findIdx(['kode kios', 'kode_kios']);
-  const idxNamaKios = findIdx(['nama kios', 'nama_kios', 'kios']);
+  const idxNamaKios = findIdx(['nama kios', 'nama kios pengecer resmi (ppts)', 'nama_kios', 'kios']);
   const idxPoktan = findIdx(['nama poktan', 'poktan', 'kelompok tani', 'nama kelompok tani']);
   const idxNik = findIdx(['nik', 'ktp', 'no ktp']);
   const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani']);
@@ -318,11 +322,12 @@ export const parseExcelTransaksiKartuTani = async (file: File): Promise<Transaks
     const rawTglTebus = String(idxTglTebus !== -1 ? row[idxTglTebus] : '').trim();
     const tglTebus = rawTglTebus || new Date().toISOString().split('T')[0];
     const rawBulan = idxBulan !== -1 ? row[idxBulan] : undefined;
-    const bulan = normalizeBulan(rawBulan, tglTebus);
+    const bulan = defaultBulan || normalizeBulan(rawBulan, tglTebus);
+    const rowKab = String(idxKab !== -1 ? row[idxKab] : '').trim();
 
     results.push({
       id: `tkt-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 4)}`,
-      kabupaten: String(idxKab !== -1 ? row[idxKab] : '').trim() || 'Kabupaten Karawang',
+      kabupaten: defaultKabupaten || rowKab || 'Kabupaten Karawang',
       kecamatan: String(idxKec !== -1 ? row[idxKec] : '').trim() || 'Rawamerta',
       kodeKios: String(idxKodeKios !== -1 ? row[idxKodeKios] : '').trim() || 'KS-RWM-01',
       namaKios: resolveKiosName(
@@ -353,7 +358,11 @@ export const parseExcelTransaksiKartuTani = async (file: File): Promise<Transaks
   return results;
 };
 
-export const parseExcelTransaksiIpubers = async (file: File): Promise<TransaksiIpubers[]> => {
+export const parseExcelTransaksiIpubers = async (
+  file: File,
+  defaultKabupaten?: string,
+  defaultBulan?: string
+): Promise<TransaksiIpubers[]> => {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array' });
   const sheetName = workbook.SheetNames[0];
@@ -364,15 +373,24 @@ export const parseExcelTransaksiIpubers = async (file: File): Promise<TransaksiI
     throw new Error('File tidak memiliki data atau tidak memiliki baris header.');
   }
 
-  const rawHeaders = rawData[0].map((h: any) => String(h || '').trim().toLowerCase());
-  const findIdx = (keywords: string[]) => rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+  const rawHeaders = rawData[0].map((h: any) =>
+    String(h || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+  );
+  const findIdx = (keywords: string[]) => {
+    const exact = rawHeaders.findIndex((h) => keywords.some((k) => h === k));
+    if (exact !== -1) return exact;
+    return rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+  };
 
   const idxKab = findIdx(['kabupaten', 'kab']);
   const idxKec = findIdx(['kecamatan', 'kec']);
   const idxNoTrx = findIdx(['no transaksi', 'no_transaksi', 'notransaksi', 'nomor transaksi', 'kode transaksi']);
   const idxKodeKios = findIdx(['kode kios', 'kode_kios']);
-  const idxNamaKios = findIdx(['nama kios', 'nama_kios', 'kios']);
-  const idxPoktan = findIdx(['poktan', 'kelompok tani', 'nama poktan']);
+  const idxNamaKios = findIdx(['nama kios', 'nama kios pengecer resmi (ppts)', 'nama_kios', 'kios']);
+  const idxPoktan = findIdx(['poktan', 'nama poktan', 'kelompok tani', 'nama kelompok tani (poktan)']);
   const idxNik = findIdx(['nik', 'ktp', 'no ktp']);
   const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani']);
   const idxKomoditas = findIdx(['komoditas', 'komoditi']);
@@ -402,11 +420,12 @@ export const parseExcelTransaksiIpubers = async (file: File): Promise<TransaksiI
     const rawTglTebus = String(idxTglTebus !== -1 ? row[idxTglTebus] : '').trim();
     const tglTebus = rawTglTebus || new Date().toISOString().split('T')[0];
     const rawBulan = idxBulan !== -1 ? row[idxBulan] : undefined;
-    const bulan = normalizeBulan(rawBulan, tglTebus);
+    const bulan = defaultBulan || normalizeBulan(rawBulan, tglTebus);
+    const rowKab = String(idxKab !== -1 ? row[idxKab] : '').trim();
 
     results.push({
       id: `tip-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 4)}`,
-      kabupaten: String(idxKab !== -1 ? row[idxKab] : '').trim() || 'Kabupaten Karawang',
+      kabupaten: defaultKabupaten || rowKab || 'Kabupaten Karawang',
       kecamatan: String(idxKec !== -1 ? row[idxKec] : '').trim() || 'Rawamerta',
       noTransaksi: String(idxNoTrx !== -1 ? row[idxNoTrx] : '').trim() || autoTrx,
       kodeKios: String(idxKodeKios !== -1 ? row[idxKodeKios] : '').trim() || 'KS-RWM-01',
