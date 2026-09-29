@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
+  initializeFirestore,
   getFirestore,
   collection,
   doc,
@@ -19,9 +20,21 @@ import { RegisteredDesa } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { getDeletedUsernames, DEFAULT_USERS, deduplicateUsers } from './auth';
 
-// Initialize Firebase
+// Initialize Firebase with automatic long-polling fallback for maximum cross-device/network compatibility
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = (() => {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+})();
 export const auth = getAuth(app);
 
 // Unique identifier for this browser tab/device session to prevent self-echo race conditions
@@ -696,6 +709,9 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
       try {
         // Case 1: Central manifest does not exist yet on Firestore -> Bootstrap from legacy collections & local storage
         if (!docSnap.exists()) {
+          if (docSnap.metadata.fromCache) {
+            return;
+          }
           callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: true });
           await bootstrapOrRescueCentralState(callbacks);
           if (isDestroyed) return;
@@ -736,6 +752,11 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
             const localState = await callbacks.getLocalFallbackState();
             let shouldRescue =
               localState.records.length > remotePetaniTotal ||
+              (!hasCentralSyncVersion() &&
+                (localState.wilayahList.length > (manifest.wilayahList || []).length ||
+                  localState.desaList.length > (manifest.desaTotal || 0) ||
+                  localState.kartuTaniRecords.length > (manifest.kartuTaniTotal || 0) ||
+                  localState.ipubersRecords.length > (manifest.ipubersTotal || 0))) ||
               (remotePetaniTotal === 0 &&
                 (localState.wilayahList.length > (manifest.wilayahList || []).length ||
                   localState.desaList.length > (manifest.desaTotal || 0) ||
