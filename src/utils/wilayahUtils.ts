@@ -150,25 +150,59 @@ export function addRegisteredKecamatan(
   namaKecamatan: string,
   baseList?: RegisteredWilayah[]
 ): RegisteredWilayah[] {
+  return addRegisteredKecamatanBulk([{ namaKabupaten, namaKecamatan }], baseList);
+}
+
+/**
+ * Bulk registers multiple (kabupaten, kecamatan) pairs in a single O(N) pass.
+ * Prevents cloning arrays 100,000 times during large Excel imports.
+ */
+export function addRegisteredKecamatanBulk(
+  pairs: { namaKabupaten: string; namaKecamatan: string }[],
+  baseList?: RegisteredWilayah[]
+): RegisteredWilayah[] {
   const currentList = baseList ? [...baseList] : [...memoryWilayahList];
-  const cleanKab = (namaKabupaten || '').trim() || 'Kabupaten Karawang';
-  const cleanKec = (namaKecamatan || '').trim() || 'Kecamatan Baru';
+  if (!pairs || pairs.length === 0) {
+    memoryWilayahList = currentList;
+    return currentList;
+  }
 
-  const existingKabMatch = currentList.find((w) =>
-    isSameKabupaten(w.namaKabupaten, cleanKab)
-  );
-  const canonicalKab = existingKabMatch ? existingKabMatch.namaKabupaten.trim() : cleanKab;
+  // Build fast lookup maps of canonical Kabupaten names and existing (kabKey|kecKey) pairs
+  const kabCanonicalMap = new Map<string, string>();
+  const existingPairSet = new Set<string>();
 
-  const exists = currentList.some(
-    (w) =>
-      isSameKabupaten(w.namaKabupaten, canonicalKab) &&
-      isSameKecamatan(w.namaKecamatan, cleanKec)
-  );
+  for (let i = 0; i < currentList.length; i++) {
+    const w = currentList[i];
+    const kKey = cleanKabupatenKey(w.namaKabupaten);
+    const cKey = cleanKecamatanKey(w.namaKecamatan);
+    if (kKey && !kabCanonicalMap.has(kKey)) {
+      kabCanonicalMap.set(kKey, w.namaKabupaten.trim());
+    }
+    if (kKey && cKey) {
+      existingPairSet.add(`${kKey}__${cKey}`);
+    }
+  }
 
-  if (!exists) {
-    const updated = [...currentList, { namaKabupaten: canonicalKab, namaKecamatan: cleanKec }];
-    memoryWilayahList = updated;
-    return updated;
+  for (let i = 0; i < pairs.length; i++) {
+    const rawKab = (pairs[i].namaKabupaten || '').trim();
+    const rawKec = (pairs[i].namaKecamatan || '').trim();
+    if (!rawKab || !rawKec) continue;
+
+    const kKey = cleanKabupatenKey(rawKab);
+    const cKey = cleanKecamatanKey(rawKec);
+    if (!kKey || !cKey) continue;
+
+    let canonicalKab = kabCanonicalMap.get(kKey);
+    if (!canonicalKab) {
+      canonicalKab = rawKab;
+      kabCanonicalMap.set(kKey, canonicalKab);
+    }
+
+    const pairKey = `${kKey}__${cKey}`;
+    if (!existingPairSet.has(pairKey)) {
+      existingPairSet.add(pairKey);
+      currentList.push({ namaKabupaten: canonicalKab, namaKecamatan: rawKec });
+    }
   }
 
   memoryWilayahList = currentList;

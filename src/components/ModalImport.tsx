@@ -129,6 +129,11 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   const [file, setFile] = useState<File | null>(null);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [parseProgress, setParseProgress] = useState<{
+    processed: number;
+    total: number;
+    phase: string;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [replaceMode, setReplaceMode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -141,9 +146,17 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   const processFile = async (selectedFile: File, kab: string, kec: string) => {
     setErrorMsg('');
     setIsProcessing(true);
+    setParseProgress({ processed: 0, total: 100, phase: 'Membaca file Excel e-RDKK...' });
 
     try {
-      const records = await parseExcelOrCsvFile(selectedFile, kab.trim(), kec.trim());
+      const records = await parseExcelOrCsvFile(
+        selectedFile,
+        kab.trim(),
+        kec.trim(),
+        (processed, total, phase) => {
+          setParseProgress({ processed, total, phase });
+        }
+      );
       if (records.length === 0) {
         throw new Error('Tidak ada baris data valid yang berhasil dibaca.');
       }
@@ -159,6 +172,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
       setPreviewRecords([]);
     } finally {
       setIsProcessing(false);
+      setParseProgress(null);
     }
   };
 
@@ -173,47 +187,50 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
   const handleKabupatenChange = (val: string) => {
     setNamaKabupaten(val);
-    if (previewRecords.length > 0) {
-      setPreviewRecords((prev) =>
-        prev.map((r) => ({
-          ...r,
-          kabupaten: val.trim() || r.kabupaten,
-        }))
-      );
-    }
   };
 
   const handleKecamatanChange = (val: string) => {
     setNamaKecamatan(val);
-    if (previewRecords.length > 0) {
-      setPreviewRecords((prev) =>
-        prev.map((r) => ({
-          ...r,
-          kecamatan: val.trim() || r.kecamatan,
-        }))
-      );
-    }
   };
 
   const handleConfirmImport = () => {
     if (previewRecords.length === 0) return;
 
-    const fallbackKab = namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang';
-    const fallbackKec = namaKecamatan.trim() || registeredKecamatans[0] || defaultKecamatan || 'Kecamatan Umum';
+    const fallbackKab =
+      namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang';
+    const fallbackKec =
+      namaKecamatan.trim() || registeredKecamatans[0] || defaultKecamatan || 'Kecamatan Umum';
+    const explicitKab = namaKabupaten.trim();
+    const explicitKec = namaKecamatan.trim();
 
-    // Enforce registered Wilayah lookup and Kode Desa lookup
+    // Cache Desa lookups in a Map for O(1) resolution across 100,000+ rows
+    const desaCache = new Map<string, string>();
+
     const finalizedRecords = previewRecords.map((r) => {
-      const targetKab = (namaKabupaten.trim() || r.kabupaten || fallbackKab).trim();
-      const targetKec = (namaKecamatan.trim() || r.kecamatan || fallbackKec).trim();
+      const targetKab = explicitKab || r.kabupaten || fallbackKab;
+      const targetKec = explicitKec || r.kecamatan || fallbackKec;
 
-      // Lookup Desa by Kode Desa if available
       let resolvedKodeDesa = r.kodeDesa || '';
-      if (resolvedKodeDesa) {
-        const desaMatch = lookupDesaByKode(resolvedKodeDesa, targetKab, targetKec, registeredDesa);
-        if (desaMatch && desaMatch.namaDesa) {
-          if (!resolvedKodeDesa.toLowerCase().includes(desaMatch.namaDesa.toLowerCase())) {
+      if (resolvedKodeDesa && registeredDesa.length > 0) {
+        const cacheKey = `${targetKab}|${targetKec}|${resolvedKodeDesa}`;
+        const cached = desaCache.get(cacheKey);
+        if (cached !== undefined) {
+          resolvedKodeDesa = cached;
+        } else {
+          const desaMatch = lookupDesaByKode(
+            resolvedKodeDesa,
+            targetKab,
+            targetKec,
+            registeredDesa
+          );
+          if (
+            desaMatch &&
+            desaMatch.namaDesa &&
+            !resolvedKodeDesa.toLowerCase().includes(desaMatch.namaDesa.toLowerCase())
+          ) {
             resolvedKodeDesa = `${desaMatch.kodeDesa} - ${desaMatch.namaDesa}`;
           }
+          desaCache.set(cacheKey, resolvedKodeDesa);
         }
       }
 

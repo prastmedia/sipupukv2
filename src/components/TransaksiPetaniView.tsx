@@ -58,11 +58,17 @@ interface TransaksiPetaniViewProps {
   onSaveKartuTani: (record: TransaksiKartuTani) => void;
   onDeleteKartuTani: (id: string) => void;
   onDeleteBulkKartuTani?: (ids: string[]) => void;
-  onImportKartuTani: (records: TransaksiKartuTani[], mode?: 'upsert' | 'replace_all') => void;
+  onImportKartuTani: (
+    records: TransaksiKartuTani[],
+    mode?: 'upsert' | 'replace_scope' | 'replace_all'
+  ) => void;
   onSaveIpubers: (record: TransaksiIpubers) => void;
   onDeleteIpubers: (id: string) => void;
   onDeleteBulkIpubers?: (ids: string[]) => void;
-  onImportIpubers: (records: TransaksiIpubers[], mode?: 'upsert' | 'replace_all') => void;
+  onImportIpubers: (
+    records: TransaksiIpubers[],
+    mode?: 'upsert' | 'replace_scope' | 'replace_all'
+  ) => void;
   showToast: (msg: string) => void;
   kabupatenList: string[];
   kecamatanList: string[];
@@ -142,82 +148,137 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
   const fileInputKartuTaniRef = useRef<HTMLInputElement>(null);
   const fileInputIpubersRef = useRef<HTMLInputElement>(null);
 
-  // Distinct Poktan list from Master e-RDKK & Transaksi for filter dropdown
+  // Distinct Poktan list from Master e-RDKK & Transaksi for filter dropdown (single fast pass)
   const poktanOptions = useMemo(() => {
     const set = new Set<string>();
     if (masterRecords) {
-      masterRecords.forEach((r) => {
-        if (r.namaPoktan && r.namaPoktan.trim()) set.add(r.namaPoktan.trim());
-      });
+      for (let i = 0; i < masterRecords.length; i++) {
+        const p = masterRecords[i].namaPoktan;
+        if (p && p.trim()) set.add(p.trim());
+      }
     }
-    kartuTaniRecords.forEach((r) => {
-      const p = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
-      if (p && p !== '-') set.add(p);
-    });
-    ipubersRecords.forEach((r) => {
-      const p = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
-      if (p && p !== '-') set.add(p);
-    });
+    for (let i = 0; i < kartuTaniRecords.length; i++) {
+      const p = kartuTaniRecords[i].poktan;
+      if (p && p !== '-' && p.trim()) set.add(p.trim());
+    }
+    for (let i = 0; i < ipubersRecords.length; i++) {
+      const p = ipubersRecords[i].poktan;
+      if (p && p !== '-' && p.trim()) set.add(p.trim());
+    }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [masterRecords, kartuTaniRecords, ipubersRecords]);
 
-  // Filtered Transaksi Kartu Tani
+  // Filtered Transaksi Kartu Tani (short-circuits when no filters active; evaluates cheap filters first)
   const filteredKartuTani = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const fKab = filterKabupaten.toLowerCase();
+    const fKec = filterKecamatan.toLowerCase();
+    const fPok = filterPoktan.toLowerCase();
+    const fSt = filterStatus.toLowerCase();
+    const fBln = filterBulan.toLowerCase();
+
+    if (!q && !fKab && !fKec && !fPok && !fSt && !fBln) {
+      return kartuTaniRecords;
+    }
+
     return kartuTaniRecords.filter((r) => {
-      const q = searchTerm.toLowerCase();
-      const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+      if (fKab && r.kabupaten.toLowerCase() !== fKab) return false;
+      if (fKec && r.kecamatan.toLowerCase() !== fKec) return false;
+      if (fSt && r.status.toLowerCase() !== fSt) return false;
+      if (fBln) {
+        const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
+        if (rMonth !== fBln) return false;
+      }
 
-      const matchSearch =
-        !q ||
-        r.namaPetani.toLowerCase().includes(q) ||
-        r.nik.includes(q) ||
-        r.namaKios.toLowerCase().includes(q) ||
-        r.kodeKios.toLowerCase().includes(q) ||
-        resolvedPoktan.toLowerCase().includes(q) ||
-        r.kabupaten.toLowerCase().includes(q) ||
-        r.kecamatan.toLowerCase().includes(q);
+      if (fPok) {
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        if (resolvedPoktan.toLowerCase() !== fPok) return false;
+      }
 
-      const matchKab = !filterKabupaten || r.kabupaten.toLowerCase() === filterKabupaten.toLowerCase();
-      const matchKec = !filterKecamatan || r.kecamatan.toLowerCase() === filterKecamatan.toLowerCase();
-      const matchPoktan = !filterPoktan || resolvedPoktan.toLowerCase() === filterPoktan.toLowerCase();
-      const matchStatus = !filterStatus || r.status.toLowerCase() === filterStatus.toLowerCase();
-      
-      const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
-      const matchBulan = !filterBulan || rMonth === filterBulan.toLowerCase();
+      if (q) {
+        if (
+          r.nik.includes(q) ||
+          r.namaPetani.toLowerCase().includes(q) ||
+          r.namaKios.toLowerCase().includes(q) ||
+          r.kodeKios.toLowerCase().includes(q) ||
+          r.kabupaten.toLowerCase().includes(q) ||
+          r.kecamatan.toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        return resolvedPoktan.toLowerCase().includes(q);
+      }
 
-      return matchSearch && matchKab && matchKec && matchPoktan && matchStatus && matchBulan;
+      return true;
     });
-  }, [kartuTaniRecords, searchTerm, filterKabupaten, filterKecamatan, filterPoktan, filterStatus, filterBulan, masterRecords]);
+  }, [
+    kartuTaniRecords,
+    searchTerm,
+    filterKabupaten,
+    filterKecamatan,
+    filterPoktan,
+    filterStatus,
+    filterBulan,
+    masterRecords,
+  ]);
 
-  // Filtered Transaksi i-Pubers
+  // Filtered Transaksi i-Pubers (short-circuits when no filters active; evaluates cheap filters first)
   const filteredIpubers = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const fKab = filterKabupaten.toLowerCase();
+    const fKec = filterKecamatan.toLowerCase();
+    const fPok = filterPoktan.toLowerCase();
+    const fSt = filterStatus.toLowerCase();
+    const fBln = filterBulan.toLowerCase();
+
+    if (!q && !fKab && !fKec && !fPok && !fSt && !fBln) {
+      return ipubersRecords;
+    }
+
     return ipubersRecords.filter((r) => {
-      const q = searchTerm.toLowerCase();
-      const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+      if (fKab && r.kabupaten.toLowerCase() !== fKab) return false;
+      if (fKec && r.kecamatan.toLowerCase() !== fKec) return false;
+      if (fSt && r.status.toLowerCase() !== fSt) return false;
+      if (fBln) {
+        const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
+        if (rMonth !== fBln) return false;
+      }
 
-      const matchSearch =
-        !q ||
-        r.namaPetani.toLowerCase().includes(q) ||
-        r.nik.includes(q) ||
-        r.noTransaksi.toLowerCase().includes(q) ||
-        r.namaKios.toLowerCase().includes(q) ||
-        r.kodeKios.toLowerCase().includes(q) ||
-        resolvedPoktan.toLowerCase().includes(q) ||
-        r.komoditas.toLowerCase().includes(q) ||
-        r.kabupaten.toLowerCase().includes(q) ||
-        r.kecamatan.toLowerCase().includes(q);
+      if (fPok) {
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        if (resolvedPoktan.toLowerCase() !== fPok) return false;
+      }
 
-      const matchKab = !filterKabupaten || r.kabupaten.toLowerCase() === filterKabupaten.toLowerCase();
-      const matchKec = !filterKecamatan || r.kecamatan.toLowerCase() === filterKecamatan.toLowerCase();
-      const matchPoktan = !filterPoktan || resolvedPoktan.toLowerCase() === filterPoktan.toLowerCase();
-      const matchStatus = !filterStatus || r.status.toLowerCase() === filterStatus.toLowerCase();
+      if (q) {
+        if (
+          r.nik.includes(q) ||
+          r.namaPetani.toLowerCase().includes(q) ||
+          r.noTransaksi.toLowerCase().includes(q) ||
+          r.namaKios.toLowerCase().includes(q) ||
+          r.kodeKios.toLowerCase().includes(q) ||
+          r.komoditas.toLowerCase().includes(q) ||
+          r.kabupaten.toLowerCase().includes(q) ||
+          r.kecamatan.toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        return resolvedPoktan.toLowerCase().includes(q);
+      }
 
-      const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
-      const matchBulan = !filterBulan || rMonth === filterBulan.toLowerCase();
-
-      return matchSearch && matchKab && matchKec && matchPoktan && matchStatus && matchBulan;
+      return true;
     });
-  }, [ipubersRecords, searchTerm, filterKabupaten, filterKecamatan, filterPoktan, filterStatus, filterBulan, masterRecords]);
+  }, [
+    ipubersRecords,
+    searchTerm,
+    filterKabupaten,
+    filterKecamatan,
+    filterPoktan,
+    filterStatus,
+    filterBulan,
+    masterRecords,
+  ]);
 
   // Sorting State
   const [sortKey, setSortKey] = useState<string>('tglTebus');
@@ -399,27 +460,41 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     });
   };
 
-  // KPI Statistics
+  // KPI Statistics (single-pass O(N) calculation for 100,000+ rows)
   const statsKartuTani = useMemo(() => {
-    const totalUrea = kartuTaniRecords.reduce((acc, r) => acc + (r.urea || 0), 0);
-    const totalNpk = kartuTaniRecords.reduce((acc, r) => acc + (r.npk || 0), 0);
-    const totalOrganik = kartuTaniRecords.reduce((acc, r) => acc + (r.organik || 0), 0);
-    const uniquePetani = new Set(kartuTaniRecords.map((r) => r.nik)).size;
-    const berhasilCount = kartuTaniRecords.filter(
-      (r) => r.status.toLowerCase() === 'berhasil'
-    ).length;
-    return { totalUrea, totalNpk, totalOrganik, uniquePetani, berhasilCount };
+    let totalUrea = 0;
+    let totalNpk = 0;
+    let totalOrganik = 0;
+    let berhasilCount = 0;
+    const nikSet = new Set<string>();
+
+    for (let i = 0; i < kartuTaniRecords.length; i++) {
+      const r = kartuTaniRecords[i];
+      totalUrea += r.urea || 0;
+      totalNpk += r.npk || 0;
+      totalOrganik += r.organik || 0;
+      if (r.nik) nikSet.add(r.nik);
+      if (r.status && r.status.toLowerCase() === 'berhasil') berhasilCount++;
+    }
+    return { totalUrea, totalNpk, totalOrganik, uniquePetani: nikSet.size, berhasilCount };
   }, [kartuTaniRecords]);
 
   const statsIpubers = useMemo(() => {
-    const totalUrea = ipubersRecords.reduce((acc, r) => acc + (r.urea || 0), 0);
-    const totalNpk = ipubersRecords.reduce((acc, r) => acc + (r.npk || 0), 0);
-    const totalOrganik = ipubersRecords.reduce((acc, r) => acc + (r.organik || 0), 0);
-    const uniquePetani = new Set(ipubersRecords.map((r) => r.nik)).size;
-    const tersalurkanCount = ipubersRecords.filter(
-      (r) => r.status.toLowerCase() === 'tersalurkan'
-    ).length;
-    return { totalUrea, totalNpk, totalOrganik, uniquePetani, tersalurkanCount };
+    let totalUrea = 0;
+    let totalNpk = 0;
+    let totalOrganik = 0;
+    let tersalurkanCount = 0;
+    const nikSet = new Set<string>();
+
+    for (let i = 0; i < ipubersRecords.length; i++) {
+      const r = ipubersRecords[i];
+      totalUrea += r.urea || 0;
+      totalNpk += r.npk || 0;
+      totalOrganik += r.organik || 0;
+      if (r.nik) nikSet.add(r.nik);
+      if (r.status && r.status.toLowerCase() === 'tersalurkan') tersalurkanCount++;
+    }
+    return { totalUrea, totalNpk, totalOrganik, uniquePetani: nikSet.size, tersalurkanCount };
   }, [ipubersRecords]);
 
   // Import Handlers (opens confirmation modal with stats & preview)
@@ -471,18 +546,22 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
 
   const handleConfirmKartuTaniImport = (
     records: TransaksiKartuTani[],
-    mode: 'upsert' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all'
   ) => {
     onImportKartuTani(records, mode);
-    showToast(`Berhasil mengimpor & menimpa ${records.length} data Transaksi Kartu Tani!`);
+    showToast(
+      `Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi Kartu Tani!`
+    );
   };
 
   const handleConfirmIpubersImport = (
     records: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all'
   ) => {
     onImportIpubers(records, mode);
-    showToast(`Berhasil mengimpor & menimpa ${records.length} data Transaksi i-Pubers!`);
+    showToast(
+      `Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi i-Pubers!`
+    );
   };
 
   return (

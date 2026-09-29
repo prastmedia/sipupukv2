@@ -231,8 +231,44 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Clean NIK helper
   const cleanNik = (s?: string) => (s || '').replace(/[^\d]/g, '').trim();
 
-  // Aggregate Monitoring Rows for each farmer in this Kecamatan
+  // Aggregate Monitoring Rows for each farmer in this Kecamatan using O(1) pre-indexed Hash Maps
   const monitoringData: FarmerMonitoringRow[] = useMemo(() => {
+    const ktByNik = new Map<string, TransaksiKartuTani[]>();
+    const ktByName = new Map<string, TransaksiKartuTani[]>();
+    for (let i = 0; i < kartuTaniRecords.length; i++) {
+      const kt = kartuTaniRecords[i];
+      const n = cleanNik(kt.nik);
+      if (n) {
+        const arr = ktByNik.get(n);
+        if (arr) arr.push(kt);
+        else ktByNik.set(n, [kt]);
+      }
+      const nm = (kt.namaPetani || '').trim().toLowerCase();
+      if (nm) {
+        const arr = ktByName.get(nm);
+        if (arr) arr.push(kt);
+        else ktByName.set(nm, [kt]);
+      }
+    }
+
+    const ipByNik = new Map<string, TransaksiIpubers[]>();
+    const ipByName = new Map<string, TransaksiIpubers[]>();
+    for (let i = 0; i < ipubersRecords.length; i++) {
+      const ip = ipubersRecords[i];
+      const n = cleanNik(ip.nik);
+      if (n) {
+        const arr = ipByNik.get(n);
+        if (arr) arr.push(ip);
+        else ipByNik.set(n, [ip]);
+      }
+      const nm = (ip.namaPetani || '').trim().toLowerCase();
+      if (nm) {
+        const arr = ipByName.get(nm);
+        if (arr) arr.push(ip);
+        else ipByName.set(nm, [ip]);
+      }
+    }
+
     return farmers.map((farmer) => {
       const fRecords = farmer.records;
       const fNik = cleanNik(farmer.ktp);
@@ -307,12 +343,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
       const alokasiTahunan = sumBreakdowns(sumBreakdowns(alokasiMT1, alokasiMT2), alokasiMT3);
 
-      // Kartu Tani Transactions matching this farmer
-      const matchedKT = kartuTaniRecords.filter((kt) => {
-        const ktNik = cleanNik(kt.nik);
-        if (fNik && ktNik) return fNik === ktNik;
-        return kt.namaPetani?.trim().toLowerCase() === fNama;
-      });
+      // O(1) Kartu Tani Transactions lookup matching this farmer
+      const matchedKT = (fNik ? ktByNik.get(fNik) : undefined) || (fNama ? ktByName.get(fNama) : undefined) || [];
 
       const ktMT1 = createEmptyBreakdown();
       const ktMT2 = createEmptyBreakdown();
@@ -335,12 +367,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       ktMT3.total = ktMT3.urea + ktMT3.npk + ktMT3.za + ktMT3.sp36 + ktMT3.organik + ktMT3.organikCair + ktMT3.npkFormula;
       const ktTahunan = sumBreakdowns(sumBreakdowns(ktMT1, ktMT2), ktMT3);
 
-      // i-Pubers Transactions matching this farmer
-      const matchedIP = ipubersRecords.filter((ip) => {
-        const ipNik = cleanNik(ip.nik);
-        if (fNik && ipNik) return fNik === ipNik;
-        return ip.namaPetani?.trim().toLowerCase() === fNama;
-      });
+      // O(1) i-Pubers Transactions lookup matching this farmer
+      const matchedIP = (fNik ? ipByNik.get(fNik) : undefined) || (fNama ? ipByName.get(fNama) : undefined) || [];
 
       const ipMT1 = createEmptyBreakdown();
       const ipMT2 = createEmptyBreakdown();

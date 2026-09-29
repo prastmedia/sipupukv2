@@ -87,9 +87,25 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     },
   ]);
 
-  // Calculate approximate database size
-  const dataSizeKb = Math.round(
-    (JSON.stringify(records).length + JSON.stringify(users).length) / 1024
+  // Calculate approximate compressed partition database size in O(1) without blocking main thread on 100k+ rows
+  const totalAllRows = records.length + kartuTaniCount + ipubersCount + registeredDesaCount;
+  const dataSizeKb = Math.max(
+    1,
+    Math.round(
+      (records.length * 115 +
+        kartuTaniCount * 85 +
+        ipubersCount * 95 +
+        registeredDesaCount * 45 +
+        users.length * 250) /
+        1024
+    )
+  );
+  const estimatedPartitions = Math.max(
+    1,
+    Math.ceil(records.length / 1500) +
+      Math.ceil(kartuTaniCount / 2500) +
+      Math.ceil(ipubersCount / 2500) +
+      Math.ceil(registeredDesaCount / 3000)
   );
 
   // Trigger Backup JSON download
@@ -241,13 +257,13 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           </div>
           <div>
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Total Baris Master
+              Total Baris Database
             </div>
             <div className="text-xl font-black text-slate-900 mt-0.5">
-              {records.length.toLocaleString()} Record
+              {totalAllRows.toLocaleString('id-ID')} Baris
             </div>
             <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-              Format 34 Atribut e-RDKK
+              Master: {records.length.toLocaleString('id-ID')} • Trx: {(kartuTaniCount + ipubersCount).toLocaleString('id-ID')}
             </div>
           </div>
         </div>
@@ -258,13 +274,13 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           </div>
           <div>
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Ukuran Storage
+              Partisi &amp; Ukuran Kompresi
             </div>
             <div className="text-xl font-black text-slate-900 mt-0.5">
-              ~{dataSizeKb} KB
+              {estimatedPartitions} Partisi (~{dataSizeKb.toLocaleString('id-ID')} KB)
             </div>
             <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-              Firebase Cloud Firestore (Real-Time)
+              IndexedDB + Partisi Cloud v2
             </div>
           </div>
         </div>

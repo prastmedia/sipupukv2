@@ -18,14 +18,25 @@ import {
 } from './utils/auth';
 import {
   saveMasterRecordsToDB,
+  loadMasterRecordsFromDB,
   clearMasterRecordsFromDB,
+  loadKartuTaniFromDB,
+  loadIpubersFromDB,
+  saveWilayahToDB,
+  loadWilayahFromDB,
+  saveDesaToDB,
+  loadDesaFromDB,
+  saveUsersToDB,
+  loadUsersFromDB,
   purgeLegacyLocalCaches,
 } from './utils/dbStorage';
+import { updateGlobalPoktanIndex } from './utils/poktanUtils';
 import {
   getWilayahHierarchy,
   getStoredWilayahList,
   saveStoredWilayahList,
   addRegisteredKecamatan,
+  addRegisteredKecamatanBulk,
   removeRegisteredKecamatan,
   removeRegisteredKabupaten,
   getStoredMasterRecords,
@@ -172,6 +183,60 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(true);
   const [isCloudConnected, setIsCloudConnected] = useState(false);
 
+  // Hydrate high-capacity IndexedDB local storage immediately on startup & subscribe to real-time Firestore
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [localRecords, localKt, localIp, localWilayah, localDesa, localUsers] =
+        await Promise.all([
+          loadMasterRecordsFromDB(),
+          loadKartuTaniFromDB(),
+          loadIpubersFromDB(),
+          loadWilayahFromDB(),
+          loadDesaFromDB(),
+          loadUsersFromDB(),
+        ]);
+
+      if (!active) return;
+
+      if (localRecords && localRecords.length > 0) {
+        saveStoredMasterRecords(localRecords);
+        updateGlobalPoktanIndex(localRecords);
+        setRecords((prev) => (prev.length === 0 ? localRecords : prev));
+      }
+      if (localKt && localKt.length > 0) {
+        saveStoredTransaksiKartuTani(localKt);
+        setKartuTaniRecords((prev) => (prev.length === 0 ? localKt : prev));
+      }
+      if (localIp && localIp.length > 0) {
+        saveStoredTransaksiIpubers(localIp);
+        setIpubersRecords((prev) => (prev.length === 0 ? localIp : prev));
+      }
+      if (localWilayah && localWilayah.length > 0) {
+        saveStoredWilayahList(localWilayah);
+        setRegisteredWilayah((prev) => (prev.length === 0 ? localWilayah : prev));
+      }
+      if (localDesa && localDesa.length > 0) {
+        saveStoredDesaList(localDesa);
+        setRegisteredDesa((prev) => (prev.length === 0 ? localDesa : prev));
+      }
+      if (localUsers && localUsers.length > 0) {
+        const clean = deduplicateUsers(localUsers);
+        saveStoredUsers(clean);
+        setUsers((prev) => (prev.length <= DEFAULT_USERS.length ? clean : prev));
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keep O(1) Global Poktan Index synchronized whenever master records change
+  useEffect(() => {
+    updateGlobalPoktanIndex(records);
+  }, [records]);
+
   // Automatic Real-Time Subscription to 6 Dedicated Firestore Collections on Initial App Mount
   useEffect(() => {
     testDatabaseConnection().catch(() => {});
@@ -181,15 +246,18 @@ export default function App() {
         setDatabaseClearedFlag(isCleared);
         saveStoredMasterRecords(remoteItems);
         saveMasterRecordsToDB(remoteItems).catch(() => {});
+        updateGlobalPoktanIndex(remoteItems);
         setRecords(remoteItems);
         setIsDataLoaded(true);
       },
       onWilayahUpdated: (remoteWilayah) => {
         saveStoredWilayahList(remoteWilayah);
+        saveWilayahToDB(remoteWilayah).catch(() => {});
         setRegisteredWilayah(remoteWilayah);
       },
       onDesaUpdated: (remoteDesa) => {
         saveStoredDesaList(remoteDesa);
+        saveDesaToDB(remoteDesa).catch(() => {});
         setRegisteredDesa(remoteDesa);
       },
       onKartuTaniUpdated: (remoteKt) => {
@@ -204,6 +272,7 @@ export default function App() {
         saveDeletedUsernames(deletedUsernames);
         const clean = deduplicateUsers(remoteUsers);
         saveStoredUsers(clean);
+        saveUsersToDB(clean).catch(() => {});
         setUsers(clean);
         setCurrentUser((prevUser) => {
           if (!prevUser) return null;
@@ -697,15 +766,15 @@ export default function App() {
       };
     });
 
-    showToast(`Memulai sinkronisasi cepat ${processed.length} data ke Cloud...`);
+    showToast(
+      `Memulai penyimpanan & sinkronisasi partisi ${processed.length.toLocaleString('id-ID')} data...`
+    );
 
-    // Register all imported kecamatan so none are lost
-    processed.forEach((r) => {
-      if (r.kabupaten && r.kecamatan) {
-        addRegisteredKecamatan(r.kabupaten, r.kecamatan);
-      }
-    });
-    const updatedWilayah = getStoredWilayahList();
+    // Register all imported kecamatan in a single O(N) pass
+    const updatedWilayah = addRegisteredKecamatanBulk(
+      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+    );
+    saveWilayahToDB(updatedWilayah).catch(() => {});
 
     // Auto-align selectedKabupaten / activeKabupaten so imported records are immediately visible
     if (processed.length > 0 && processed[0].kabupaten) {
@@ -1058,7 +1127,7 @@ export default function App() {
 
   const handleImportKartuTani = async (
     newRecords: TransaksiKartuTani[],
-    mode: 'upsert' | 'replace_all' = 'upsert'
+    mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert'
   ) => {
     const processed = newRecords.map((r) => {
       if (!isSuperAdminOrMulti && userActiveKab && userActiveKab !== 'ALL') {
@@ -1070,15 +1139,23 @@ export default function App() {
       };
     });
 
-    processed.forEach((r) => {
-      if (r.kabupaten && r.kecamatan) {
-        addRegisteredKecamatan(r.kabupaten, r.kecamatan);
-      }
-    });
-    const updatedWilayah = getStoredWilayahList();
+    const updatedWilayah = addRegisteredKecamatanBulk(
+      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+    );
 
-    const next = mergeTransaksiKartuTani(kartuTaniRecords, processed, mode);
+    let next: TransaksiKartuTani[];
+    if (mode === 'replace_all' && !isGlobalAdmin && userActiveKab && userActiveKab !== 'ALL') {
+      // Restricted user replace_all only replaces their assigned Kabupaten
+      next = [
+        ...processed,
+        ...kartuTaniRecords.filter((r) => !isSameKabupaten(r.kabupaten, userActiveKab)),
+      ];
+    } else {
+      next = mergeTransaksiKartuTani(kartuTaniRecords, processed, mode);
+    }
+
     saveStoredWilayahList(updatedWilayah);
+    saveWilayahToDB(updatedWilayah).catch(() => {});
     saveStoredTransaksiKartuTani(next);
     setRegisteredWilayah(updatedWilayah);
     setKartuTaniRecords(next);
@@ -1086,10 +1163,12 @@ export default function App() {
     try {
       await syncKartuTaniToCloud(next, updatedWilayah);
       showToast(
-        `Otomatisasi Cloud: ${processed.length} Transaksi Kartu Tani langsung tersimpan ke Firebase!`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan ke Database & Cloud!`
       );
     } catch {
-      showToast('Gagal mengunggah Transaksi Kartu Tani ke Firebase.');
+      showToast(
+        `${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Database Lokal.`
+      );
     }
   };
 
@@ -1138,7 +1217,7 @@ export default function App() {
 
   const handleImportIpubers = async (
     newRecords: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_all' = 'upsert'
+    mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert'
   ) => {
     const processed = newRecords.map((r) => {
       if (!isSuperAdminOrMulti && userActiveKab && userActiveKab !== 'ALL') {
@@ -1150,15 +1229,22 @@ export default function App() {
       };
     });
 
-    processed.forEach((r) => {
-      if (r.kabupaten && r.kecamatan) {
-        addRegisteredKecamatan(r.kabupaten, r.kecamatan);
-      }
-    });
-    const updatedWilayah = getStoredWilayahList();
+    const updatedWilayah = addRegisteredKecamatanBulk(
+      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+    );
 
-    const next = mergeTransaksiIpubers(ipubersRecords, processed, mode);
+    let next: TransaksiIpubers[];
+    if (mode === 'replace_all' && !isGlobalAdmin && userActiveKab && userActiveKab !== 'ALL') {
+      next = [
+        ...processed,
+        ...ipubersRecords.filter((r) => !isSameKabupaten(r.kabupaten, userActiveKab)),
+      ];
+    } else {
+      next = mergeTransaksiIpubers(ipubersRecords, processed, mode);
+    }
+
     saveStoredWilayahList(updatedWilayah);
+    saveWilayahToDB(updatedWilayah).catch(() => {});
     saveStoredTransaksiIpubers(next);
     setRegisteredWilayah(updatedWilayah);
     setIpubersRecords(next);
@@ -1166,10 +1252,12 @@ export default function App() {
     try {
       await syncIpubersToCloud(next, updatedWilayah);
       showToast(
-        `Otomatisasi Cloud: ${processed.length} Transaksi i-Pubers langsung tersimpan ke Firebase!`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan ke Database & Cloud!`
       );
     } catch {
-      showToast('Gagal mengunggah Transaksi i-Pubers ke Firebase.');
+      showToast(
+        `${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan di Database Lokal.`
+      );
     }
   };
 

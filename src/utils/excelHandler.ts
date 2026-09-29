@@ -357,10 +357,23 @@ export function downloadEmptyTemplate(fileName = 'Template_eRDKK_Pupuk_Subsidi_3
 export async function parseExcelOrCsvFile(
   file: File,
   defaultKabupaten = '',
-  defaultKecamatan = ''
+  defaultKecamatan = '',
+  onProgress?: (processed: number, total: number, phase: string) => void
 ): Promise<PetaniRecord[]> {
+  onProgress?.(0, 100, 'Membaca file Excel ke memori...');
+  await new Promise((r) => setTimeout(r, 0));
+
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  onProgress?.(0, 100, 'Mengurai struktur lembar kerja e-RDKK...');
+  await new Promise((r) => setTimeout(r, 0));
+
+  const workbook = XLSX.read(buffer, {
+    type: 'array',
+    dense: true,
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+  });
   const sheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[sheetName];
   const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
@@ -418,13 +431,6 @@ export async function parseExcelOrCsvFile(
   let idxZaMT3 = -1;
 
   if (isStandard34Columns) {
-    // Exact standard 34-column mapping:
-    // 0: Nama Penyuluh, 1: Kode Desa, 2: Kode Kios Pengecer, 3: Nama Kios Pengecer (Nama PPTS),
-    // 4: Gapoktan, 5: Nama Poktan, 6: Nama Petani, 7: KTP, 8: Tempat Lahir, 9: Tanggal Lahir,
-    // 10: Nama Ibu Kandung, 11: Alamat, 12: Subsektor,
-    // MT1: 13: Komoditas, 14: Luas, 15: Urea, 16: NPK, 17: NPK Formula, 18: Organik, 19: ZA
-    // MT2: 20: Komoditas, 21: Luas, 22: Urea, 23: NPK, 24: NPK Formula, 25: Organik, 26: ZA
-    // MT3: 27: Komoditas, 28: Luas, 29: Urea, 30: NPK, 31: NPK Formula, 32: Organik, 33: ZA
     idxNamaPenyuluh = 0;
     idxKodeDesa = 1;
     idxKodeKios = 2;
@@ -463,7 +469,6 @@ export async function parseExcelOrCsvFile(
     idxOrganikMT3 = 32;
     idxZaMT3 = 33;
   } else {
-    // Smart keyword matching with exact match priority and collision prevention
     const findExact = (keywords: string[]): number =>
       rawHeaders.findIndex((h) => keywords.some((k) => h === k));
 
@@ -481,7 +486,6 @@ export async function parseExcelOrCsvFile(
       idxKodeDesa = rawHeaders.findIndex((h) => h === 'desa');
     }
 
-    // Distinguish Kode Kios vs Nama Kios (PPTS)
     idxKodeKios = findSmart(
       ['kode kios pengecer', 'kode kios', 'kode_kios', 'kode pengecer', 'kode ppts'],
       ['kode kios', 'kode pengecer', 'kode ppts']
@@ -502,7 +506,6 @@ export async function parseExcelOrCsvFile(
       );
     }
 
-    // Distinguish Gapoktan vs Nama Poktan (Nama Poktan = Nama Poktan atau Kelompok tani)
     idxGapoktan = findSmart(['gapoktan', 'gabungan kelompok tani'], ['gapoktan']);
     idxNamaPoktan = rawHeaders.findIndex(
       (h) =>
@@ -527,7 +530,6 @@ export async function parseExcelOrCsvFile(
     idxAlamat = findSmart(['alamat'], ['alamat']);
     idxSubsektor = findSmart(['subsektor', 'sub sektor'], ['subsektor', 'sub sektor']);
 
-    // Helper for MT match
     const findMTIdx = (prefix: string, mtNum: string): number => {
       return rawHeaders.findIndex((h) => {
         const isMt = h.includes(`mt${mtNum}`) || h.includes(`mt ${mtNum}`) || h.includes(`musim ${mtNum}`);
@@ -568,70 +570,95 @@ export async function parseExcelOrCsvFile(
   }
 
   const parsedRecords: PetaniRecord[] = [];
+  const totalRows = rawData.length - 1;
+  const CHUNK_SIZE = 10000;
+  const baseTs = Date.now();
+  const kiosCache = new Map<string, string>();
 
-  for (let i = 1; i < rawData.length; i++) {
-    const row = rawData[i];
-    if (!row || row.length === 0 || row.every((c) => c === '' || c === undefined || c === null)) {
-      continue;
+  for (let start = 1; start < rawData.length; start += CHUNK_SIZE) {
+    const end = Math.min(start + CHUNK_SIZE, rawData.length);
+
+    for (let i = start; i < end; i++) {
+      const row = rawData[i];
+      if (!row || row.length === 0) continue;
+
+      const val = (idx: number, fallback = '') =>
+        idx >= 0 && row[idx] !== undefined && row[idx] !== '' ? String(row[idx]).trim() : fallback;
+      const num = (idx: number, fallback = 0) => {
+        if (idx < 0 || row[idx] === undefined || row[idx] === '') return fallback;
+        if (typeof row[idx] === 'number') return isNaN(row[idx]) ? fallback : row[idx];
+        const parsed = parseFloat(String(row[idx]).replace(',', '.').replace(/[^\d.-]/g, ''));
+        return isNaN(parsed) ? fallback : parsed;
+      };
+
+      const ktpVal = val(idxKtp).replace(/[^\d]/g, '');
+      const namaVal = val(idxNamaPetani);
+
+      if (!ktpVal && !namaVal) continue;
+
+      const kodeKios = val(idxKodeKios);
+      const rawNamaKios = val(idxNamaKios);
+      const kiosKey = `${kodeKios}|${rawNamaKios}`;
+      let namaKios = kiosCache.get(kiosKey);
+      if (!namaKios) {
+        namaKios = resolveKiosName(kodeKios, rawNamaKios);
+        kiosCache.set(kiosKey, namaKios);
+      }
+
+      parsedRecords.push({
+        id: `imp-${baseTs}-${i}`,
+        kabupaten: val(idxKabupaten, defaultKabupaten).trim() || defaultKabupaten,
+        kecamatan: val(idxKecamatan, defaultKecamatan).trim() || defaultKecamatan,
+        namaPenyuluh: val(idxNamaPenyuluh, 'Penyuluh Wilayah'),
+        kodeDesa: val(idxKodeDesa),
+        kodeKios,
+        namaKios,
+        gapoktan: val(idxGapoktan),
+        namaPoktan: val(idxNamaPoktan, 'Poktan Umum'),
+        namaPetani: namaVal,
+        ktp: ktpVal,
+        tempatLahir: val(idxTempatLahir),
+        tanggalLahir: val(idxTanggalLahir),
+        namaIbuKandung: val(idxNamaIbuKandung),
+        alamat: val(idxAlamat),
+        subsektor: val(idxSubsektor, 'Tanaman Pangan'),
+
+        komoditasMT1: val(idxKomoditasMT1, 'Padi'),
+        luasLahanMT1: num(idxLuasLahanMT1),
+        pupukUreaMT1: num(idxUreaMT1),
+        pupukNpkMT1: num(idxNpkMT1),
+        pupukNpkFormulaMT1: num(idxNpkFormulaMT1),
+        pupukOrganikMT1: num(idxOrganikMT1),
+        pupukZaMT1: num(idxZaMT1),
+
+        komoditasMT2: val(idxKomoditasMT2, 'Padi'),
+        luasLahanMT2: num(idxLuasLahanMT2),
+        pupukUreaMT2: num(idxUreaMT2),
+        pupukNpkMT2: num(idxNpkMT2),
+        pupukNpkFormulaMT2: num(idxNpkFormulaMT2),
+        pupukOrganikMT2: num(idxOrganikMT2),
+        pupukZaMT2: num(idxZaMT2),
+
+        komoditasMT3: val(idxKomoditasMT3),
+        luasLahanMT3: num(idxLuasLahanMT3),
+        pupukUreaMT3: num(idxUreaMT3),
+        pupukNpkMT3: num(idxNpkMT3),
+        pupukNpkFormulaMT3: num(idxNpkFormulaMT3),
+        pupukOrganikMT3: num(idxOrganikMT3),
+        pupukZaMT3: num(idxZaMT3),
+
+        statusVerifikasi: 'valid',
+      });
     }
 
-    const val = (idx: number, fallback = '') => (idx >= 0 && row[idx] !== undefined ? String(row[idx]).trim() : fallback);
-    const num = (idx: number, fallback = 0) => {
-      if (idx < 0 || row[idx] === undefined || row[idx] === '') return fallback;
-      const parsed = parseFloat(String(row[idx]).replace(',', '.').replace(/[^\d.-]/g, ''));
-      return isNaN(parsed) ? fallback : parsed;
-    };
-
-    const ktpVal = val(idxKtp).replace(/[^\d]/g, '');
-    const namaVal = val(idxNamaPetani);
-
-    // Skip row if no name and no NIK
-    if (!ktpVal && !namaVal) continue;
-
-    parsedRecords.push({
-      id: 'imp-' + Date.now() + '-' + i,
-      kabupaten: val(idxKabupaten, defaultKabupaten).trim() || defaultKabupaten,
-      kecamatan: val(idxKecamatan, defaultKecamatan).trim() || defaultKecamatan,
-      namaPenyuluh: val(idxNamaPenyuluh, 'Penyuluh Wilayah'),
-      kodeDesa: val(idxKodeDesa),
-      kodeKios: val(idxKodeKios),
-      namaKios: resolveKiosName(val(idxKodeKios), val(idxNamaKios)),
-      gapoktan: val(idxGapoktan),
-      namaPoktan: val(idxNamaPoktan, 'Poktan Umum'),
-      namaPetani: namaVal,
-      ktp: ktpVal,
-      tempatLahir: val(idxTempatLahir),
-      tanggalLahir: val(idxTanggalLahir),
-      namaIbuKandung: val(idxNamaIbuKandung),
-      alamat: val(idxAlamat),
-      subsektor: val(idxSubsektor, 'Tanaman Pangan'),
-
-      komoditasMT1: val(idxKomoditasMT1, 'Padi'),
-      luasLahanMT1: num(idxLuasLahanMT1),
-      pupukUreaMT1: num(idxUreaMT1),
-      pupukNpkMT1: num(idxNpkMT1),
-      pupukNpkFormulaMT1: num(idxNpkFormulaMT1),
-      pupukOrganikMT1: num(idxOrganikMT1),
-      pupukZaMT1: num(idxZaMT1),
-
-      komoditasMT2: val(idxKomoditasMT2, 'Padi'),
-      luasLahanMT2: num(idxLuasLahanMT2),
-      pupukUreaMT2: num(idxUreaMT2),
-      pupukNpkMT2: num(idxNpkMT2),
-      pupukNpkFormulaMT2: num(idxNpkFormulaMT2),
-      pupukOrganikMT2: num(idxOrganikMT2),
-      pupukZaMT2: num(idxZaMT2),
-
-      komoditasMT3: val(idxKomoditasMT3),
-      luasLahanMT3: num(idxLuasLahanMT3),
-      pupukUreaMT3: num(idxUreaMT3),
-      pupukNpkMT3: num(idxNpkMT3),
-      pupukNpkFormulaMT3: num(idxNpkFormulaMT3),
-      pupukOrganikMT3: num(idxOrganikMT3),
-      pupukZaMT3: num(idxZaMT3),
-
-      statusVerifikasi: 'valid',
-    });
+    onProgress?.(
+      end - 1,
+      totalRows,
+      `Memproses ${(end - 1).toLocaleString('id-ID')} dari ${totalRows.toLocaleString('id-ID')} baris e-RDKK...`
+    );
+    if (end < rawData.length) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
   }
 
   return parsedRecords;

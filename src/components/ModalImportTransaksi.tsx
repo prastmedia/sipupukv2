@@ -9,6 +9,8 @@ import {
   MapPin,
   Download,
   AlertCircle,
+  Loader2,
+  Layers,
 } from 'lucide-react';
 import {
   TransaksiKartuTani,
@@ -38,13 +40,14 @@ interface ModalImportTransaksiProps {
   kabupatenList?: string[];
   defaultKabupaten?: string;
   defaultBulan?: string;
+  isLockedKabupaten?: boolean;
   onConfirmKartuTani: (
     records: TransaksiKartuTani[],
-    mode: 'upsert' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all'
   ) => void;
   onConfirmIpubers: (
     records: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all'
   ) => void;
 }
 
@@ -60,10 +63,11 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   kabupatenList = [],
   defaultKabupaten = '',
   defaultBulan = '',
+  isLockedKabupaten = false,
   onConfirmKartuTani,
   onConfirmIpubers,
 }) => {
-  const [importMode, setImportMode] = useState<'upsert' | 'replace_all'>('upsert');
+  const [importMode, setImportMode] = useState<'upsert' | 'replace_scope' | 'replace_all'>('upsert');
   const [selectedKabupaten, setSelectedKabupaten] = useState<string>(
     () => defaultKabupaten || kabupatenList[0] || 'Kabupaten Karawang'
   );
@@ -77,6 +81,11 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   const [rawIpubers, setRawIpubers] = useState<TransaksiIpubers[]>(initialParsedIpubers);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
+  const [parseProgress, setParseProgress] = useState<{
+    processed: number;
+    total: number;
+    phase: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -89,32 +98,50 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     setRawKartuTani(initialParsedKartuTani);
     setRawIpubers(initialParsedIpubers);
     setErrorMsg(null);
+    setParseProgress(null);
 
     const initKab = defaultKabupaten || kabupatenList[0] || 'Kabupaten Karawang';
     setSelectedKabupaten(initKab);
+    setIsCustomKabupaten(false);
     if (defaultBulan) {
       setSelectedBulan(defaultBulan);
     }
-  }, [isOpen, initialFileName, initialParsedKartuTani, initialParsedIpubers, defaultKabupaten, defaultBulan, kabupatenList]);
+  }, [
+    isOpen,
+    initialFileName,
+    initialParsedKartuTani,
+    initialParsedIpubers,
+    defaultKabupaten,
+    defaultBulan,
+    kabupatenList,
+  ]);
 
-  // Apply selected Kabupaten & Bulan to all parsed records
+  // Apply selected Kabupaten & Bulan to all parsed records (O(1) fast-path if already stamped during parse)
   const effectiveKartuTani = useMemo(() => {
-    const cleanKab = selectedKabupaten.trim();
-    const cleanBulan = selectedBulan.trim();
+    if (rawKartuTani.length === 0) return rawKartuTani;
+    const cleanKab = selectedKabupaten.trim() || 'Kabupaten Karawang';
+    const cleanBulan = selectedBulan.trim() || 'Januari';
+    if (rawKartuTani[0].kabupaten === cleanKab && rawKartuTani[0].bulan === cleanBulan) {
+      return rawKartuTani;
+    }
     return rawKartuTani.map((r) => ({
       ...r,
-      kabupaten: cleanKab || r.kabupaten || 'Kabupaten Karawang',
-      bulan: cleanBulan || r.bulan || getBulanFromDate(r.tglTebus),
+      kabupaten: cleanKab,
+      bulan: cleanBulan,
     }));
   }, [rawKartuTani, selectedKabupaten, selectedBulan]);
 
   const effectiveIpubers = useMemo(() => {
-    const cleanKab = selectedKabupaten.trim();
-    const cleanBulan = selectedBulan.trim();
+    if (rawIpubers.length === 0) return rawIpubers;
+    const cleanKab = selectedKabupaten.trim() || 'Kabupaten Karawang';
+    const cleanBulan = selectedBulan.trim() || 'Januari';
+    if (rawIpubers[0].kabupaten === cleanKab && rawIpubers[0].bulan === cleanBulan) {
+      return rawIpubers;
+    }
     return rawIpubers.map((r) => ({
       ...r,
-      kabupaten: cleanKab || r.kabupaten || 'Kabupaten Karawang',
-      bulan: cleanBulan || r.bulan || getBulanFromDate(r.tglTebus),
+      kabupaten: cleanKab,
+      bulan: cleanBulan,
     }));
   }, [rawIpubers, selectedKabupaten, selectedBulan]);
 
@@ -133,12 +160,16 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     if (!file) return;
     setErrorMsg(null);
     setIsParsing(true);
+    setParseProgress({ processed: 0, total: 100, phase: 'Membaca file Excel...' });
     try {
       if (isKartuTani) {
         const parsed = await parseExcelTransaksiKartuTani(
           file,
           selectedKabupaten.trim(),
-          selectedBulan.trim()
+          selectedBulan.trim(),
+          (processed, total, phase) => {
+            setParseProgress({ processed, total, phase });
+          }
         );
         if (!parsed || parsed.length === 0) {
           setErrorMsg('File Excel tidak memiliki baris data transaksi Kartu Tani yang valid.');
@@ -151,7 +182,10 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
         const parsed = await parseExcelTransaksiIpubers(
           file,
           selectedKabupaten.trim(),
-          selectedBulan.trim()
+          selectedBulan.trim(),
+          (processed, total, phase) => {
+            setParseProgress({ processed, total, phase });
+          }
         );
         if (!parsed || parsed.length === 0) {
           setErrorMsg('File Excel tidak memiliki baris data transaksi i-Pubers yang valid.');
@@ -165,6 +199,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
       setErrorMsg(err.message || 'Gagal membaca file Excel Transaksi.');
     } finally {
       setIsParsing(false);
+      setParseProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -202,6 +237,11 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     ? effectiveKartuTani.length > 0
     : effectiveIpubers.length > 0;
 
+  const progressPercent =
+    parseProgress && parseProgress.total > 0
+      ? Math.min(100, Math.round((parseProgress.processed / parseProgress.total) * 100))
+      : 0;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
       <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
@@ -215,11 +255,11 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <span>Impor Data Excel Transaksi {isKartuTani ? 'Kartu Tani' : 'i-Pubers'}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  {isKartuTani ? '17 Kolom Standar' : '20 Kolom Standar'}
+                  {isKartuTani ? '17 Kolom • High-Speed' : '20 Kolom • High-Speed'}
                 </span>
               </h3>
               <p className="text-xs text-slate-300">
-                Pilih Kabupaten & Bulan penyaluran, lalu unggah file Excel transaksi
+                Mendukung impor puluhan hingga ratusan ribu baris secara cepat per Kabupaten &amp; Bulan
               </p>
             </div>
           </div>
@@ -238,9 +278,9 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
             <div className="flex items-center justify-between">
               <div className="text-xs font-extrabold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                <span>1. Pilih Kabupaten & Bulan Transaksi</span>
+                <span>1. Pilih Kabupaten &amp; Bulan Transaksi</span>
               </div>
-              {kabupatenList.length > 0 && (
+              {kabupatenList.length > 0 && !isLockedKabupaten && (
                 <button
                   type="button"
                   onClick={() => setIsCustomKabupaten((prev) => !prev)}
@@ -259,7 +299,14 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Kabupaten <span className="text-rose-500">*</span>
                 </label>
-                {kabupatenList.length > 0 && !isCustomKabupaten ? (
+                {isLockedKabupaten ? (
+                  <input
+                    type="text"
+                    value={selectedKabupaten}
+                    disabled
+                    className="w-full px-3 py-2 bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 cursor-not-allowed"
+                  />
+                ) : kabupatenList.length > 0 && !isCustomKabupaten ? (
                   <select
                     value={selectedKabupaten}
                     onChange={(e) => setSelectedKabupaten(e.target.value)}
@@ -303,56 +350,89 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
           </div>
 
           {/* Step 2: Pilih File Excel */}
-          <div className="p-4 rounded-xl bg-emerald-50/50 border-2 border-dashed border-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                <span>2. Pilih File Excel Transaksi ({isKartuTani ? 'Kartu Tani' : 'i-Pubers'})</span>
+          <div className="p-4 rounded-xl bg-emerald-50/50 border-2 border-dashed border-emerald-300 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                  <span>
+                    2. Pilih File Excel Transaksi ({isKartuTani ? 'Kartu Tani' : 'i-Pubers'})
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  {currentFileName ? (
+                    <>
+                      File terpilih:{' '}
+                      <strong className="font-mono text-emerald-800">{currentFileName}</strong> (
+                      {stats.total.toLocaleString('id-ID')} baris siap diimpor)
+                    </>
+                  ) : isKartuTani ? (
+                    'Format kolom: NO, KABUPATEN, KECAMATAN, KODE KIOS, NAMA KIOS, NIK, NAMA PETANI, UREA, NPK, SP36, ZA, NPK FORMULA, ORGANIK, ORGANIK CAIR, TGL TEBUS, TGL INPUT, STATUS'
+                  ) : (
+                    'Format kolom: NO, KABUPATEN, KECAMATAN, NO TRANSAKSI, KODE KIOS, NAMA KIOS, POKTAN, NIK, NAMA PETANI, KOMODITAS, UREA, NPK, SP36, ZA, NPK FORMULA, ORGANIK, ORGANIK CAIR, TGL TEBUS, TGL INPUT, STATUS'
+                  )}
+                </p>
               </div>
-              <p className="text-[11px] text-slate-600">
-                {currentFileName ? (
-                  <>
-                    File terpilih:{' '}
-                    <strong className="font-mono text-emerald-800">{currentFileName}</strong> (
-                    {stats.total.toLocaleString('id-ID')} baris)
-                  </>
-                ) : isKartuTani ? (
-                  'Format kolom: NO, KABUPATEN, KECAMATAN, KODE KIOS, NAMA KIOS, NIK, NAMA PETANI, UREA, NPK, SP36, ZA, NPK FORMULA, ORGANIK, ORGANIK CAIR, TGL TEBUS, TGL INPUT, STATUS'
-                ) : (
-                  'Format kolom: NO, KABUPATEN, KECAMATAN, NO TRANSAKSI, KODE KIOS, NAMA KIOS, POKTAN, NIK, NAMA PETANI, KOMODITAS, UREA, NPK, SP36, ZA, NPK FORMULA, ORGANIK, ORGANIK CAIR, TGL TEBUS, TGL INPUT, STATUS'
-                )}
-              </p>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    isKartuTani ? downloadTemplateKartuTani() : downloadTemplateIpubers()
+                  }
+                  className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                  title="Unduh Template Excel"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Template</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isParsing}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                >
+                  {isParsing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isParsing
+                      ? 'Memproses File...'
+                      : currentFileName
+                      ? 'Ganti File Excel'
+                      : 'Pilih File Excel'}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept=".xlsx,.xls,.csv"
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  isKartuTani ? downloadTemplateKartuTani() : downloadTemplateIpubers()
-                }
-                className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                title="Unduh Template Excel"
-              >
-                <Download className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Template</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isParsing}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{currentFileName ? 'Ganti File Excel' : 'Pilih File Excel'}</span>
-              </button>
-            </div>
+            {/* Live Progress Bar for Large Excel Files */}
+            {isParsing && parseProgress && (
+              <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
+                  <span className="flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                    <span>{parseProgress.phase}</span>
+                  </span>
+                  <span className="font-mono text-emerald-700">{progressPercent}%</span>
+                </div>
+                <div className="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 transition-all duration-150"
+                    style={{ width: `${Math.max(5, progressPercent)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {errorMsg && (
@@ -373,7 +453,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                   <div className="text-xl font-black text-slate-900 mt-1 font-mono">
                     {stats.total.toLocaleString('id-ID')}
                   </div>
-                  <div className="text-[10px] text-slate-500">Baris terbaca</div>
+                  <div className="text-[10px] text-slate-500">Baris siap disimpan</div>
                 </div>
 
                 <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
@@ -401,7 +481,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                 <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
                   <div className="text-[10px] font-bold text-blue-800 uppercase tracking-wider flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
-                    <span>Kabupaten & Bulan</span>
+                    <span>Partisi Database</span>
                   </div>
                   <div className="text-xs font-bold text-blue-900 mt-1 truncate">
                     {selectedBulan}
@@ -413,7 +493,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
               {/* Overwrite Options */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
                 <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                  Pilihan Penanganan & Penimpaan Data
+                  Pilihan Penanganan &amp; Sinkronisasi Partisi Database
                 </div>
 
                 <div className="space-y-2">
@@ -428,15 +508,40 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                     />
                     <div className="space-y-0.5">
                       <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-                        <span>Timpa Data yang Sudah Ada & Tambah Data Baru (Rekomendasi)</span>
+                        <span>Timpa Data yang Sudah Ada &amp; Tambah Data Baru (Rekomendasi)</span>
                         <span className="px-1.5 py-0.5 text-[9px] bg-emerald-100 text-emerald-800 rounded font-semibold">
-                          Otomatis
+                          Indeks O(1) Cepat
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-600">
-                        Jika ditemukan data dengan NIK & Bulan/Tanggal Penebusan yang sama, data lama
-                        akan langsung <strong>ditimpa/diperbarui</strong> dengan angka terbaru dari
-                        Excel. Data yang belum ada akan ditambahkan.
+                        Mencocokkan No Transaksi / NIK &amp; Bulan secara instan. Data lama yang cocok akan{' '}
+                        <strong>diperbarui</strong> dan baris baru langsung ditambahkan.
+                      </p>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3 bg-white rounded-lg border border-blue-200 cursor-pointer hover:border-blue-400 transition">
+                    <input
+                      type="radio"
+                      name="importMode"
+                      value="replace_scope"
+                      checked={importMode === 'replace_scope'}
+                      onChange={() => setImportMode('replace_scope')}
+                      className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                        <span>
+                          Ganti Data Partisi {selectedKabupaten} ({selectedBulan}) Saja
+                        </span>
+                        <span className="px-1.5 py-0.5 text-[9px] bg-blue-100 text-blue-800 rounded font-semibold flex items-center gap-1">
+                          <Layers className="w-2.5 h-2.5" />
+                          <span>Per Kabupaten &amp; Bulan</span>
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Mengganti seluruh data transaksi pada <strong>{selectedKabupaten}</strong> bulan{' '}
+                        <strong>{selectedBulan}</strong> dengan {stats.total.toLocaleString('id-ID')} baris baru, tanpa mengubah data Kabupaten atau Bulan lainnya.
                       </p>
                     </div>
                   </label>
@@ -454,12 +559,12 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                       <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
                         <span>Ganti / Timpa Seluruh Data Transaksi</span>
                         <span className="px-1.5 py-0.5 text-[9px] bg-amber-100 text-amber-800 rounded font-semibold">
-                          Hapus & Ganti Semua
+                          Hapus &amp; Ganti Semua
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-600">
                         Mengosongkan seluruh data transaksi lama pada modul ini dan menggantikannya
-                        sepenuhnya dengan {stats.total} baris data yang baru diunggah.
+                        sepenuhnya dengan {stats.total.toLocaleString('id-ID')} baris data yang baru diunggah.
                       </p>
                     </div>
                   </label>
@@ -474,7 +579,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                     <span>Contoh Pratinjau 5 Baris Pertama Terbaca</span>
                   </span>
                   <span className="text-[11px] text-slate-500 font-normal">
-                    Menampilkan 5 dari {stats.total} data
+                    Menampilkan 5 dari {stats.total.toLocaleString('id-ID')} data
                   </span>
                 </div>
 
@@ -482,9 +587,9 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                   <table className="w-full text-left text-xs whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-700 text-[10px] font-black uppercase border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2 text-center">Status</th>
                         <th className="px-3 py-2">Kabupaten</th>
                         <th className="px-3 py-2">Kecamatan</th>
+                        {!isKartuTani && <th className="px-3 py-2 font-mono">No Transaksi</th>}
                         <th className="px-3 py-2 font-mono">NIK</th>
                         <th className="px-3 py-2">Nama Petani</th>
                         <th className="px-3 py-2">Bulan</th>
@@ -496,50 +601,15 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {previewList.map((row: any, idx: number) => {
                         const month = row.bulan || getBulanFromDate(row.tglTebus);
-                        let willOver = false;
-                        if (isKartuTani) {
-                          willOver = existingKartuTani.some(
-                            (ex) =>
-                              ex.nik &&
-                              row.nik &&
-                              ex.nik.trim() === row.nik.trim() &&
-                              ((ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase() ===
-                                month.toLowerCase() ||
-                                ex.tglTebus === row.tglTebus)
-                          );
-                        } else {
-                          willOver = existingIpubers.some(
-                            (ex) =>
-                              (row.noTransaksi &&
-                                ex.noTransaksi &&
-                                ex.noTransaksi.trim().toLowerCase() ===
-                                  row.noTransaksi.trim().toLowerCase()) ||
-                              (ex.nik &&
-                                row.nik &&
-                                ex.nik.trim() === row.nik.trim() &&
-                                ((ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase() ===
-                                  month.toLowerCase() ||
-                                  ex.tglTebus === row.tglTebus))
-                          );
-                        }
-
                         return (
                           <tr key={idx} className="hover:bg-slate-50 font-medium">
-                            <td className="px-3 py-2 text-center">
-                              {willOver ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                  <RefreshCw className="w-2.5 h-2.5" />
-                                  <span>Menimpa</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                  <CheckCircle2 className="w-2.5 h-2.5" />
-                                  <span>Baru</span>
-                                </span>
-                              )}
-                            </td>
                             <td className="px-3 py-2 font-bold text-slate-800">{row.kabupaten}</td>
                             <td className="px-3 py-2 text-slate-700">{row.kecamatan}</td>
+                            {!isKartuTani && (
+                              <td className="px-3 py-2 font-mono text-slate-700">
+                                {row.noTransaksi}
+                              </td>
+                            )}
                             <td className="px-3 py-2 font-mono text-slate-800">{row.nik}</td>
                             <td className="px-3 py-2 font-bold text-slate-900">{row.namaPetani}</td>
                             <td className="px-3 py-2">
@@ -568,7 +638,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
         {/* Modal Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <div className="text-xs text-slate-500">
-            Data otomatis disimpan secara real-time ke Firebase Cloud sesuai Kabupaten & Bulan yang dipilih.
+            Disimpan otomatis ke IndexedDB lokal &amp; partisi kompresi Firebase Cloud ({selectedKabupaten} • {selectedBulan}).
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -579,12 +649,12 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
             </button>
             <button
               onClick={handleConfirm}
-              disabled={!hasRecords}
+              disabled={!hasRecords || isParsing}
               className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-emerald-950/20 transition cursor-pointer"
             >
               <Upload className="w-4 h-4" />
               <span>
-                {importMode === 'upsert' ? 'Konfirmasi & Import Data' : 'Ganti Seluruh Data'}
+                Simpan &amp; Sinkronkan ({stats.total.toLocaleString('id-ID')} Baris)
               </span>
             </button>
           </div>
