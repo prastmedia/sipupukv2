@@ -16,13 +16,19 @@ import {
   FileSpreadsheet,
   RefreshCw,
 } from 'lucide-react';
-import { authenticateUser } from '../utils/auth';
+import {
+  authenticateUser,
+  getStoredUsers,
+  isUserGlobalAdmin,
+  getUserAllowedKabupatens,
+} from '../utils/auth';
 import { UserAccount } from '../types/fertilizer';
-import { getAllKnownKabupatenList } from '../utils/wilayahUtils';
+import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
   availableKabupatens?: string[];
+  users?: UserAccount[];
   isSyncing?: boolean;
   isCloudConnected?: boolean;
   totalCloudRecords?: number;
@@ -31,6 +37,7 @@ interface LoginPageProps {
 export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   availableKabupatens,
+  users,
   isSyncing = false,
   isCloudConnected = false,
   totalCloudRecords = 0,
@@ -50,20 +57,77 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  const allUsersList = React.useMemo(
+    () => (users && users.length > 0 ? users : getStoredUsers()),
+    [users, totalCloudRecords]
+  );
+
+  // Detect matched user from typed username
+  const matchedUser = React.useMemo(() => {
+    const cleanU = username.trim().toLowerCase();
+    if (!cleanU) return undefined;
+    return allUsersList.find((u) => u.username.trim().toLowerCase() === cleanU);
+  }, [allUsersList, username]);
+
+  const matchedUserAllowedKabs = React.useMemo(() => {
+    if (!matchedUser) return [];
+    return getUserAllowedKabupatens(matchedUser, knownKabupatens);
+  }, [matchedUser, knownKabupatens]);
+
+  const isMatchedUserRestricted = Boolean(
+    matchedUser && !isUserGlobalAdmin(matchedUser) && matchedUserAllowedKabs.length > 0
+  );
+
+  // Synchronously resolve effective Kabupaten so restricted users immediately lock to their assigned Kabupaten
+  const effectiveSelectedKabupaten = React.useMemo(() => {
+    if (isMatchedUserRestricted) {
+      const match = matchedUserAllowedKabs.find((k) => isSameKabupaten(k, selectedKabupaten));
+      return match || matchedUserAllowedKabs[0];
+    }
+    return selectedKabupaten;
+  }, [isMatchedUserRestricted, matchedUserAllowedKabs, selectedKabupaten]);
+
   useEffect(() => {
-    const list =
+    const baseList =
       availableKabupatens && availableKabupatens.length > 0
         ? availableKabupatens
         : getAllKnownKabupatenList();
-    setKnownKabupatens(list);
-    if (list.length === 1 && selectedKabupaten === 'ALL' && username !== 'pihc_klt') {
-      setSelectedKabupaten(list[0]);
-    }
-  }, [availableKabupatens, totalCloudRecords]);
 
-  const activeKabupatenTarget = isCustomKabupaten
-    ? customKabupatenInput.trim()
-    : selectedKabupaten;
+    // Ensure any kabupaten assigned to users is also listed in the dropdown
+    const combined = [...baseList];
+    allUsersList.forEach((u) => {
+      const kabs = getUserAllowedKabupatens(u, baseList);
+      kabs.forEach((k) => {
+        if (k && k !== 'ALL' && !combined.some((c) => isSameKabupaten(c, k))) {
+          combined.push(k);
+        }
+      });
+    });
+
+    setKnownKabupatens(combined);
+  }, [availableKabupatens, allUsersList, totalCloudRecords]);
+
+  // Whenever username changes to a restricted user, automatically lock/select their assigned Kabupaten
+  useEffect(() => {
+    if (!matchedUser) return;
+    if (isUserGlobalAdmin(matchedUser)) {
+      return;
+    }
+    if (matchedUserAllowedKabs.length > 0) {
+      const currentValid = matchedUserAllowedKabs.some((k) =>
+        isSameKabupaten(k, selectedKabupaten)
+      );
+      if (isCustomKabupaten || selectedKabupaten === 'ALL' || !currentValid) {
+        setIsCustomKabupaten(false);
+        setSelectedKabupaten(matchedUserAllowedKabs[0]);
+      }
+    }
+  }, [matchedUser, matchedUserAllowedKabs, selectedKabupaten, isCustomKabupaten]);
+
+  const activeKabupatenTarget =
+    isCustomKabupaten && !isMatchedUserRestricted
+      ? customKabupatenInput.trim()
+      : effectiveSelectedKabupaten;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,37 +254,57 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </span>
                     <span>Wilayah Kabupaten Kerja:</span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomKabupaten(!isCustomKabupaten)}
-                    className="text-[11px] text-emerald-700 font-bold hover:underline cursor-pointer"
-                  >
-                    {isCustomKabupaten ? '← Pilih dari Daftar' : '+ Kabupaten Lain'}
-                  </button>
+                  {!isMatchedUserRestricted ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomKabupaten(!isCustomKabupaten)}
+                      className="text-[11px] text-emerald-700 font-bold hover:underline cursor-pointer"
+                    >
+                      {isCustomKabupaten ? '← Pilih dari Daftar' : '+ Kabupaten Lain'}
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      <span>Terkunci Sesuai Akun</span>
+                    </span>
+                  )}
                 </div>
 
-                {!isCustomKabupaten ? (
+                {!isCustomKabupaten || isMatchedUserRestricted ? (
                   <div className="relative">
                     <MapPin className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
-                      value={selectedKabupaten}
+                      value={effectiveSelectedKabupaten}
                       onChange={(e) => setSelectedKabupaten(e.target.value)}
-                      className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer appearance-none shadow-xs"
+                      disabled={isMatchedUserRestricted && matchedUserAllowedKabs.length === 1}
+                      className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer disabled:bg-emerald-50/70 disabled:text-emerald-950 disabled:border-emerald-300 appearance-none shadow-xs"
                     >
-                      {knownKabupatens.length > 0 && (
-                        <optgroup label="Kabupaten Terdaftar">
-                          {knownKabupatens.map((kab) => (
+                      {isMatchedUserRestricted ? (
+                        <optgroup label="Hak Akses Kabupaten Akun Ini">
+                          {matchedUserAllowedKabs.map((kab) => (
                             <option key={kab} value={kab}>
                               {kab}
                             </option>
                           ))}
                         </optgroup>
+                      ) : (
+                        <>
+                          {knownKabupatens.length > 0 && (
+                            <optgroup label="Kabupaten Terdaftar">
+                              {knownKabupatens.map((kab) => (
+                                <option key={kab} value={kab}>
+                                  {kab}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Akses Khusus Administrator">
+                            <option value="ALL">
+                              Semua Kabupaten (Akses Administrator Global / admin)
+                            </option>
+                          </optgroup>
+                        </>
                       )}
-                      <optgroup label="Akses Khusus Administrator">
-                        <option value="ALL">
-                          Semua Kabupaten (Akses Administrator Global / admin)
-                        </option>
-                      </optgroup>
                     </select>
                     <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -238,11 +322,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </div>
                 )}
 
-                <div className="text-[11px] text-slate-600 flex items-center gap-1.5 pt-0.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>
-                    Cakupan akses data: <strong>{activeKabupatenTarget || '-'}</strong>
-                  </span>
+                <div className="text-[11px] text-slate-600 flex items-center justify-between gap-1.5 pt-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>
+                      Cakupan akses data: <strong>{activeKabupatenTarget || '-'}</strong>
+                    </span>
+                  </div>
+                  {isMatchedUserRestricted && (
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                      Hak Akses: {matchedUserAllowedKabs.join(', ')}
+                    </span>
+                  )}
                 </div>
               </div>
 

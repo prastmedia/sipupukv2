@@ -64,11 +64,25 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isQuotaExceededError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  const code = (error as { code?: string })?.code || '';
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('Quota limit exceeded') ||
+    msg.includes('Quota exceeded')
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): void {
+  if (isQuotaExceededError(error)) {
+    notifySyncStatus(false, false);
+    return;
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -588,42 +602,52 @@ export async function syncFullStateToCloud(payload: {
 
 // ==================== AUTOMATIC MIGRATION FROM LEGACY / CENTRAL STORE ====================
 
-async function readLegacyChunks<T>(prefix: string): Promise<T[]> {
-  try {
-    const snap = await getDocs(collection(db, LEGACY_CENTRAL_STORE));
-    const matching = snap.docs
-      .filter((d) => d.id.startsWith(`${prefix}_chunk_`))
-      .sort((a, b) => {
-        const idxA = parseInt(a.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
-        const idxB = parseInt(b.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
-        return idxA - idxB;
-      });
-    return matching.flatMap((d) => {
-      const data = d.data();
-      return Array.isArray(data?.items) ? (data.items as T[]) : [];
+const MIGRATION_DONE_KEY = 'sipupuk_legacy_migrated_v2';
+
+function extractLegacyChunksFromDocs<T>(
+  docs: { id: string; data: () => Record<string, any> }[],
+  prefix: string
+): T[] {
+  const matching = docs
+    .filter((d) => d.id.startsWith(`${prefix}_chunk_`))
+    .sort((a, b) => {
+      const idxA = parseInt(a.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
+      const idxB = parseInt(b.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
+      return idxA - idxB;
     });
-  } catch {
-    return [];
-  }
+  return matching.flatMap((d) => {
+    const data = d.data();
+    return Array.isArray(data?.items) ? (data.items as T[]) : [];
+  });
 }
 
 async function migrateFromLegacyIfNeeded(): Promise<void> {
   try {
-    const metaRef = doc(db, COL_META, DOC_META_STATE);
-    const metaSnap = await getDoc(metaRef);
-    if (metaSnap.exists() && metaSnap.data()?.initialized) {
+    if (typeof window !== 'undefined' && localStorage.getItem(MIGRATION_DONE_KEY) === 'true') {
       return;
     }
 
-    // Read from app_central_store & legacy collections
-    const manifestSnap = await getDoc(doc(db, LEGACY_CENTRAL_STORE, LEGACY_MANIFEST_DOC));
-    const manifestData = manifestSnap.exists() ? manifestSnap.data() : null;
+    const metaRef = doc(db, COL_META, DOC_META_STATE);
+    const metaSnap = await getDoc(metaRef);
+    if (metaSnap.exists() && metaSnap.data()?.initialized) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(MIGRATION_DONE_KEY, 'true');
+      }
+      return;
+    }
+
+    // Read from app_central_store once & legacy collections
+    const centralSnap = await getDocs(collection(db, LEGACY_CENTRAL_STORE)).catch(() => null);
+    const centralDocs = centralSnap ? centralSnap.docs : [];
+    const manifestDoc = centralDocs.find((d) => d.id === LEGACY_MANIFEST_DOC);
+    const manifestData = manifestDoc ? manifestDoc.data() : null;
+
+    const chunkPetani = extractLegacyChunksFromDocs<PetaniRecord>(centralDocs, 'petani');
+    const chunkDesa = extractLegacyChunksFromDocs<RegisteredDesa>(centralDocs, 'desa');
+    const chunkKt = extractLegacyChunksFromDocs<TransaksiKartuTani>(centralDocs, 'kartu_tani');
+    const chunkIp = extractLegacyChunksFromDocs<TransaksiIpubers>(centralDocs, 'ipubers');
 
     const [
-      chunkPetani,
-      chunkDesa,
-      chunkKt,
-      chunkIp,
       colPetaniSnap,
       colWilayahSnap,
       colDesaSnap,
@@ -631,15 +655,11 @@ async function migrateFromLegacyIfNeeded(): Promise<void> {
       colIpSnap,
       colUsersSnap,
     ] = await Promise.all([
-      readLegacyChunks<PetaniRecord>('petani'),
-      readLegacyChunks<RegisteredDesa>('desa'),
-      readLegacyChunks<TransaksiKartuTani>('kartu_tani'),
-      readLegacyChunks<TransaksiIpubers>('ipubers'),
-      getDocs(collection(db, LEGACY_PETANI_COL)).catch(() => null),
+      chunkPetani.length === 0 ? getDocs(collection(db, LEGACY_PETANI_COL)).catch(() => null) : Promise.resolve(null),
       getDocs(collection(db, LEGACY_WILAYAH_COL)).catch(() => null),
-      getDocs(collection(db, LEGACY_DESA_COL)).catch(() => null),
-      getDocs(collection(db, LEGACY_KARTU_TANI_COL)).catch(() => null),
-      getDocs(collection(db, LEGACY_IPUBERS_COL)).catch(() => null),
+      chunkDesa.length === 0 ? getDocs(collection(db, LEGACY_DESA_COL)).catch(() => null) : Promise.resolve(null),
+      chunkKt.length === 0 ? getDocs(collection(db, LEGACY_KARTU_TANI_COL)).catch(() => null) : Promise.resolve(null),
+      chunkIp.length === 0 ? getDocs(collection(db, LEGACY_IPUBERS_COL)).catch(() => null) : Promise.resolve(null),
       getDocs(collection(db, LEGACY_USERS_COL)).catch(() => null),
     ]);
 
@@ -727,8 +747,15 @@ async function migrateFromLegacyIfNeeded(): Promise<void> {
       deletedUsernames: delUsers,
       isCleared: Boolean(manifestData?.isCleared),
     });
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(MIGRATION_DONE_KEY, 'true');
+    }
   } catch (err) {
-    console.error('Migration check error:', err);
+    if (!isQuotaExceededError(err)) {
+      console.warn('Migration check skipped:', err);
+    }
+    notifySyncStatus(false, false);
   }
 }
 

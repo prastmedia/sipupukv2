@@ -15,6 +15,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
+import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
 
 interface HeaderBarProps {
   activeTab: ActiveTab;
@@ -45,12 +46,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   isSyncing = false,
   isCloudConnected = true,
 }) => {
-  const isSuperAdminOrMulti =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.assignedKabupaten?.includes('ALL') ||
-    (currentUser?.assignedKabupaten && currentUser.assignedKabupaten.length > 1);
+  const isGlobalAdmin = isUserGlobalAdmin(currentUser);
+  const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
+  const isSuperAdminOrMulti = isGlobalAdmin || allowedKabs.length > 1;
+  const switcherKabupatens = isGlobalAdmin ? availableKabupatens : allowedKabs;
 
-  const activeKab = currentUser?.activeKabupaten || selectedKabupaten || 'Kabupaten Karawang';
+  const activeKab = isGlobalAdmin
+    ? currentUser?.activeKabupaten || selectedKabupaten || 'ALL'
+    : allowedKabs.includes(currentUser?.activeKabupaten || '')
+    ? currentUser!.activeKabupaten!
+    : allowedKabs[0] || selectedKabupaten || 'Kabupaten Karawang';
   const getTabTitle = (tab: ActiveTab) => {
     switch (tab) {
       case 'dashboard':
@@ -136,7 +141,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
       <div className="flex items-center gap-3 shrink-0">
         {/* Master Wilayah Quick Button */}
-        {onNavigateTab && (
+        {onNavigateTab && (isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
           <button
             onClick={() => onNavigateTab('master_wilayah')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer ${
@@ -152,7 +157,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         )}
 
         {/* Database Management Quick Button */}
-        {onNavigateTab && (
+        {onNavigateTab && (isGlobalAdmin || currentUser?.permissions?.canManageDatabase) && (
           <button
             onClick={() => onNavigateTab('database_management')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer ${
@@ -211,12 +216,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   className="text-xs font-black text-emerald-900 bg-transparent border-none pr-4 focus:outline-none cursor-pointer appearance-none"
                   title="Ganti Wilayah Kerja"
                 >
-                  {availableKabupatens.map((kab) => (
+                  {switcherKabupatens.map((kab) => (
                     <option key={kab} value={kab}>
                       {kab}
                     </option>
                   ))}
-                  <option value="ALL">Semua Kabupaten (Global)</option>
+                  {isGlobalAdmin && <option value="ALL">Semua Kabupaten (Global)</option>}
                 </select>
                 <ChevronDown className="w-3 h-3 text-slate-400 absolute right-0 pointer-events-none" />
               </div>
@@ -226,7 +231,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </span>
             )}
           </div>
-          {!isSuperAdminOrMulti && (
+          {!isGlobalAdmin && (
             <span
               title="Akses Terkunci Khusus Wilayah Ini"
               className="ml-1 p-1 rounded-md bg-emerald-50 text-emerald-700 text-[10px]"

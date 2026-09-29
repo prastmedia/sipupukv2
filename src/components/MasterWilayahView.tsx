@@ -34,7 +34,7 @@ import {
   FarmerAggregated,
 } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { deduplicateUsers } from '../utils/auth';
+import { deduplicateUsers, isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
 import {
   RegisteredWilayah,
   getStoredWilayahList,
@@ -45,6 +45,7 @@ import {
   getAllKnownKabupatenList,
   normalizeKabupaten,
   normalizeKecamatan,
+  isSameKabupaten,
 } from '../utils/wilayahUtils';
 import { RegisteredDesa, lookupDesaByKode } from '../utils/desaUtils';
 import { downloadDesaTemplate, parseMasterDesaExcel } from '../utils/excelHandler';
@@ -96,7 +97,12 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   onNavigateTab,
   showToast,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'matrix' | 'catalog' | 'registry' | 'desa'>('matrix');
+  const isGlobalAdmin = isUserGlobalAdmin(currentUser);
+  const canManageMatrix = isGlobalAdmin || Boolean(currentUser?.permissions?.canManageUsers);
+
+  const [activeSubTab, setActiveSubTab] = useState<'matrix' | 'catalog' | 'registry' | 'desa'>(
+    () => (isGlobalAdmin ? 'matrix' : 'catalog')
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [kabupatenFilter, setKabupatenFilter] = useState('');
 
@@ -220,11 +226,14 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   // Temporary local state for editing user kabupaten rights in matrix
   const [editingUserRights, setEditingUserRights] = useState<Record<string, string[]>>({});
 
-  // Distinct known Kabupatens
+  // Distinct known Kabupatens (strictly scoped for non-global users)
   const knownKabupatens = useMemo(() => {
-    const list = getAllKnownKabupatenList();
-    return list;
-  }, [registeredWilayah, allRecords]);
+    const allKnown = getAllKnownKabupatenList(registeredWilayah, allRecords);
+    if (!isGlobalAdmin) {
+      return getUserAllowedKabupatens(currentUser, allKnown);
+    }
+    return allKnown;
+  }, [registeredWilayah, allRecords, isGlobalAdmin, currentUser]);
 
   // Guaranteed deduplicated user accounts
   const sanitizedUsers = useMemo(() => deduplicateUsers(users), [users]);
@@ -232,20 +241,18 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   // Aggregate stats per kabupaten
   const kabupatenStats = useMemo(() => {
     return knownKabupatens.map((kabName) => {
-      const cleanKab = kabName.trim().toLowerCase();
-
       // Kecamatans in this kabupaten
       const kecList = Array.from(
         new Set(
           registeredWilayah
-            .filter((w) => w.namaKabupaten.trim().toLowerCase() === cleanKab)
+            .filter((w) => isSameKabupaten(w.namaKabupaten, kabName))
             .map((w) => w.namaKecamatan.trim())
         )
       ).sort();
 
       // Records in this kabupaten
-      const matchingRecords = allRecords.filter(
-        (r) => (r.kabupaten || '').trim().toLowerCase() === cleanKab
+      const matchingRecords = allRecords.filter((r) =>
+        isSameKabupaten(r.kabupaten, kabName)
       );
 
       // Farmers (unique NIK)
@@ -278,19 +285,19 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
       });
 
       // Transactions
-      const matchingKartuTani = allKartuTani.filter(
-        (t) => (t.kabupaten || '').trim().toLowerCase() === cleanKab
+      const matchingKartuTani = allKartuTani.filter((t) =>
+        isSameKabupaten(t.kabupaten, kabName)
       );
-      const matchingIpubers = allIpubers.filter(
-        (t) => (t.kabupaten || '').trim().toLowerCase() === cleanKab
+      const matchingIpubers = allIpubers.filter((t) =>
+        isSameKabupaten(t.kabupaten, kabName)
       );
 
       // Users assigned to this kabupaten (deduplicated)
       const assignedUsers = deduplicateUsers(
         sanitizedUsers.filter((u) => {
-          if (u.role === 'super_admin') return true;
-          if (!u.assignedKabupaten || u.assignedKabupaten.includes('ALL')) return true;
-          return u.assignedKabupaten.some((k) => k.trim().toLowerCase() === cleanKab);
+          if (isUserGlobalAdmin(u)) return true;
+          const allowed = getUserAllowedKabupatens(u, knownKabupatens);
+          return allowed.some((k) => isSameKabupaten(k, kabName));
         })
       );
 
@@ -312,21 +319,17 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
   // Check if current user is super admin or multi-county
   const isSuperAdminOrMulti =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.assignedKabupaten?.includes('ALL') ||
-    (currentUser?.assignedKabupaten && currentUser.assignedKabupaten.length > 1);
+    isGlobalAdmin || getUserAllowedKabupatens(currentUser, knownKabupatens).length > 1;
 
   // Initialize or get assigned kabupatens for a specific user
   const getUserRights = (user: UserAccount): string[] => {
     if (editingUserRights[user.id] !== undefined) {
       return editingUserRights[user.id];
     }
-    if (user.role === 'super_admin' || user.assignedKabupaten?.includes('ALL')) {
+    if (isUserGlobalAdmin(user)) {
       return ['ALL'];
     }
-    return user.assignedKabupaten && user.assignedKabupaten.length > 0
-      ? user.assignedKabupaten
-      : ['Kabupaten Karawang'];
+    return getUserAllowedKabupatens(user, knownKabupatens);
   };
 
   // Toggle or change a user's assigned kabupaten in local editing state
@@ -342,8 +345,8 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     } else {
       // Remove ALL if selecting specific
       const clean = currentRights.filter((k) => k !== 'ALL');
-      if (clean.includes(targetKab)) {
-        nextRights = clean.filter((k) => k !== targetKab);
+      if (clean.some((k) => isSameKabupaten(k, targetKab))) {
+        nextRights = clean.filter((k) => !isSameKabupaten(k, targetKab));
         if (nextRights.length === 0) {
           nextRights = [targetKab]; // at least 1 kabupaten
         }
@@ -561,17 +564,19 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
       {/* Main Tabs Navigation */}
       <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto pb-1">
-        <button
-          onClick={() => setActiveSubTab('matrix')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeSubTab === 'matrix'
-              ? 'bg-emerald-700 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Matriks Sinkronisasi Hak Akses User</span>
-        </button>
+        {canManageMatrix && (
+          <button
+            onClick={() => setActiveSubTab('matrix')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeSubTab === 'matrix'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Matriks Sinkronisasi Hak Akses User</span>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveSubTab('catalog')}

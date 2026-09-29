@@ -1,4 +1,5 @@
 import { UserAccount, UserPermissions } from '../types/fertilizer';
+import { cleanKabupatenKey, isSameKabupaten, getAllKnownKabupatenList } from './wilayahUtils';
 
 export const USERS_STORAGE_KEY = 'si_pupuk_users_v1';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
@@ -202,6 +203,79 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
 }
 
 /**
+ * Determines whether a user has unrestricted global access to all Kabupatens.
+ * Only Super Admins or accounts explicitly granted 'ALL' access qualify.
+ */
+export function isUserGlobalAdmin(user?: UserAccount | null): boolean {
+  if (!user) return false;
+  if (user.role === 'super_admin') return true;
+  if (
+    Array.isArray(user.assignedKabupaten) &&
+    user.assignedKabupaten.includes('ALL')
+  ) {
+    // Verify that wilayahTugas wasn't set to a specific single kabupaten while assignedKabupaten stayed 'ALL'
+    const wt = (user.wilayahTugas || '').trim();
+    if (wt && !/semua|global|nasional|seluruh|all/i.test(wt)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the strict list of Kabupaten names that a user is permitted to access.
+ * For global admins, returns ['ALL'].
+ * For restricted users, returns their assigned Kabupaten(s) and NEVER includes 'ALL'.
+ */
+export function getUserAllowedKabupatens(
+  user?: UserAccount | null,
+  knownKabupatens?: string[]
+): string[] {
+  if (!user) return [];
+  if (isUserGlobalAdmin(user)) return ['ALL'];
+
+  const known =
+    knownKabupatens && knownKabupatens.length > 0
+      ? knownKabupatens
+      : getAllKnownKabupatenList();
+
+  const resolveCanonical = (raw: string): string => {
+    const trimmed = raw.trim();
+    const match = known.find((k) => isSameKabupaten(k, trimmed));
+    return match || trimmed;
+  };
+
+  const explicitAssigned = (user.assignedKabupaten || [])
+    .map((k) => k.trim())
+    .filter((k) => Boolean(k) && k !== 'ALL');
+
+  const wt = (user.wilayahTugas || '').trim();
+  const isWtSpecific = wt && !/semua|global|nasional|seluruh|all/i.test(wt);
+
+  // If explicitAssigned only had the fallback 'Kabupaten Karawang' but wilayahTugas was set to another specific Kabupaten,
+  // or if explicitAssigned is empty, derive from wilayahTugas
+  if (
+    explicitAssigned.length === 1 &&
+    isSameKabupaten(explicitAssigned[0], 'Kabupaten Karawang') &&
+    isWtSpecific &&
+    !isSameKabupaten(wt, 'Kabupaten Karawang')
+  ) {
+    return [resolveCanonical(wt)];
+  }
+
+  if (explicitAssigned.length > 0) {
+    return Array.from(new Set(explicitAssigned.map(resolveCanonical)));
+  }
+
+  if (isWtSpecific) {
+    return [resolveCanonical(wt)];
+  }
+
+  return [known[0] || 'Kabupaten Karawang'];
+}
+
+/**
  * Get all users from in-memory Firebase mirror or return default seed
  */
 export function getStoredUsers(): UserAccount[] {
@@ -218,14 +292,10 @@ export function getStoredUsers(): UserAccount[] {
       workingList.unshift(DEFAULT_USERS[0]);
     }
     workingList.forEach((u) => {
-      if (!u.assignedKabupaten || u.assignedKabupaten.length === 0) {
-        if (u.role === 'super_admin' || u.username === 'pihc_klt') {
-          u.assignedKabupaten = ['ALL'];
-        } else if (u.wilayahTugas && u.wilayahTugas.includes('Subang')) {
-          u.assignedKabupaten = ['Kabupaten Subang'];
-        } else {
-          u.assignedKabupaten = ['Kabupaten Karawang'];
-        }
+      if (isUserGlobalAdmin(u)) {
+        u.assignedKabupaten = ['ALL'];
+      } else {
+        u.assignedKabupaten = getUserAllowedKabupatens(u);
       }
     });
     const cleanList = deduplicateUsers(workingList);
@@ -310,40 +380,38 @@ export function authenticateUser(
     };
   }
 
-  // Validate Kabupaten Access Rights
-  const userAssignedKab =
-    found.assignedKabupaten && found.assignedKabupaten.length > 0
-      ? found.assignedKabupaten
-      : found.role === 'super_admin'
-      ? ['ALL']
-      : ['Kabupaten Karawang'];
+  // Validate Kabupaten Access Rights strictly
+  const isGlobalAccess = isUserGlobalAdmin(found);
+  const userAssignedKab = getUserAllowedKabupatens(found);
 
-  const isGlobalAccess =
-    found.role === 'super_admin' || userAssignedKab.includes('ALL');
+  let effectiveActiveKabupaten = cleanKabupaten;
 
-  if (!isGlobalAccess && cleanKabupaten !== 'ALL') {
-    const normalizeKabKey = (val: string) =>
-      val
-        .trim()
-        .toLowerCase()
-        .replace(/^(kabupaten|kab\.?)\s+/i, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const targetKey = normalizeKabKey(cleanKabupaten);
-    const hasAccess = userAssignedKab.some(
-      (k) => normalizeKabKey(k) === targetKey
-    );
-
-    if (!hasAccess) {
+  if (!isGlobalAccess) {
+    // Restricted user CANNOT access 'ALL' (Semua Kabupaten) or any Kabupaten outside userAssignedKab
+    if (cleanKabupaten === 'ALL') {
       return {
         success: false,
-        error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses untuk "${cleanKabupaten}". Akun ini hanya memiliki hak akses untuk: ${userAssignedKab.join(', ')}.`,
+        error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses "Semua Kabupaten (Global)". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
       };
     }
+
+    const matchedKab = userAssignedKab.find(
+      (k) => cleanKabupatenKey(k) === cleanKabupatenKey(cleanKabupaten)
+    );
+
+    if (!matchedKab) {
+      return {
+        success: false,
+        error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses untuk "${cleanKabupaten}". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
+      };
+    }
+
+    effectiveActiveKabupaten = matchedKab;
+    found.assignedKabupaten = userAssignedKab;
   }
 
-  // Set the chosen active Kabupaten for this login session
-  found.activeKabupaten = cleanKabupaten;
+  // Set the validated active Kabupaten for this login session
+  found.activeKabupaten = effectiveActiveKabupaten;
 
   // Update last login timestamp
   const nowStr = new Date().toLocaleString('id-ID', {
@@ -356,7 +424,7 @@ export function authenticateUser(
   // Set session
   setStoredSession(found);
 
-  return { success: true, user: found };
+  return { success: true, user: { ...found } };
 }
 
 /**

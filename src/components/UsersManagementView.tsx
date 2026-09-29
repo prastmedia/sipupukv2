@@ -27,12 +27,15 @@ import {
   getRoleDefaultPermissions,
   DEFAULT_USERS,
   deduplicateUsers,
+  isUserGlobalAdmin,
+  getUserAllowedKabupatens,
 } from '../utils/auth';
-import { getAllKnownKabupatenList } from '../utils/wilayahUtils';
+import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
 
 interface UsersManagementViewProps {
   users: UserAccount[];
   currentUser: UserAccount | null;
+  availableKabupatens?: string[];
   onSaveUser: (user: UserAccount) => void;
   onDeleteUser: (userId: string, username?: string) => void;
   onResetDefaultUsers: () => void;
@@ -42,6 +45,7 @@ interface UsersManagementViewProps {
 export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   users,
   currentUser,
+  availableKabupatens,
   onSaveUser,
   onDeleteUser,
   onResetDefaultUsers,
@@ -51,6 +55,23 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   const [roleFilter, setRoleFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
+
+  // Dynamic Kabupaten list combining availableKabupatens, known wilayah, and user assignments
+  const kabupatenOptions = useMemo(() => {
+    const base =
+      availableKabupatens && availableKabupatens.length > 0
+        ? [...availableKabupatens]
+        : getAllKnownKabupatenList();
+    users.forEach((u) => {
+      const kabs = getUserAllowedKabupatens(u, base);
+      kabs.forEach((k) => {
+        if (k && k !== 'ALL' && !base.some((b) => isSameKabupaten(b, k))) {
+          base.push(k);
+        }
+      });
+    });
+    return base.length > 0 ? base : ['Kabupaten Karawang'];
+  }, [availableKabupatens, users]);
 
   // Form State
   const [formData, setFormData] = useState<{
@@ -73,8 +94,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     password: '',
     role: 'verifikator',
     jabatan: 'Petugas Verifikator Wilayah',
-    wilayahTugas: 'Kabupaten Karawang',
-    assignedKabupaten: ['Kabupaten Karawang'],
+    wilayahTugas: kabupatenOptions[0] || 'Kabupaten Karawang',
+    assignedKabupaten: [kabupatenOptions[0] || 'Kabupaten Karawang'],
     isActive: true,
     permissions: getRoleDefaultPermissions('verifikator'),
   });
@@ -86,6 +107,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Open modal for adding
   const handleOpenAdd = () => {
+    const defaultKab = kabupatenOptions[0] || 'Kabupaten Karawang';
     setEditingUser(null);
     setFormError(null);
     setFormData({
@@ -96,8 +118,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       password: '',
       role: 'verifikator',
       jabatan: 'Petugas Verifikator e-RDKK',
-      wilayahTugas: 'Kabupaten Karawang',
-      assignedKabupaten: ['Kabupaten Karawang'],
+      wilayahTugas: defaultKab,
+      assignedKabupaten: [defaultKab],
       isActive: true,
       permissions: getRoleDefaultPermissions('verifikator'),
     });
@@ -106,6 +128,14 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Open modal for editing
   const handleOpenEdit = (user: UserAccount) => {
+    const isGlobal = isUserGlobalAdmin(user);
+    const allowedKabs = getUserAllowedKabupatens(user, kabupatenOptions);
+    const effectiveAssigned = isGlobal
+      ? ['ALL']
+      : allowedKabs.length > 0
+      ? allowedKabs
+      : [kabupatenOptions[0] || 'Kabupaten Karawang'];
+
     setEditingUser(user);
     setFormError(null);
     setFormData({
@@ -116,13 +146,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       password: user.password,
       role: user.role,
       jabatan: user.jabatan,
-      wilayahTugas: user.wilayahTugas || '',
-      assignedKabupaten:
-        user.assignedKabupaten && user.assignedKabupaten.length > 0
-          ? [...user.assignedKabupaten]
-          : user.role === 'super_admin'
-          ? ['ALL']
-          : ['Kabupaten Karawang'],
+      wilayahTugas: isGlobal ? user.wilayahTugas || 'Semua Wilayah' : effectiveAssigned.join(', '),
+      assignedKabupaten: effectiveAssigned,
       isActive: user.isActive,
       permissions: { ...user.permissions },
     });
@@ -131,12 +156,29 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Change role presets
   const handleRoleChange = (role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor') => {
-    setFormData((prev) => ({
-      ...prev,
-      role,
-      assignedKabupaten: role === 'super_admin' ? ['ALL'] : prev.assignedKabupaten,
-      permissions: getRoleDefaultPermissions(role),
-    }));
+    const defaultKab = kabupatenOptions[0] || 'Kabupaten Karawang';
+    setFormData((prev) => {
+      const nextAssigned =
+        role === 'super_admin'
+          ? ['ALL']
+          : prev.assignedKabupaten.includes('ALL')
+          ? [defaultKab]
+          : prev.assignedKabupaten;
+      const nextWilayahTugas =
+        role === 'super_admin'
+          ? 'Semua Wilayah'
+          : nextAssigned.includes('ALL')
+          ? 'Semua Wilayah'
+          : nextAssigned.join(', ');
+
+      return {
+        ...prev,
+        role,
+        assignedKabupaten: nextAssigned,
+        wilayahTugas: nextWilayahTugas,
+        permissions: getRoleDefaultPermissions(role),
+      };
+    });
   };
 
   // Toggle specific permission
@@ -177,6 +219,20 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       return;
     }
 
+    const isGlobal =
+      formData.role === 'super_admin' ||
+      (formData.assignedKabupaten && formData.assignedKabupaten.includes('ALL'));
+
+    const resolvedKabList = isGlobal
+      ? ['ALL']
+      : formData.assignedKabupaten &&
+        formData.assignedKabupaten.length > 0 &&
+        !formData.assignedKabupaten.includes('ALL')
+      ? formData.assignedKabupaten.map((k) => k.trim()).filter(Boolean)
+      : formData.wilayahTugas.trim() && !/semua|global|nasional|all/i.test(formData.wilayahTugas)
+      ? [formData.wilayahTugas.trim()]
+      : [kabupatenOptions[0] || 'Kabupaten Karawang'];
+
     const savedUser: UserAccount = {
       id: formData.id || 'usr-' + Date.now(),
       username: formData.username.trim(),
@@ -185,13 +241,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       password: formData.password.trim(),
       role: formData.role,
       jabatan: formData.jabatan.trim() || 'Staf Operasional',
-      wilayahTugas: formData.wilayahTugas.trim() || 'Semua Wilayah',
-      assignedKabupaten:
-        formData.assignedKabupaten && formData.assignedKabupaten.length > 0
-          ? formData.assignedKabupaten
-          : formData.role === 'super_admin'
-          ? ['ALL']
-          : ['Kabupaten Karawang'],
+      wilayahTugas: isGlobal
+        ? formData.wilayahTugas.trim() || 'Semua Wilayah'
+        : resolvedKabList.join(', '),
+      assignedKabupaten: resolvedKabList,
+      activeKabupaten: isGlobal ? 'ALL' : resolvedKabList[0],
       isActive: formData.isActive,
       createdAt: editingUser?.createdAt || new Date().toLocaleString('id-ID'),
       lastLogin: editingUser?.lastLogin,
@@ -429,23 +483,19 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           <span>{user.wilayahTugas || 'Semua Wilayah'}</span>
                         </div>
                         <div className="mt-1 flex items-center gap-1 flex-wrap">
-                          {user.role === 'super_admin' || user.assignedKabupaten?.includes('ALL') ? (
+                          {isUserGlobalAdmin(user) ? (
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
                               🌐 Semua Wilayah (Global)
                             </span>
                           ) : (
-                            user.assignedKabupaten?.map((kab: string) => (
+                            getUserAllowedKabupatens(user, kabupatenOptions).map((kab: string) => (
                               <span
                                 key={kab}
                                 className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                               >
-                                🏢 {kab}
+                                🔒 {kab}
                               </span>
-                            )) || (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700">
-                                🏢 {user.wilayahTugas || 'Kabupaten Karawang'}
-                              </span>
-                            )
+                            ))
                           )}
                         </div>
                       </td>
@@ -668,8 +718,20 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     <input
                       type="text"
                       value={formData.wilayahTugas}
-                      onChange={(e) => setFormData({ ...formData, wilayahTugas: e.target.value })}
-                      placeholder="cth: Kabupaten Karawang"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData((prev) => {
+                          const isGlobal =
+                            prev.role === 'super_admin' || prev.assignedKabupaten?.includes('ALL');
+                          return {
+                            ...prev,
+                            wilayahTugas: val,
+                            assignedKabupaten:
+                              !isGlobal && val.trim() ? [val.trim()] : prev.assignedKabupaten,
+                          };
+                        });
+                      }}
+                      placeholder={`cth: ${kabupatenOptions[0] || 'Kabupaten Karawang'}`}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -693,7 +755,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         value={
                           formData.role === 'super_admin' || formData.assignedKabupaten?.includes('ALL')
                             ? 'ALL'
-                            : formData.assignedKabupaten?.[0] || 'Kabupaten Karawang'
+                            : formData.assignedKabupaten?.[0] || kabupatenOptions[0] || 'Kabupaten Karawang'
                         }
                         onChange={(e) => {
                           const val = e.target.value;
@@ -713,10 +775,15 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         }}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
-                        <optgroup label="Akses Spesifik per Kabupaten">
-                          {getAllKnownKabupatenList().map((kab) => (
+                        <optgroup label="Akses Spesifik per Kabupaten (Terisolasi)">
+                          {Array.from(
+                            new Set([
+                              ...kabupatenOptions,
+                              ...(formData.assignedKabupaten?.filter((k) => k && k !== 'ALL') || []),
+                            ])
+                          ).map((kab) => (
                             <option key={kab} value={kab}>
-                              🏢 {kab}
+                              🔒 {kab}
                             </option>
                           ))}
                         </optgroup>
@@ -732,7 +799,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         <span className="text-purple-700 font-extrabold">Bebas Akses Semua Kabupaten</span>
                       ) : (
                         <span className="text-emerald-800 font-bold">
-                          Terkunci di {formData.assignedKabupaten?.[0] || 'Kabupaten'}
+                          Terkunci di {formData.assignedKabupaten?.[0] || kabupatenOptions[0] || 'Kabupaten'}
                         </span>
                       )}
                     </div>

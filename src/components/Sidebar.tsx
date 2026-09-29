@@ -28,7 +28,8 @@ import {
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiSubTab } from '../types/transaksi';
-import { getWilayahHierarchy, RegisteredWilayah } from '../utils/wilayahUtils';
+import { getWilayahHierarchy, RegisteredWilayah, isSameKabupaten } from '../utils/wilayahUtils';
+import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
 import { KecamatanSubTab } from './KecamatanDataView';
 
 interface SidebarProps {
@@ -96,11 +97,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     'Kabupaten Subang': true,
   });
 
-  // Compute Kabupaten -> Kecamatan hierarchy
-  const hierarchy = useMemo(
-    () => getWilayahHierarchy(records, farmers, registeredWilayah),
-    [records, farmers, registeredWilayah]
-  );
+  const isGlobalAdmin = isUserGlobalAdmin(currentUser);
+  const allowedKabs = useMemo(() => getUserAllowedKabupatens(currentUser), [currentUser]);
+
+  // Compute Kabupaten -> Kecamatan hierarchy, strictly scoped to allowedKabs for restricted users
+  const hierarchy = useMemo(() => {
+    const raw = getWilayahHierarchy(records, farmers, registeredWilayah);
+    if (isGlobalAdmin) return raw;
+    const filtered = raw.filter((g) => allowedKabs.some((k) => isSameKabupaten(k, g.namaKabupaten)));
+    if (filtered.length === 0 && allowedKabs.length > 0) {
+      return allowedKabs.map((kab) => ({
+        namaKabupaten: kab,
+        totalRecords: 0,
+        totalPetani: 0,
+        kecamatanList: [],
+      }));
+    }
+    return filtered;
+  }, [records, farmers, registeredWilayah, isGlobalAdmin, allowedKabs]);
 
   const toggleKabExpand = (kabName: string) => {
     setExpandedKab((prev) => ({
@@ -181,12 +195,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="px-5 py-2 bg-emerald-950/50 border-b border-emerald-800/40 flex items-center justify-between text-[11px]">
           <div className="flex items-center gap-1.5 text-emerald-300 font-bold min-w-0">
             <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="truncate">{currentUser?.activeKabupaten || selectedKabupaten}</span>
+            <span className="truncate">
+              {isGlobalAdmin
+                ? currentUser?.activeKabupaten || selectedKabupaten
+                : allowedKabs[0] || currentUser?.activeKabupaten || selectedKabupaten}
+            </span>
           </div>
           <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-200 border border-emerald-600/50 font-bold shrink-0">
-            {currentUser?.role === 'super_admin' || currentUser?.assignedKabupaten?.includes('ALL')
-              ? 'Multi'
-              : 'Terisolasi'}
+            {isGlobalAdmin ? 'Global' : 'Terisolasi'}
           </span>
         </div>
 
@@ -257,7 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Upload className="w-3.5 h-3.5" />
                         </button>
 
-                        {onRequestDeleteKabupaten && (
+                        {isGlobalAdmin && onRequestDeleteKabupaten && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -607,63 +623,74 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* ======================================================== */}
           {/* 4. ADMINISTRASI SISTEM & DATABASE                         */}
           {/* ======================================================== */}
-          <div>
-            <div className="px-2 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Administrasi Sistem
-            </div>
-            <div className="space-y-1">
-              {/* Menu Master Wilayah */}
-              <button
-                onClick={() => handleSelectGlobalTab('master_wilayah')}
-                className={`w-full p-2.5 rounded-xl flex items-center justify-between transition cursor-pointer ${
-                  activeTab === 'master_wilayah'
-                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="text-left min-w-0">
-                    <div className="text-xs font-bold leading-tight">Master Wilayah</div>
-                    <div className="text-[10px] opacity-70">Sinkronisasi & pemilahan kab</div>
-                  </div>
-                </div>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-mono font-bold">
-                  Sync
-                </span>
-              </button>
+          {(isGlobalAdmin ||
+            currentUser?.permissions?.canManageWilayah ||
+            currentUser?.permissions?.canManageUsers ||
+            currentUser?.permissions?.canManageDatabase) && (
+            <div>
+              <div className="px-2 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Administrasi Sistem
+              </div>
+              <div className="space-y-1">
+                {/* Menu Master Wilayah */}
+                {(isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
+                  <button
+                    onClick={() => handleSelectGlobalTab('master_wilayah')}
+                    className={`w-full p-2.5 rounded-xl flex items-center justify-between transition cursor-pointer ${
+                      activeTab === 'master_wilayah'
+                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div className="text-left min-w-0">
+                        <div className="text-xs font-bold leading-tight">Master Wilayah</div>
+                        <div className="text-[10px] opacity-70">Sinkronisasi & pemilahan kab</div>
+                      </div>
+                    </div>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-mono font-bold">
+                      Sync
+                    </span>
+                  </button>
+                )}
 
-              <button
-                onClick={() => handleSelectGlobalTab('users_management')}
-                className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
-                  activeTab === 'users_management'
-                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Users className="w-4 h-4 text-emerald-400 shrink-0" />
-                <div className="text-left min-w-0">
-                  <div className="text-xs font-bold leading-tight">Hak Akses & Pengguna</div>
-                  <div className="text-[10px] opacity-70">Kelola akun & hak verifikator</div>
-                </div>
-              </button>
+                {(isGlobalAdmin || currentUser?.permissions?.canManageUsers) && (
+                  <button
+                    onClick={() => handleSelectGlobalTab('users_management')}
+                    className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
+                      activeTab === 'users_management'
+                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div className="text-left min-w-0">
+                      <div className="text-xs font-bold leading-tight">Hak Akses & Pengguna</div>
+                      <div className="text-[10px] opacity-70">Kelola akun & hak verifikator</div>
+                    </div>
+                  </button>
+                )}
 
-              <button
-                onClick={() => handleSelectGlobalTab('database_management')}
-                className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
-                  activeTab === 'database_management'
-                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Database className="w-4 h-4 text-indigo-400 shrink-0" />
-                <div className="text-left min-w-0">
-                  <div className="text-xs font-bold leading-tight">Manajemen Database</div>
-                  <div className="text-[10px] opacity-70">Cadangan & Penyimpanan Lokal</div>
-                </div>
-              </button>
+                {(isGlobalAdmin || currentUser?.permissions?.canManageDatabase) && (
+                  <button
+                    onClick={() => handleSelectGlobalTab('database_management')}
+                    className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
+                      activeTab === 'database_management'
+                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <Database className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <div className="text-left min-w-0">
+                      <div className="text-xs font-bold leading-tight">Manajemen Database</div>
+                      <div className="text-[10px] opacity-70">Cadangan & Penyimpanan Cloud</div>
+                    </div>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* ======================================================== */}
           {/* 5. PINTASAN AKSI DATA                                    */}

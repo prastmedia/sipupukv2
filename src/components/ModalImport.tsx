@@ -26,6 +26,7 @@ interface ModalImportProps {
   registeredDesa?: RegisteredDesa[];
   defaultKabupaten?: string;
   defaultKecamatan?: string;
+  isLockedKabupaten?: boolean;
 }
 
 export const ModalImport: React.FC<ModalImportProps> = ({
@@ -36,13 +37,18 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   registeredDesa = [],
   defaultKabupaten = '',
   defaultKecamatan = '',
+  isLockedKabupaten = false,
 }) => {
   // Available registered Kabupatens
   const registeredKabupatens = useMemo(() => {
-    return Array.from(
+    const fromWilayah = Array.from(
       new Set(registeredWilayah.map((w) => w.namaKabupaten.trim()).filter(Boolean))
     ).sort();
-  }, [registeredWilayah]);
+    if (isLockedKabupaten && defaultKabupaten) {
+      return [defaultKabupaten];
+    }
+    return fromWilayah;
+  }, [registeredWilayah, isLockedKabupaten, defaultKabupaten]);
 
   const [isCustomWilayah, setIsCustomWilayah] = useState<boolean>(false);
   const [namaKabupaten, setNamaKabupaten] = useState<string>(
@@ -324,10 +330,11 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                     <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      value={namaKabupaten}
-                      onChange={(e) => handleKabupatenChange(e.target.value)}
+                      value={isLockedKabupaten && defaultKabupaten ? defaultKabupaten : namaKabupaten}
+                      disabled={isLockedKabupaten}
+                      onChange={(e) => !isLockedKabupaten && handleKabupatenChange(e.target.value)}
                       placeholder="Contoh: Kabupaten Klaten"
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 </div>
@@ -357,7 +364,8 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                   <div className="relative">
                     <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <select
-                      value={namaKabupaten}
+                      value={isLockedKabupaten && defaultKabupaten ? defaultKabupaten : namaKabupaten}
+                      disabled={isLockedKabupaten}
                       onChange={(e) => handleKabupatenChange(e.target.value)}
                       className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                     >

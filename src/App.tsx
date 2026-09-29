@@ -13,6 +13,8 @@ import {
   getDeletedUsernames,
   recordDeletedUsername,
   saveDeletedUsernames,
+  isUserGlobalAdmin,
+  getUserAllowedKabupatens,
 } from './utils/auth';
 import {
   saveMasterRecordsToDB,
@@ -211,9 +213,21 @@ export default function App() {
               u.username.trim().toLowerCase() === prevUser.username.trim().toLowerCase()
           );
           if (updatedSelf) {
+            const selfGlobal = isUserGlobalAdmin(updatedSelf);
+            const selfAllowed = getUserAllowedKabupatens(updatedSelf);
+            let nextActive =
+              prevUser.activeKabupaten ||
+              updatedSelf.activeKabupaten ||
+              selfAllowed[0] ||
+              'Kabupaten Karawang';
+            if (!selfGlobal) {
+              const validKab = selfAllowed.find((k) => isSameKabupaten(k, nextActive));
+              nextActive = validKab || selfAllowed[0] || 'Kabupaten Karawang';
+            }
             const mergedUser = {
               ...updatedSelf,
-              activeKabupaten: prevUser.activeKabupaten || updatedSelf.activeKabupaten,
+              assignedKabupaten: selfGlobal ? ['ALL'] : selfAllowed,
+              activeKabupaten: nextActive,
             };
             setStoredSession(mergedUser);
             return mergedUser;
@@ -235,41 +249,70 @@ export default function App() {
     };
   }, []);
 
-  // User Active Kabupaten and Data Scoping
-  const userActiveKab = currentUser?.activeKabupaten || 'Kabupaten Karawang';
-  const isSuperAdminOrMulti =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.assignedKabupaten?.includes('ALL') ||
-    (currentUser?.assignedKabupaten && currentUser.assignedKabupaten.length > 1);
+  // Wilayah options for modals & filters
+  const knownKabupatens = useMemo(
+    () => getAllKnownKabupatenList(registeredWilayah, records),
+    [registeredWilayah, records, registeredDesa, kartuTaniRecords, ipubersRecords]
+  );
+
+  // Strict User Kabupaten Access & Data Isolation
+  const isGlobalAdmin = isUserGlobalAdmin(currentUser);
+  const userAllowedKabs = useMemo(
+    () => getUserAllowedKabupatens(currentUser, knownKabupatens),
+    [currentUser, knownKabupatens]
+  );
+  const isSuperAdminOrMulti = isGlobalAdmin || userAllowedKabs.length > 1;
+
+  const userActiveKab = useMemo(() => {
+    if (!currentUser) return 'Kabupaten Karawang';
+    const rawActive = currentUser.activeKabupaten || '';
+    if (isGlobalAdmin) {
+      return rawActive || 'ALL';
+    }
+    const matched = userAllowedKabs.find((k) => isSameKabupaten(k, rawActive));
+    return matched || userAllowedKabs[0] || 'Kabupaten Karawang';
+  }, [currentUser, isGlobalAdmin, userAllowedKabs]);
 
   // Scoped Data by Kabupaten according to user access rights (using normalized Kabupaten comparison)
   const scopedRecords = useMemo(() => {
-    if (!currentUser || userActiveKab === 'ALL') {
+    if (!currentUser) return [];
+    if (isGlobalAdmin && userActiveKab === 'ALL') {
       return records;
     }
     return records.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [records, currentUser, userActiveKab]);
+  }, [records, currentUser, isGlobalAdmin, userActiveKab]);
 
   const scopedKartuTaniRecords = useMemo(() => {
-    if (!currentUser || userActiveKab === 'ALL') {
+    if (!currentUser) return [];
+    if (isGlobalAdmin && userActiveKab === 'ALL') {
       return kartuTaniRecords;
     }
     return kartuTaniRecords.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [kartuTaniRecords, currentUser, userActiveKab]);
+  }, [kartuTaniRecords, currentUser, isGlobalAdmin, userActiveKab]);
 
   const scopedIpubersRecords = useMemo(() => {
-    if (!currentUser || userActiveKab === 'ALL') {
+    if (!currentUser) return [];
+    if (isGlobalAdmin && userActiveKab === 'ALL') {
       return ipubersRecords;
     }
     return ipubersRecords.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [ipubersRecords, currentUser, userActiveKab]);
+  }, [ipubersRecords, currentUser, isGlobalAdmin, userActiveKab]);
 
   const scopedRegisteredWilayah = useMemo(() => {
-    if (!currentUser || userActiveKab === 'ALL') {
+    if (!currentUser) return [];
+    if (isGlobalAdmin && userActiveKab === 'ALL') {
       return registeredWilayah;
     }
     return registeredWilayah.filter((w) => isSameKabupaten(w.namaKabupaten, userActiveKab));
-  }, [registeredWilayah, currentUser, userActiveKab]);
+  }, [registeredWilayah, currentUser, isGlobalAdmin, userActiveKab]);
+
+  const scopedRegisteredDesa = useMemo(() => {
+    if (!currentUser) return [];
+    if (isGlobalAdmin && userActiveKab === 'ALL') {
+      return registeredDesa;
+    }
+    return registeredDesa.filter((d) => isSameKabupaten(d.namaKabupaten, userActiveKab));
+  }, [registeredDesa, currentUser, isGlobalAdmin, userActiveKab]);
 
   // Aggregated analytics engine based strictly on scopedRecords
   const { farmers, byNikMap, stats } = useMemo(() => {
@@ -281,9 +324,9 @@ export default function App() {
     return getWilayahHierarchy(scopedRecords, farmers, scopedRegisteredWilayah);
   }, [scopedRecords, farmers, scopedRegisteredWilayah]);
 
-  // Auto-align activeKabupaten for Super Admin / Multi-Kabupaten if current filter hides existing cloud data
+  // Auto-align activeKabupaten ONLY for Global Admin if current filter hides existing cloud data
   useEffect(() => {
-    if (!currentUser || !isSuperAdminOrMulti) return;
+    if (!currentUser || !isGlobalAdmin) return;
     if (
       userActiveKab !== 'ALL' &&
       scopedRecords.length === 0 &&
@@ -296,7 +339,7 @@ export default function App() {
     }
   }, [
     currentUser,
-    isSuperAdminOrMulti,
+    isGlobalAdmin,
     userActiveKab,
     scopedRecords.length,
     scopedRegisteredWilayah.length,
@@ -326,16 +369,33 @@ export default function App() {
     }
   }, [hierarchy, selectedKabupaten, selectedKecamatan, userActiveKab]);
 
-  // Switcher handler for multi-kabupaten / super admin
+  // Switcher handler for multi-kabupaten / super admin (strictly guarded)
   const handleChangeActiveKabupaten = (newKab: string) => {
     if (!currentUser) return;
-    const updatedUser: UserAccount = { ...currentUser, activeKabupaten: newKab };
+    let targetKab = newKab;
+    if (!isGlobalAdmin) {
+      if (targetKab === 'ALL') {
+        showToast(
+          `Akses Ditolak: Akun @${currentUser.username} hanya memiliki hak akses untuk ${userAllowedKabs.join(', ')}.`
+        );
+        return;
+      }
+      const allowedMatch = userAllowedKabs.find((k) => isSameKabupaten(k, targetKab));
+      if (!allowedMatch) {
+        showToast(
+          `Akses Ditolak: Akun @${currentUser.username} tidak memiliki hak akses untuk ${targetKab}.`
+        );
+        return;
+      }
+      targetKab = allowedMatch;
+    }
+    const updatedUser: UserAccount = { ...currentUser, activeKabupaten: targetKab };
     setCurrentUser(updatedUser);
     setStoredSession(updatedUser);
-    if (newKab !== 'ALL') {
-      setSelectedKabupaten(newKab);
+    if (targetKab !== 'ALL') {
+      setSelectedKabupaten(targetKab);
     }
-    showToast(`Wilayah kerja dialihkan ke: ${newKab}`);
+    showToast(`Wilayah kerja dialihkan ke: ${targetKab}`);
   };
 
   // Toast notification helper
@@ -375,11 +435,20 @@ export default function App() {
     kec: string,
     subTab: KecamatanSubTab = 'dashboard'
   ) => {
-    if (
+    if (currentUser && !isGlobalAdmin) {
+      const allowedMatch = userAllowedKabs.find((k) => isSameKabupaten(k, kab));
+      if (!allowedMatch) {
+        showToast(
+          `Akses Ditolak: Anda hanya memiliki hak akses untuk wilayah ${userAllowedKabs.join(', ')}.`
+        );
+        return;
+      }
+      kab = allowedMatch;
+    } else if (
       currentUser &&
-      isSuperAdminOrMulti &&
+      isGlobalAdmin &&
       userActiveKab !== 'ALL' &&
-      userActiveKab.trim().toLowerCase() !== kab.trim().toLowerCase()
+      !isSameKabupaten(userActiveKab, kab)
     ) {
       const updatedUser: UserAccount = { ...currentUser, activeKabupaten: 'ALL' };
       setCurrentUser(updatedUser);
@@ -393,9 +462,12 @@ export default function App() {
 
   // Add New Kecamatan Handler: updates state and syncs directly to Firebase Firestore
   const handleAddKecamatan = (kab: string, kec: string) => {
-    if (
+    if (currentUser && !isGlobalAdmin) {
+      const allowedMatch = userAllowedKabs.find((k) => isSameKabupaten(k, kab));
+      kab = allowedMatch || userActiveKab;
+    } else if (
       currentUser &&
-      isSuperAdminOrMulti &&
+      isGlobalAdmin &&
       userActiveKab !== 'ALL' &&
       !isSameKabupaten(userActiveKab, kab)
     ) {
@@ -924,17 +996,15 @@ export default function App() {
     }
   };
 
-  // Wilayah options for modals & filters
-  const knownKabupatens = useMemo(
-    () => getAllKnownKabupatenList(registeredWilayah, records),
-    [registeredWilayah, records, registeredDesa, kartuTaniRecords, ipubersRecords]
-  );
   const kabupatenOptions = useMemo(() => {
+    if (!isGlobalAdmin) {
+      return userAllowedKabs.length > 0 ? userAllowedKabs : [userActiveKab];
+    }
     if (userActiveKab && userActiveKab !== 'ALL') {
       return [userActiveKab];
     }
     return hierarchy.length > 0 ? hierarchy.map((h) => h.namaKabupaten) : knownKabupatens;
-  }, [hierarchy, userActiveKab, knownKabupatens]);
+  }, [hierarchy, isGlobalAdmin, userAllowedKabs, userActiveKab, knownKabupatens]);
 
   const kecamatanOptions = useMemo(() => {
     const selected = hierarchy.find((h) => isSameKabupaten(h.namaKabupaten, selectedKabupaten));
@@ -1131,6 +1201,7 @@ export default function App() {
       <LoginPage
         onLoginSuccess={handleLoginSuccess}
         availableKabupatens={knownKabupatens}
+        users={users}
         isSyncing={isSyncing}
         isCloudConnected={isCloudConnected}
         totalCloudRecords={records.length}
@@ -1197,7 +1268,7 @@ export default function App() {
           selectedKecamatan={selectedKecamatan}
           onNavigateTab={setActiveTab}
           onChangeActiveKabupaten={handleChangeActiveKabupaten}
-          availableKabupatens={knownKabupatens}
+          availableKabupatens={isGlobalAdmin ? knownKabupatens : userAllowedKabs}
           isSyncing={isSyncing}
           isCloudConnected={isCloudConnected}
         />
@@ -1298,32 +1369,34 @@ export default function App() {
           )}
 
           {/* Hak Akses & Pengguna */}
-          {activeTab === 'users_management' && (
-            <UsersManagementView
-              users={users}
-              currentUser={currentUser}
-              onSaveUser={handleSaveUser}
-              onDeleteUser={handleDeleteUser}
-              onResetDefaultUsers={handleResetDefaultUsers}
-              showToast={showToast}
-            />
-          )}
+          {activeTab === 'users_management' &&
+            (isGlobalAdmin || currentUser.permissions?.canManageUsers) && (
+              <UsersManagementView
+                users={users}
+                currentUser={currentUser}
+                availableKabupatens={knownKabupatens}
+                onSaveUser={handleSaveUser}
+                onDeleteUser={handleDeleteUser}
+                onResetDefaultUsers={handleResetDefaultUsers}
+                showToast={showToast}
+              />
+            )}
 
           {/* Master Wilayah & Sinkronisasi Hak Akses */}
           {activeTab === 'master_wilayah' && (
             <MasterWilayahView
               users={users}
               currentUser={currentUser}
-              registeredWilayah={registeredWilayah}
-              registeredDesa={registeredDesa}
+              registeredWilayah={isGlobalAdmin ? registeredWilayah : scopedRegisteredWilayah}
+              registeredDesa={isGlobalAdmin ? registeredDesa : scopedRegisteredDesa}
               onAddDesa={handleAddDesa}
               onRemoveDesa={handleRemoveDesa}
               onSaveDesaList={handleSaveDesaList}
               onSaveWilayahList={handleSaveWilayahList}
-              allRecords={records}
+              allRecords={isGlobalAdmin ? records : scopedRecords}
               scopedRecords={scopedRecords}
-              allKartuTani={kartuTaniRecords}
-              allIpubers={ipubersRecords}
+              allKartuTani={isGlobalAdmin ? kartuTaniRecords : scopedKartuTaniRecords}
+              allIpubers={isGlobalAdmin ? ipubersRecords : scopedIpubersRecords}
               onSaveUser={handleSaveUser}
               onBatchSaveUsers={handleBatchSaveUsers}
               onSelectWilayah={handleSelectWilayah}
@@ -1359,25 +1432,30 @@ export default function App() {
           )}
 
           {/* Manajemen Database */}
-          {activeTab === 'database_management' && (
-            <DatabaseManagementView
-              records={records}
-              users={users}
-              currentUser={currentUser}
-              registeredWilayah={registeredWilayah}
-              registeredDesaCount={registeredDesa.length}
-              kartuTaniCount={kartuTaniRecords.length}
-              ipubersCount={ipubersRecords.length}
-              kartuTaniRecords={kartuTaniRecords}
-              ipubersRecords={ipubersRecords}
-              onRestoreRecords={handleRestoreRecords}
-              onClearDatabase={handleClearDatabase}
-              onResetSampleData={handleResetSample}
-              showToast={showToast}
-              isSyncing={isSyncing}
-              isCloudConnected={isCloudConnected}
-            />
-          )}
+          {activeTab === 'database_management' &&
+            (isGlobalAdmin || currentUser.permissions?.canManageDatabase) && (
+              <DatabaseManagementView
+                records={isGlobalAdmin ? records : scopedRecords}
+                users={users}
+                currentUser={currentUser}
+                registeredWilayah={isGlobalAdmin ? registeredWilayah : scopedRegisteredWilayah}
+                registeredDesaCount={
+                  isGlobalAdmin ? registeredDesa.length : scopedRegisteredDesa.length
+                }
+                kartuTaniCount={
+                  isGlobalAdmin ? kartuTaniRecords.length : scopedKartuTaniRecords.length
+                }
+                ipubersCount={isGlobalAdmin ? ipubersRecords.length : scopedIpubersRecords.length}
+                kartuTaniRecords={isGlobalAdmin ? kartuTaniRecords : scopedKartuTaniRecords}
+                ipubersRecords={isGlobalAdmin ? ipubersRecords : scopedIpubersRecords}
+                onRestoreRecords={handleRestoreRecords}
+                onClearDatabase={handleClearDatabase}
+                onResetSampleData={handleResetSample}
+                showToast={showToast}
+                isSyncing={isSyncing}
+                isCloudConnected={isCloudConnected}
+              />
+            )}
         </main>
 
         {/* Footer */}
@@ -1401,7 +1479,7 @@ export default function App() {
         onClose={() => setIsAddKecamatanOpen(false)}
         existingKabupaten={kabupatenOptions}
         defaultKabupaten={userActiveKab && userActiveKab !== 'ALL' ? userActiveKab : selectedKabupaten}
-        isLockedKabupaten={Boolean(userActiveKab && userActiveKab !== 'ALL')}
+        isLockedKabupaten={Boolean(!isGlobalAdmin || (userActiveKab && userActiveKab !== 'ALL'))}
         onAddKecamatan={handleAddKecamatan}
       />
 
@@ -1410,12 +1488,14 @@ export default function App() {
         isOpen={isFormOpen}
         initialData={editingRecord}
         prefilledKabupaten={
-          userActiveKab && userActiveKab !== 'ALL'
+          !isGlobalAdmin
+            ? userActiveKab
+            : userActiveKab && userActiveKab !== 'ALL'
             ? userActiveKab
             : prefilledWilayah?.kabupaten || selectedKabupaten
         }
         prefilledKecamatan={prefilledWilayah?.kecamatan || selectedKecamatan}
-        isLockedKabupaten={Boolean(userActiveKab && userActiveKab !== 'ALL')}
+        isLockedKabupaten={Boolean(!isGlobalAdmin || (userActiveKab && userActiveKab !== 'ALL'))}
         onClose={() => {
           setIsFormOpen(false);
           setEditingRecord(null);
@@ -1430,11 +1510,16 @@ export default function App() {
         onClose={() => setIsImportOpen(false)}
         onImportComplete={handleImportComplete}
         registeredWilayah={
-          scopedRegisteredWilayah.length > 0 ? scopedRegisteredWilayah : registeredWilayah
+          !isGlobalAdmin
+            ? scopedRegisteredWilayah
+            : scopedRegisteredWilayah.length > 0
+            ? scopedRegisteredWilayah
+            : registeredWilayah
         }
-        registeredDesa={registeredDesa}
-        defaultKabupaten={selectedKabupaten}
+        registeredDesa={isGlobalAdmin ? registeredDesa : scopedRegisteredDesa}
+        defaultKabupaten={!isGlobalAdmin ? userActiveKab : selectedKabupaten}
         defaultKecamatan={selectedKecamatan}
+        isLockedKabupaten={!isGlobalAdmin && userAllowedKabs.length <= 1}
       />
 
       {/* Delete Kabupaten / Kecamatan Confirmation Modal */}
