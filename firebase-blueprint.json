@@ -90,6 +90,30 @@
     }
   },
   "firestore": {
+    "/sipupuk_petani/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Master Data Petani e-RDKK"
+    },
+    "/sipupuk_wilayah/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Master Wilayah (Kabupaten & Kecamatan)"
+    },
+    "/sipupuk_desa/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Master Kode & Nama Desa"
+    },
+    "/sipupuk_kartu_tani/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Transaksi Kartu Tani"
+    },
+    "/sipupuk_ipubers/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Transaksi i-Pubers"
+    },
+    "/sipupuk_users/{shardId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Real-time sharded collection for Users and Access Rights"
+    },
     "/app_central_store/{docId}": {
       "schema": "CentralStoreDoc",
       "description": "Centralized real-time database manifest and chunks"

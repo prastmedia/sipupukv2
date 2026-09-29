@@ -57,6 +57,41 @@ export function setDatabaseClearedFlag(cleared: boolean): void {
 export const DEFAULT_WILAYAH_LIST: RegisteredWilayah[] = [];
 
 /**
+ * Strips optional 'Kabupaten' / 'Kab.' prefix and normalizes case/whitespace for reliable comparison
+ */
+export function cleanKabupatenKey(val?: string): string {
+  return (val || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(kabupaten|kab\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isSameKabupaten(a?: string, b?: string): boolean {
+  const ka = cleanKabupatenKey(a);
+  const kb = cleanKabupatenKey(b);
+  if (!ka || !kb) return false;
+  return ka === kb;
+}
+
+export function cleanKecamatanKey(val?: string): string {
+  return (val || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(kecamatan|kec\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isSameKecamatan(a?: string, b?: string): boolean {
+  const ka = cleanKecamatanKey(a);
+  const kb = cleanKecamatanKey(b);
+  if (!ka || !kb) return false;
+  return ka === kb;
+}
+
+/**
  * Returns a list of all distinct Kabupaten names known to the system.
  */
 export function getAllKnownKabupatenList(
@@ -64,24 +99,32 @@ export function getAllKnownKabupatenList(
   customRecords?: PetaniRecord[]
 ): string[] {
   const currentList = customWilayah || memoryWilayahList;
-  const set = new Set<string>();
+  const byCleanKey = new Map<string, string>();
 
-  currentList.forEach((w) => {
-    if (w.namaKabupaten && w.namaKabupaten.trim()) {
-      set.add(w.namaKabupaten.trim());
+  const addKab = (raw?: string) => {
+    if (!raw || !raw.trim()) return;
+    const trimmed = raw.trim();
+    const key = cleanKabupatenKey(trimmed);
+    if (!key) return;
+    const existing = byCleanKey.get(key);
+    if (!existing) {
+      byCleanKey.set(key, trimmed);
+    } else if (
+      !/^kabupaten\s+/i.test(existing) &&
+      /^kabupaten\s+/i.test(trimmed)
+    ) {
+      // Prefer explicit name only if existing wasn't set from wilayah
     }
-  });
+  };
+
+  currentList.forEach((w) => addKab(w.namaKabupaten));
 
   const storedRecords = customRecords || memoryRecords;
   if (storedRecords && Array.isArray(storedRecords)) {
-    storedRecords.forEach((r) => {
-      if (r.kabupaten && r.kabupaten.trim()) {
-        set.add(r.kabupaten.trim());
-      }
-    });
+    storedRecords.forEach((r) => addKab(r.kabupaten));
   }
 
-  const result = Array.from(set).filter(Boolean);
+  const result = Array.from(byCleanKey.values()).filter(Boolean);
   return result.sort((a, b) => a.localeCompare(b));
 }
 
@@ -111,14 +154,19 @@ export function addRegisteredKecamatan(
   const cleanKab = (namaKabupaten || '').trim() || 'Kabupaten Karawang';
   const cleanKec = (namaKecamatan || '').trim() || 'Kecamatan Baru';
 
+  const existingKabMatch = currentList.find((w) =>
+    isSameKabupaten(w.namaKabupaten, cleanKab)
+  );
+  const canonicalKab = existingKabMatch ? existingKabMatch.namaKabupaten.trim() : cleanKab;
+
   const exists = currentList.some(
     (w) =>
-      w.namaKabupaten.trim().toLowerCase() === cleanKab.toLowerCase() &&
-      w.namaKecamatan.trim().toLowerCase() === cleanKec.toLowerCase()
+      isSameKabupaten(w.namaKabupaten, canonicalKab) &&
+      isSameKecamatan(w.namaKecamatan, cleanKec)
   );
 
   if (!exists) {
-    const updated = [...currentList, { namaKabupaten: cleanKab, namaKecamatan: cleanKec }];
+    const updated = [...currentList, { namaKabupaten: canonicalKab, namaKecamatan: cleanKec }];
     memoryWilayahList = updated;
     return updated;
   }
@@ -136,14 +184,12 @@ export function removeRegisteredKecamatan(
   baseList?: RegisteredWilayah[]
 ): RegisteredWilayah[] {
   const currentList = baseList ? [...baseList] : [...memoryWilayahList];
-  const cleanKab = (namaKabupaten || '').trim().toLowerCase();
-  const cleanKec = (namaKecamatan || '').trim().toLowerCase();
 
   const updated = currentList.filter(
     (w) =>
       !(
-        w.namaKabupaten.trim().toLowerCase() === cleanKab &&
-        w.namaKecamatan.trim().toLowerCase() === cleanKec
+        isSameKabupaten(w.namaKabupaten, namaKabupaten) &&
+        isSameKecamatan(w.namaKecamatan, namaKecamatan)
       )
   );
 
@@ -159,10 +205,9 @@ export function removeRegisteredKabupaten(
   baseList?: RegisteredWilayah[]
 ): RegisteredWilayah[] {
   const currentList = baseList ? [...baseList] : [...memoryWilayahList];
-  const cleanKab = (namaKabupaten || '').trim().toLowerCase();
 
   const updated = currentList.filter(
-    (w) => w.namaKabupaten.trim().toLowerCase() !== cleanKab
+    (w) => !isSameKabupaten(w.namaKabupaten, namaKabupaten)
   );
 
   memoryWilayahList = updated;
@@ -211,13 +256,33 @@ export function getWilayahHierarchy(
   farmers: FarmerAggregated[] = [],
   registeredWilayah: RegisteredWilayah[] = getStoredWilayahList()
 ): KabupatenGroup[] {
-  // Map of Kabupaten -> Map of Kecamatan -> records[]
+  // Map of canonical Kabupaten name -> Map of canonical Kecamatan name -> records[]
   const kabMap = new Map<string, Map<string, PetaniRecord[]>>();
+  const kabKeyToCanonical = new Map<string, string>();
+  const kecKeyToCanonical = new Map<string, string>();
+
+  const resolveKabName = (raw?: string): string => {
+    const clean = normalizeKabupaten(raw);
+    const key = cleanKabupatenKey(clean);
+    if (!kabKeyToCanonical.has(key)) {
+      kabKeyToCanonical.set(key, clean);
+    }
+    return kabKeyToCanonical.get(key)!;
+  };
+
+  const resolveKecName = (kabCanonical: string, rawKec?: string): string => {
+    const clean = normalizeKecamatan(rawKec);
+    const key = `${cleanKabupatenKey(kabCanonical)}|${cleanKecamatanKey(clean)}`;
+    if (!kecKeyToCanonical.has(key)) {
+      kecKeyToCanonical.set(key, clean);
+    }
+    return kecKeyToCanonical.get(key)!;
+  };
 
   // 1. Pre-populate registered wilayah so newly added kecamatan are never lost
   registeredWilayah.forEach((w) => {
-    const kab = normalizeKabupaten(w.namaKabupaten);
-    const kec = normalizeKecamatan(w.namaKecamatan);
+    const kab = resolveKabName(w.namaKabupaten);
+    const kec = resolveKecName(kab, w.namaKecamatan);
 
     if (!kabMap.has(kab)) {
       kabMap.set(kab, new Map());
@@ -230,8 +295,8 @@ export function getWilayahHierarchy(
 
   // 2. Populate records
   records.forEach((r) => {
-    const kab = normalizeKabupaten(r.kabupaten);
-    const kec = normalizeKecamatan(r.kecamatan);
+    const kab = resolveKabName(r.kabupaten);
+    const kec = resolveKecName(kab, r.kecamatan);
 
     if (!kabMap.has(kab)) {
       kabMap.set(kab, new Map());

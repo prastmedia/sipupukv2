@@ -27,8 +27,8 @@ interface HeaderBarProps {
   onNavigateTab?: (tab: ActiveTab) => void;
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
-  onPullCloudData?: () => void;
   isSyncing?: boolean;
+  isCloudConnected?: boolean;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -42,8 +42,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onNavigateTab,
   onChangeActiveKabupaten,
   availableKabupatens = [],
-  onPullCloudData,
   isSyncing = false,
+  isCloudConnected = true,
 }) => {
   const isSuperAdminOrMulti =
     currentUser?.role === 'super_admin' ||
@@ -167,27 +167,33 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </button>
         )}
 
-        {/* Cloud Sync Button */}
-        {onPullCloudData && (
-          <button
-            onClick={onPullCloudData}
-            disabled={isSyncing}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer ${
+        {/* Automatic Real-Time Online Sync Status Indicator */}
+        <div
+          className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition ${
+            isSyncing
+              ? 'bg-amber-50 border-amber-200 text-amber-800'
+              : isCloudConnected
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-slate-100 border-slate-200 text-slate-600'
+          }`}
+          title="Sinkronisasi Full Otomatis Online dengan Firebase Cloud Firestore"
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
               isSyncing
-                ? 'bg-amber-100 border-amber-300 text-amber-800'
-                : 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+                ? 'bg-amber-500 animate-ping'
+                : isCloudConnected
+                ? 'bg-emerald-500 animate-pulse'
+                : 'bg-slate-400'
             }`}
-            title="Sinkronisasi Manual: Selaraskan data lokal dengan cloud database"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Sinkronisasi...' : 'Sinkronisasi Cloud'}</span>
-          </button>
-        )}
-
-        {/* Status Indicator */}
-        <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Sistem Aktif & Terhubung</span>
+          />
+          <span>
+            {isSyncing
+              ? 'Auto-Sync Firebase...'
+              : isCloudConnected
+              ? 'Firebase Online • Auto-Sync'
+              : 'Menghubungkan Firebase...'}
+          </span>
         </div>
 
         {/* Active Kabupaten Badge / Switcher */}

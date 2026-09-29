@@ -322,8 +322,16 @@ export function authenticateUser(
     found.role === 'super_admin' || userAssignedKab.includes('ALL');
 
   if (!isGlobalAccess && cleanKabupaten !== 'ALL') {
+    const normalizeKabKey = (val: string) =>
+      val
+        .trim()
+        .toLowerCase()
+        .replace(/^(kabupaten|kab\.?)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const targetKey = normalizeKabKey(cleanKabupaten);
     const hasAccess = userAssignedKab.some(
-      (k) => k.toLowerCase().trim() === cleanKabupaten.toLowerCase().trim()
+      (k) => normalizeKabKey(k) === targetKey
     );
 
     if (!hasAccess) {

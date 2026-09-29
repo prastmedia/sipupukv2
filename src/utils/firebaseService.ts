@@ -8,26 +8,25 @@ import {
   setDoc,
   getDoc,
   getDocFromServer,
-  deleteDoc,
   onSnapshot,
   getDocs,
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PetaniRecord, UserAccount } from '../types/fertilizer';
-import { RegisteredWilayah } from './wilayahUtils';
+import { RegisteredWilayah, isSameKabupaten, isSameKecamatan } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { getDeletedUsernames, DEFAULT_USERS, deduplicateUsers } from './auth';
 
-// Initialize Firebase with automatic long-polling fallback for maximum cross-device/network compatibility
+// Initialize Firebase with forced long-polling for instant, zero-delay real-time streaming across all browsers/iframes/ISPs
 const app = initializeApp(firebaseConfig);
 export const db = (() => {
   try {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -37,7 +36,6 @@ export const db = (() => {
 })();
 export const auth = getAuth(app);
 
-// Unique identifier for this browser tab/device session to prevent self-echo race conditions
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
 export enum OperationType {
@@ -92,119 +90,52 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-/**
- * Strips undefined properties and NaN values so Firestore setDoc/writeBatch never fails
- */
 function sanitizeForFirestore<T>(data: T): T {
   return JSON.parse(JSON.stringify(data));
 }
 
-/**
- * Packs an array of records into chunks guaranteed to stay well under Firestore's 1 MiB document limit.
- */
-function packIntoChunks<T>(
-  items: T[],
-  maxItemsPerChunk = 220,
-  maxBytesPerChunk = 320000
-): T[][] {
-  if (!Array.isArray(items) || items.length === 0) return [];
-  const cleanItems = sanitizeForFirestore(items);
-  const chunks: T[][] = [];
-  let currentChunk: T[] = [];
-  let currentBytes = 2; // '[]'
+// ==================== REAL-TIME MODULAR FIRESTORE COLLECTIONS ====================
+export const COL_META = 'sipupuk_meta';
+export const DOC_META_STATE = 'state';
 
-  for (const item of cleanItems) {
-    const itemStr = JSON.stringify(item);
-    const itemBytes = itemStr ? itemStr.length * 2 : 100; // UTF-8 safety margin
+export const COL_WILAYAH = 'sipupuk_wilayah';
+export const DOC_WILAYAH_REGISTRY = 'registry';
 
-    if (
-      currentChunk.length > 0 &&
-      (currentChunk.length >= maxItemsPerChunk || currentBytes + itemBytes > maxBytesPerChunk)
-    ) {
-      chunks.push(currentChunk);
-      currentChunk = [];
-      currentBytes = 2;
-    }
+export const COL_USERS = 'sipupuk_users';
+export const DOC_USERS_ACCOUNTS = 'accounts';
 
-    currentChunk.push(item);
-    currentBytes += itemBytes + 1;
-  }
+export const COL_PETANI = 'sipupuk_petani';
+export const COL_DESA = 'sipupuk_desa';
+export const COL_KARTU_TANI = 'sipupuk_kartu_tani';
+export const COL_IPUBERS = 'sipupuk_ipubers';
 
-  if (currentChunk.length > 0) {
-    chunks.push(currentChunk);
-  }
+// Legacy collections for automatic one-time migration
+const LEGACY_CENTRAL_STORE = 'app_central_store';
+const LEGACY_MANIFEST_DOC = 'manifest';
+const LEGACY_PETANI_COL = 'petani_records';
+const LEGACY_WILAYAH_COL = 'registered_wilayah';
+const LEGACY_DESA_COL = 'registered_desa';
+const LEGACY_KARTU_TANI_COL = 'transaksi_kartu_tani';
+const LEGACY_IPUBERS_COL = 'transaksi_ipubers';
+const LEGACY_USERS_COL = 'users';
 
-  return chunks;
-}
-
-// ==================== CENTRAL STORE COLLECTIONS & TYPES ====================
-const CENTRAL_STORE_COLLECTION = 'app_central_store';
-const MANIFEST_DOC_ID = 'manifest';
-
-let memorySyncVersion = 0;
-let lastGeneratedTimestamp = 0;
-
-/**
- * Generates a strictly monotonic timestamp so even multiple writes within 1ms have unique versions
- */
-function nextVersionTimestamp(): number {
-  const now = Date.now();
-  lastGeneratedTimestamp = now > lastGeneratedTimestamp ? now : lastGeneratedTimestamp + 1;
-  return lastGeneratedTimestamp;
-}
-
-function markCentralSyncVersion(ver: number): void {
-  memorySyncVersion = ver;
-}
-
-// Legacy collection names (used for automatic migration if central store is not initialized yet)
-const PETANI_COLLECTION = 'petani_records';
-const WILAYAH_COLLECTION = 'registered_wilayah';
-const DESA_COLLECTION = 'registered_desa';
-const KARTU_TANI_COLLECTION = 'transaksi_kartu_tani';
-const IPUBERS_COLLECTION = 'transaksi_ipubers';
-const USERS_COLLECTION = 'users';
-
-export interface CentralSyncManifest {
-  version: number;
-  updatedAt: number;
-  deviceId: string;
-  isCleared: boolean;
-  petaniVersion: number;
-  petaniChunks: number;
-  petaniTotal: number;
-  kartuTaniVersion: number;
-  kartuTaniChunks: number;
-  kartuTaniTotal: number;
-  ipubersVersion: number;
-  ipubersChunks: number;
-  ipubersTotal: number;
-  desaVersion: number;
-  desaChunks: number;
-  desaTotal: number;
-  wilayahVersion: number;
-  usersVersion: number;
-  wilayahList: RegisteredWilayah[];
-  usersList: UserAccount[];
-  deletedUsernames: string[];
-}
-
-// Serialized write queue to guarantee atomic ordering of local-to-cloud pushes
 let writeQueue: Promise<void> = Promise.resolve();
 let activeWriteCount = 0;
+let syncStatusListener:
+  | ((status: { isSyncing: boolean; isConnected: boolean; lastSyncedAt?: number }) => void)
+  | null = null;
 
-// Track versions already present on this client so we only fetch chunks that actually changed
-const clientDomainVersions = {
-  petaniVersion: 0,
-  kartuTaniVersion: 0,
-  ipubersVersion: 0,
-  desaVersion: 0,
-  wilayahVersion: 0,
-  usersVersion: 0,
-};
+function notifySyncStatus(isSyncing: boolean, isConnected = true): void {
+  syncStatusListener?.({
+    isSyncing,
+    isConnected,
+    lastSyncedAt: Date.now(),
+  });
+}
 
 function enqueueCloudWrite(task: () => Promise<void>): Promise<void> {
   activeWriteCount++;
+  notifySyncStatus(true, true);
   const next = writeQueue
     .catch(() => {})
     .then(async () => {
@@ -212,6 +143,9 @@ function enqueueCloudWrite(task: () => Promise<void>): Promise<void> {
         await task();
       } finally {
         activeWriteCount = Math.max(0, activeWriteCount - 1);
+        if (activeWriteCount === 0) {
+          notifySyncStatus(false, true);
+        }
       }
     });
   writeQueue = next;
@@ -237,228 +171,239 @@ export async function testDatabaseConnection(): Promise<boolean> {
   }
 }
 
-/**
- * Writes chunk documents for a given domain prefix ('petani', 'kartu_tani', 'ipubers', 'desa')
- * in batches of 400 chunk docs (1 batch = up to ~88,000 rows!).
- */
-async function writeDomainChunks<T>(prefix: string, items: T[], version: number): Promise<number> {
-  const chunks = packIntoChunks(items);
-  const batchSize = 400;
+// ==================== STABLE DIFFERENTIAL SHARD ENGINE ====================
 
-  for (let i = 0; i < chunks.length; i += batchSize) {
-    const slice = chunks.slice(i, i + batchSize);
-    const batch = writeBatch(db);
-    slice.forEach((chunkItems, idx) => {
-      const chunkIndex = i + idx;
-      const chunkRef = doc(db, CENTRAL_STORE_COLLECTION, `${prefix}_chunk_${chunkIndex}`);
-      batch.set(chunkRef, {
-        index: chunkIndex,
-        version,
-        count: chunkItems.length,
-        items: chunkItems,
-      });
-    });
-    await batch.commit();
-  }
+const MAX_SHARD_ITEMS = 200;
 
-  return chunks.length;
+interface ShardSnapshotEntry<T> {
+  shardId: string;
+  shardIndex: number;
+  items: T[];
+  json: string;
 }
 
-/**
- * Reads all chunk documents for a domain prefix in parallel directly from server (with cache fallback).
- */
-async function readDomainChunks<T>(prefix: string, chunkCount: number): Promise<T[]> {
-  if (!chunkCount || chunkCount <= 0) return [];
-  const promises: Promise<T[]>[] = [];
+class RealtimeShardedCollection<T> {
+  private collectionName: string;
+  private getKey: (item: T, idx: number) => string;
+  private serverShards = new Map<string, ShardSnapshotEntry<T>>();
 
-  for (let i = 0; i < chunkCount; i++) {
-    const chunkRef = doc(db, CENTRAL_STORE_COLLECTION, `${prefix}_chunk_${i}`);
-    promises.push(
-      getDocFromServer(chunkRef)
-        .catch(() => getDoc(chunkRef))
-        .then((snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data && Array.isArray(data.items)) {
-              return data.items as T[];
-            }
-          }
-          return [];
-        })
+  constructor(collectionName: string, getKey: (item: T, idx: number) => string) {
+    this.collectionName = collectionName;
+    this.getKey = getKey;
+  }
+
+  /**
+   * Subscribes directly to the Firestore collection via onSnapshot.
+   * Any document change in this collection immediately streams to all connected devices without extra round-trips.
+   */
+  public subscribe(
+    onUpdate: (items: T[]) => void,
+    onReady?: () => void,
+    onError?: (err: unknown) => void
+  ): () => void {
+    const colRef = collection(db, this.collectionName);
+    let firstSnapshot = true;
+
+    return onSnapshot(
+      colRef,
+      (querySnap) => {
+        const sortedDocs = [...querySnap.docs].sort((a, b) => a.id.localeCompare(b.id));
+        const nextShards = new Map<string, ShardSnapshotEntry<T>>();
+        const allItems: T[] = [];
+
+        sortedDocs.forEach((docSnap, idx) => {
+          const data = docSnap.data();
+          const items = Array.isArray(data?.items) ? (data.items as T[]) : [];
+          const shardIndex = typeof data?.shardIndex === 'number' ? data.shardIndex : idx;
+          nextShards.set(docSnap.id, {
+            shardId: docSnap.id,
+            shardIndex,
+            items,
+            json: JSON.stringify(items),
+          });
+          allItems.push(...items);
+        });
+
+        this.serverShards = nextShards;
+
+        // Always deliver initial snapshot and every confirmed server snapshot
+        if (firstSnapshot || !querySnap.metadata.hasPendingWrites) {
+          firstSnapshot = false;
+          onUpdate(allItems);
+          onReady?.();
+        }
+      },
+      (err) => {
+        onError?.(err);
+      }
     );
   }
 
-  const chunkArrays = await Promise.all(promises);
-  return chunkArrays.flat();
-}
+  /**
+   * Differential Shard Writer:
+   * - Keeps existing items in their current shard so editing/deleting/adding 1 item only writes 1 shard document!
+   * - Only commits shard documents whose content actually changed.
+   * - Deletes any emptied or obsolete shard documents in the same atomic batch.
+   */
+  public async syncItems(rawItems: T[]): Promise<void> {
+    const cleanItems = sanitizeForFirestore(Array.isArray(rawItems) ? rawItems : []);
 
-// ==================== ATOMIC CLOUD PUSH FUNCTIONS ====================
+    // Build lookup map of new items by unique key
+    const remainingByKey = new Map<string, T>();
+    const orderedKeys: string[] = [];
+    cleanItems.forEach((item, idx) => {
+      const k = this.getKey(item, idx);
+      remainingByKey.set(k, item);
+      orderedKeys.push(k);
+    });
 
-export async function syncPetaniToCloud(
-  records: PetaniRecord[],
-  updatedWilayah?: RegisteredWilayah[],
-  isCleared = false
-): Promise<void> {
-  return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
-    try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.petaniVersion = now;
+    const nextShardBuckets: T[][] = [];
 
-      const chunkCount = await writeDomainChunks('petani', records, now);
-      const manifestUpdate: Record<string, any> = {
-        version: now,
-        updatedAt: now,
-        deviceId: CLIENT_DEVICE_ID,
-        isCleared: isCleared && records.length === 0,
-        petaniVersion: now,
-        petaniChunks: chunkCount,
-        petaniTotal: records.length,
-      };
+    // 1. Preserve placement of items that already exist in serverShards
+    const existingSorted = Array.from(this.serverShards.values()).sort((a, b) =>
+      a.shardId.localeCompare(b.shardId)
+    );
 
-      if (updatedWilayah) {
-        clientDomainVersions.wilayahVersion = now;
-        manifestUpdate.wilayahVersion = now;
-        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
+    for (const shard of existingSorted) {
+      const keptInThisShard: T[] = [];
+      shard.items.forEach((oldItem, idx) => {
+        const k = this.getKey(oldItem, idx);
+        const updatedItem = remainingByKey.get(k);
+        if (updatedItem !== undefined) {
+          keptInThisShard.push(updatedItem);
+          remainingByKey.delete(k);
+        }
+      });
+      if (keptInThisShard.length > 0) {
+        nextShardBuckets.push(keptInThisShard);
+      }
+    }
+
+    // 2. Place any newly added items into the last non-full bucket, or create new buckets
+    const newlyAddedItems: T[] = [];
+    for (const k of orderedKeys) {
+      const item = remainingByKey.get(k);
+      if (item !== undefined) {
+        newlyAddedItems.push(item);
+        remainingByKey.delete(k);
+      }
+    }
+
+    for (const newItem of newlyAddedItems) {
+      if (
+        nextShardBuckets.length > 0 &&
+        nextShardBuckets[nextShardBuckets.length - 1].length < MAX_SHARD_ITEMS
+      ) {
+        nextShardBuckets[nextShardBuckets.length - 1].push(newItem);
+      } else {
+        nextShardBuckets.push([newItem]);
+      }
+    }
+
+    // 3. Compute differential writes & deletes against serverShards
+    const ops: {
+      type: 'set' | 'delete';
+      shardId: string;
+      shardIndex: number;
+      items?: T[];
+      json?: string;
+    }[] = [];
+
+    const targetShardIds = new Set<string>();
+    nextShardBuckets.forEach((bucketItems, idx) => {
+      const shardId = `shard_${String(idx).padStart(4, '0')}`;
+      targetShardIds.add(shardId);
+      const json = JSON.stringify(bucketItems);
+      const existing = this.serverShards.get(shardId);
+
+      if (!existing || existing.json !== json) {
+        ops.push({
+          type: 'set',
+          shardId,
+          shardIndex: idx,
+          items: bucketItems,
+          json,
+        });
+      }
+    });
+
+    for (const existingShardId of this.serverShards.keys()) {
+      if (!targetShardIds.has(existingShardId)) {
+        ops.push({
+          type: 'delete',
+          shardId: existingShardId,
+          shardIndex: -1,
+        });
+      }
+    }
+
+    if (ops.length === 0) return;
+
+    // 4. Execute in atomic Firestore writeBatches (max 400 ops per batch)
+    const now = Date.now();
+    const batchSize = 400;
+    for (let i = 0; i < ops.length; i += batchSize) {
+      const slice = ops.slice(i, i + batchSize);
+      const batch = writeBatch(db);
+
+      for (const op of slice) {
+        const ref = doc(db, this.collectionName, op.shardId);
+        if (op.type === 'set' && op.items && op.json) {
+          batch.set(ref, {
+            shardIndex: op.shardIndex,
+            count: op.items.length,
+            items: op.items,
+            updatedAt: now,
+            deviceId: CLIENT_DEVICE_ID,
+          });
+          this.serverShards.set(op.shardId, {
+            shardId: op.shardId,
+            shardIndex: op.shardIndex,
+            items: op.items,
+            json: op.json,
+          });
+        } else if (op.type === 'delete') {
+          batch.delete(ref);
+          this.serverShards.delete(op.shardId);
+        }
       }
 
-      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
-        merge: true,
-      });
-      markCentralSyncVersion(now);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      await batch.commit();
     }
-  });
+  }
 }
+
+const petaniShardEngine = new RealtimeShardedCollection<PetaniRecord>(
+  COL_PETANI,
+  (r, i) => r.id || `${r.ktp}_${r.kabupaten}_${r.kecamatan}_${r.namaPoktan}_${i}`
+);
+
+const desaShardEngine = new RealtimeShardedCollection<RegisteredDesa>(
+  COL_DESA,
+  (d, i) => d.id || `${d.namaKabupaten}_${d.namaKecamatan}_${d.kodeDesa}_${i}`
+);
+
+const kartuTaniShardEngine = new RealtimeShardedCollection<TransaksiKartuTani>(
+  COL_KARTU_TANI,
+  (r, i) => r.id || `${r.nik}_${r.bulan}_${r.tglTebus}_${i}`
+);
+
+const ipubersShardEngine = new RealtimeShardedCollection<TransaksiIpubers>(
+  COL_IPUBERS,
+  (r, i) => r.id || `${r.noTransaksi}_${r.nik}_${r.bulan}_${i}`
+);
+
+// ==================== ATOMIC CLOUD WRITE FUNCTIONS ====================
 
 export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Promise<void> {
   return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
+    const path = `${COL_WILAYAH}/${DOC_WILAYAH_REGISTRY}`;
     try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.wilayahVersion = now;
-
-      await setDoc(
-        doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID),
-        {
-          version: now,
-          updatedAt: now,
-          deviceId: CLIENT_DEVICE_ID,
-          wilayahVersion: now,
-          wilayahList: sanitizeForFirestore(wilayahList),
-        },
-        { merge: true }
-      );
-      markCentralSyncVersion(now);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    }
-  });
-}
-
-export async function syncDesaToCloud(
-  desaList: RegisteredDesa[],
-  updatedWilayah?: RegisteredWilayah[]
-): Promise<void> {
-  return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
-    try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.desaVersion = now;
-
-      const chunkCount = await writeDomainChunks('desa', desaList, now);
-      const manifestUpdate: Record<string, any> = {
-        version: now,
-        updatedAt: now,
+      await setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+        wilayahList: sanitizeForFirestore(wilayahList),
+        updatedAt: Date.now(),
         deviceId: CLIENT_DEVICE_ID,
-        desaVersion: now,
-        desaChunks: chunkCount,
-        desaTotal: desaList.length,
-      };
-
-      if (updatedWilayah) {
-        clientDomainVersions.wilayahVersion = now;
-        manifestUpdate.wilayahVersion = now;
-        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
-      }
-
-      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
-        merge: true,
       });
-      markCentralSyncVersion(now);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    }
-  });
-}
-
-export async function syncKartuTaniToCloud(
-  records: TransaksiKartuTani[],
-  updatedWilayah?: RegisteredWilayah[]
-): Promise<void> {
-  return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
-    try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.kartuTaniVersion = now;
-
-      const chunkCount = await writeDomainChunks('kartu_tani', records, now);
-      const manifestUpdate: Record<string, any> = {
-        version: now,
-        updatedAt: now,
-        deviceId: CLIENT_DEVICE_ID,
-        kartuTaniVersion: now,
-        kartuTaniChunks: chunkCount,
-        kartuTaniTotal: records.length,
-      };
-
-      if (updatedWilayah) {
-        clientDomainVersions.wilayahVersion = now;
-        manifestUpdate.wilayahVersion = now;
-        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
-      }
-
-      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
-        merge: true,
-      });
-      markCentralSyncVersion(now);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    }
-  });
-}
-
-export async function syncIpubersToCloud(
-  records: TransaksiIpubers[],
-  updatedWilayah?: RegisteredWilayah[]
-): Promise<void> {
-  return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
-    try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.ipubersVersion = now;
-
-      const chunkCount = await writeDomainChunks('ipubers', records, now);
-      const manifestUpdate: Record<string, any> = {
-        version: now,
-        updatedAt: now,
-        deviceId: CLIENT_DEVICE_ID,
-        ipubersVersion: now,
-        ipubersChunks: chunkCount,
-        ipubersTotal: records.length,
-      };
-
-      if (updatedWilayah) {
-        clientDomainVersions.wilayahVersion = now;
-        manifestUpdate.wilayahVersion = now;
-        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
-      }
-
-      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
-        merge: true,
-      });
-      markCentralSyncVersion(now);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -470,30 +415,127 @@ export async function syncUsersToCloud(
   deletedUsernames: string[] = getDeletedUsernames()
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
+    const path = `${COL_USERS}/${DOC_USERS_ACCOUNTS}`;
     try {
-      const now = nextVersionTimestamp();
-      clientDomainVersions.usersVersion = now;
-
       const cleanUsers = deduplicateUsers(usersList).filter(
         (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
       );
-
-      await setDoc(
-        doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID),
-        {
-          version: now,
-          updatedAt: now,
-          deviceId: CLIENT_DEVICE_ID,
-          usersVersion: now,
-          usersList: sanitizeForFirestore(cleanUsers),
-          deletedUsernames: sanitizeForFirestore(deletedUsernames),
-        },
-        { merge: true }
-      );
-      markCentralSyncVersion(now);
+      await setDoc(doc(db, COL_USERS, DOC_USERS_ACCOUNTS), {
+        usersList: sanitizeForFirestore(cleanUsers),
+        deletedUsernames: sanitizeForFirestore(deletedUsernames),
+        updatedAt: Date.now(),
+        deviceId: CLIENT_DEVICE_ID,
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  });
+}
+
+export async function syncPetaniToCloud(
+  records: PetaniRecord[],
+  updatedWilayah?: RegisteredWilayah[],
+  isCleared = false
+): Promise<void> {
+  return enqueueCloudWrite(async () => {
+    try {
+      const tasks: Promise<any>[] = [petaniShardEngine.syncItems(records)];
+
+      if (updatedWilayah) {
+        tasks.push(
+          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+            wilayahList: sanitizeForFirestore(updatedWilayah),
+            updatedAt: Date.now(),
+            deviceId: CLIENT_DEVICE_ID,
+          })
+        );
+      }
+
+      tasks.push(
+        setDoc(
+          doc(db, COL_META, DOC_META_STATE),
+          {
+            initialized: true,
+            isCleared: isCleared && records.length === 0,
+            updatedAt: Date.now(),
+            deviceId: CLIENT_DEVICE_ID,
+          },
+          { merge: true }
+        )
+      );
+
+      await Promise.all(tasks);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COL_PETANI);
+    }
+  });
+}
+
+export async function syncDesaToCloud(
+  desaList: RegisteredDesa[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
+  return enqueueCloudWrite(async () => {
+    try {
+      const tasks: Promise<any>[] = [desaShardEngine.syncItems(desaList)];
+      if (updatedWilayah) {
+        tasks.push(
+          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+            wilayahList: sanitizeForFirestore(updatedWilayah),
+            updatedAt: Date.now(),
+            deviceId: CLIENT_DEVICE_ID,
+          })
+        );
+      }
+      await Promise.all(tasks);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COL_DESA);
+    }
+  });
+}
+
+export async function syncKartuTaniToCloud(
+  records: TransaksiKartuTani[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
+  return enqueueCloudWrite(async () => {
+    try {
+      const tasks: Promise<any>[] = [kartuTaniShardEngine.syncItems(records)];
+      if (updatedWilayah) {
+        tasks.push(
+          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+            wilayahList: sanitizeForFirestore(updatedWilayah),
+            updatedAt: Date.now(),
+            deviceId: CLIENT_DEVICE_ID,
+          })
+        );
+      }
+      await Promise.all(tasks);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COL_KARTU_TANI);
+    }
+  });
+}
+
+export async function syncIpubersToCloud(
+  records: TransaksiIpubers[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
+  return enqueueCloudWrite(async () => {
+    try {
+      const tasks: Promise<any>[] = [ipubersShardEngine.syncItems(records)];
+      if (updatedWilayah) {
+        tasks.push(
+          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+            wilayahList: sanitizeForFirestore(updatedWilayah),
+            updatedAt: Date.now(),
+            deviceId: CLIENT_DEVICE_ID,
+          })
+        );
+      }
+      await Promise.all(tasks);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, COL_IPUBERS);
     }
   });
 }
@@ -509,76 +551,190 @@ export async function syncFullStateToCloud(payload: {
   isCleared?: boolean;
 }): Promise<void> {
   return enqueueCloudWrite(async () => {
-    const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = nextVersionTimestamp();
-
-      clientDomainVersions.petaniVersion = now;
-      clientDomainVersions.wilayahVersion = now;
-      clientDomainVersions.desaVersion = now;
-      clientDomainVersions.kartuTaniVersion = now;
-      clientDomainVersions.ipubersVersion = now;
-      clientDomainVersions.usersVersion = now;
-
-      const [petaniChunks, desaChunks, ktChunks, ipChunks] = await Promise.all([
-        writeDomainChunks('petani', payload.records, now),
-        writeDomainChunks('desa', payload.desaList, now),
-        writeDomainChunks('kartu_tani', payload.kartuTaniRecords, now),
-        writeDomainChunks('ipubers', payload.ipubersRecords, now),
-      ]);
-
       const delUsers = payload.deletedUsernames || getDeletedUsernames();
       const cleanUsers = deduplicateUsers(payload.usersList).filter(
         (u) => !delUsers.includes(u.username.trim().toLowerCase())
       );
 
-      const fullManifest: CentralSyncManifest = {
-        version: now,
-        updatedAt: now,
-        deviceId: CLIENT_DEVICE_ID,
-        isCleared: Boolean(payload.isCleared),
-        petaniVersion: now,
-        petaniChunks,
-        petaniTotal: payload.records.length,
-        kartuTaniVersion: now,
-        kartuTaniChunks: ktChunks,
-        kartuTaniTotal: payload.kartuTaniRecords.length,
-        ipubersVersion: now,
-        ipubersChunks: ipChunks,
-        ipubersTotal: payload.ipubersRecords.length,
-        desaVersion: now,
-        desaChunks,
-        desaTotal: payload.desaList.length,
-        wilayahVersion: now,
-        usersVersion: now,
-        wilayahList: sanitizeForFirestore(payload.wilayahList),
-        usersList: sanitizeForFirestore(cleanUsers),
-        deletedUsernames: sanitizeForFirestore(delUsers),
-      };
-
-      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), fullManifest, {
-        merge: true,
-      });
-      markCentralSyncVersion(now);
+      await Promise.all([
+        petaniShardEngine.syncItems(payload.records),
+        desaShardEngine.syncItems(payload.desaList),
+        kartuTaniShardEngine.syncItems(payload.kartuTaniRecords),
+        ipubersShardEngine.syncItems(payload.ipubersRecords),
+        setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
+          wilayahList: sanitizeForFirestore(payload.wilayahList),
+          updatedAt: Date.now(),
+          deviceId: CLIENT_DEVICE_ID,
+        }),
+        setDoc(doc(db, COL_USERS, DOC_USERS_ACCOUNTS), {
+          usersList: sanitizeForFirestore(cleanUsers),
+          deletedUsernames: sanitizeForFirestore(delUsers),
+          updatedAt: Date.now(),
+          deviceId: CLIENT_DEVICE_ID,
+        }),
+        setDoc(doc(db, COL_META, DOC_META_STATE), {
+          initialized: true,
+          isCleared: Boolean(payload.isCleared),
+          updatedAt: Date.now(),
+          deviceId: CLIENT_DEVICE_ID,
+        }),
+      ]);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      handleFirestoreError(error, OperationType.WRITE, COL_META);
     }
   });
 }
 
-// ==================== REAL-TIME CENTRALIZED SUBSCRIPTION ====================
+// ==================== AUTOMATIC MIGRATION FROM LEGACY / CENTRAL STORE ====================
+
+async function readLegacyChunks<T>(prefix: string): Promise<T[]> {
+  try {
+    const snap = await getDocs(collection(db, LEGACY_CENTRAL_STORE));
+    const matching = snap.docs
+      .filter((d) => d.id.startsWith(`${prefix}_chunk_`))
+      .sort((a, b) => {
+        const idxA = parseInt(a.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
+        const idxB = parseInt(b.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
+        return idxA - idxB;
+      });
+    return matching.flatMap((d) => {
+      const data = d.data();
+      return Array.isArray(data?.items) ? (data.items as T[]) : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function migrateFromLegacyIfNeeded(): Promise<void> {
+  try {
+    const metaRef = doc(db, COL_META, DOC_META_STATE);
+    const metaSnap = await getDoc(metaRef);
+    if (metaSnap.exists() && metaSnap.data()?.initialized) {
+      return;
+    }
+
+    // Read from app_central_store & legacy collections
+    const manifestSnap = await getDoc(doc(db, LEGACY_CENTRAL_STORE, LEGACY_MANIFEST_DOC));
+    const manifestData = manifestSnap.exists() ? manifestSnap.data() : null;
+
+    const [
+      chunkPetani,
+      chunkDesa,
+      chunkKt,
+      chunkIp,
+      colPetaniSnap,
+      colWilayahSnap,
+      colDesaSnap,
+      colKtSnap,
+      colIpSnap,
+      colUsersSnap,
+    ] = await Promise.all([
+      readLegacyChunks<PetaniRecord>('petani'),
+      readLegacyChunks<RegisteredDesa>('desa'),
+      readLegacyChunks<TransaksiKartuTani>('kartu_tani'),
+      readLegacyChunks<TransaksiIpubers>('ipubers'),
+      getDocs(collection(db, LEGACY_PETANI_COL)).catch(() => null),
+      getDocs(collection(db, LEGACY_WILAYAH_COL)).catch(() => null),
+      getDocs(collection(db, LEGACY_DESA_COL)).catch(() => null),
+      getDocs(collection(db, LEGACY_KARTU_TANI_COL)).catch(() => null),
+      getDocs(collection(db, LEGACY_IPUBERS_COL)).catch(() => null),
+      getDocs(collection(db, LEGACY_USERS_COL)).catch(() => null),
+    ]);
+
+    const petaniList: PetaniRecord[] =
+      chunkPetani.length > 0
+        ? chunkPetani
+        : colPetaniSnap
+        ? colPetaniSnap.docs.map((d) => d.data() as PetaniRecord).filter((r) => r && r.id)
+        : [];
+
+    const desaList: RegisteredDesa[] =
+      chunkDesa.length > 0
+        ? chunkDesa
+        : colDesaSnap
+        ? colDesaSnap.docs
+            .map((d) => d.data() as RegisteredDesa)
+            .filter((d) => d && d.kodeDesa && d.namaDesa)
+        : [];
+
+    const ktList: TransaksiKartuTani[] =
+      chunkKt.length > 0
+        ? chunkKt
+        : colKtSnap
+        ? colKtSnap.docs.map((d) => d.data() as TransaksiKartuTani).filter((r) => r && r.id)
+        : [];
+
+    const ipList: TransaksiIpubers[] =
+      chunkIp.length > 0
+        ? chunkIp
+        : colIpSnap
+        ? colIpSnap.docs.map((d) => d.data() as TransaksiIpubers).filter((r) => r && r.id)
+        : [];
+
+    const mergedWilayah: RegisteredWilayah[] = [];
+    const addUniqueWilayah = (w?: RegisteredWilayah) => {
+      if (!w || !w.namaKabupaten || !w.namaKecamatan) return;
+      const kab = w.namaKabupaten.trim();
+      const kec = w.namaKecamatan.trim();
+      if (!kab || !kec) return;
+      if (
+        !mergedWilayah.some(
+          (rw) => isSameKabupaten(rw.namaKabupaten, kab) && isSameKecamatan(rw.namaKecamatan, kec)
+        )
+      ) {
+        mergedWilayah.push({ namaKabupaten: kab, namaKecamatan: kec });
+      }
+    };
+
+    if (Array.isArray(manifestData?.wilayahList)) {
+      manifestData.wilayahList.forEach(addUniqueWilayah);
+    }
+    colWilayahSnap?.docs.forEach((d) => addUniqueWilayah(d.data() as RegisteredWilayah));
+    petaniList.forEach((r) => {
+      if (r.kabupaten && r.kecamatan) {
+        addUniqueWilayah({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan });
+      }
+    });
+    desaList.forEach((d) => {
+      if (d.namaKabupaten && d.namaKecamatan) {
+        addUniqueWilayah({ namaKabupaten: d.namaKabupaten, namaKecamatan: d.namaKecamatan });
+      }
+    });
+
+    const delUsers: string[] = Array.isArray(manifestData?.deletedUsernames)
+      ? manifestData.deletedUsernames
+      : getDeletedUsernames();
+
+    const rawUsers: UserAccount[] = Array.isArray(manifestData?.usersList)
+      ? manifestData.usersList
+      : colUsersSnap
+      ? colUsersSnap.docs.map((d) => d.data() as UserAccount).filter((u) => u && u.username)
+      : [];
+
+    const finalUsers = deduplicateUsers([...rawUsers, ...DEFAULT_USERS]).filter(
+      (u) => !delUsers.includes(u.username.trim().toLowerCase())
+    );
+
+    await syncFullStateToCloud({
+      records: petaniList,
+      wilayahList: mergedWilayah,
+      desaList,
+      kartuTaniRecords: ktList,
+      ipubersRecords: ipList,
+      usersList: finalUsers,
+      deletedUsernames: delUsers,
+      isCleared: Boolean(manifestData?.isCleared),
+    });
+  } catch (err) {
+    console.error('Migration check error:', err);
+  }
+}
+
+// ==================== REAL-TIME MULTI-COLLECTION SUBSCRIPTION ====================
 
 export interface CentralStoreCallbacks {
-  getLocalFallbackState?: () => Promise<{
-    records: PetaniRecord[];
-    wilayahList: RegisteredWilayah[];
-    desaList: RegisteredDesa[];
-    kartuTaniRecords: TransaksiKartuTani[];
-    ipubersRecords: TransaksiIpubers[];
-    usersList: UserAccount[];
-    deletedUsernames: string[];
-    isCleared: boolean;
-  }>;
   onPetaniUpdated: (records: PetaniRecord[], isCleared: boolean) => void;
   onWilayahUpdated: (wilayahList: RegisteredWilayah[]) => void;
   onDesaUpdated: (desaList: RegisteredDesa[]) => void;
@@ -593,448 +749,120 @@ export interface CentralStoreCallbacks {
 }
 
 /**
- * Initializes the central store on Firestore from any existing legacy Firestore collections if manifest does not exist yet.
- */
-async function bootstrapCentralStateFromFirestore(callbacks: CentralStoreCallbacks): Promise<void> {
-  const [
-    legacyPetani,
-    legacyWilayah,
-    legacyDesa,
-    legacyKartuTani,
-    legacyIpubers,
-    legacyUsers,
-  ] = await Promise.all([
-    fetchLegacyPetaniRecords(),
-    fetchLegacyWilayahList(),
-    fetchLegacyDesaList(),
-    fetchLegacyKartuTani(),
-    fetchLegacyIpubers(),
-    fetchLegacyUsers(),
-  ]);
-
-  const mergedPetaniMap = new Map<string, PetaniRecord>();
-  legacyPetani.forEach((r) => r?.id && mergedPetaniMap.set(r.id, r));
-  const finalPetani = Array.from(mergedPetaniMap.values());
-
-  const mergedWilayah: RegisteredWilayah[] = [];
-  const addUniqueWilayah = (w?: RegisteredWilayah) => {
-    if (!w || !w.namaKabupaten || !w.namaKecamatan) return;
-    const kab = w.namaKabupaten.trim();
-    const kec = w.namaKecamatan.trim();
-    if (!kab || !kec) return;
-    if (
-      !mergedWilayah.some(
-        (rw) =>
-          rw.namaKabupaten.trim().toLowerCase() === kab.toLowerCase() &&
-          rw.namaKecamatan.trim().toLowerCase() === kec.toLowerCase()
-      )
-    ) {
-      mergedWilayah.push({ namaKabupaten: kab, namaKecamatan: kec });
-    }
-  };
-
-  legacyWilayah.forEach(addUniqueWilayah);
-  finalPetani.forEach((r) => {
-    if (r.kabupaten && r.kecamatan) {
-      addUniqueWilayah({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan });
-    }
-  });
-
-  const mergedDesa: RegisteredDesa[] = [];
-  const addUniqueDesa = (d?: RegisteredDesa) => {
-    if (!d || !d.kodeDesa || !d.namaDesa) return;
-    if (
-      !mergedDesa.some(
-        (rd) =>
-          rd.kodeDesa.trim().toLowerCase() === d.kodeDesa.trim().toLowerCase() &&
-          rd.namaKabupaten.trim().toLowerCase() === (d.namaKabupaten || '').trim().toLowerCase()
-      )
-    ) {
-      mergedDesa.push(d);
-    }
-  };
-  legacyDesa.forEach(addUniqueDesa);
-
-  const mergedKtMap = new Map<string, TransaksiKartuTani>();
-  legacyKartuTani.forEach((r) => r?.id && mergedKtMap.set(r.id, r));
-  const finalKartuTani = Array.from(mergedKtMap.values());
-
-  const mergedIpMap = new Map<string, TransaksiIpubers>();
-  legacyIpubers.forEach((r) => r?.id && mergedIpMap.set(r.id, r));
-  const finalIpubers = Array.from(mergedIpMap.values());
-
-  const delUsers = getDeletedUsernames();
-  const finalUsers = deduplicateUsers([...legacyUsers, ...DEFAULT_USERS]).filter(
-    (u) => !delUsers.includes(u.username.trim().toLowerCase())
-  );
-
-  callbacks.onWilayahUpdated(mergedWilayah);
-  callbacks.onDesaUpdated(mergedDesa);
-  callbacks.onUsersUpdated(finalUsers, delUsers);
-  callbacks.onPetaniUpdated(finalPetani, false);
-  callbacks.onKartuTaniUpdated(finalKartuTani);
-  callbacks.onIpubersUpdated(finalIpubers);
-
-  await syncFullStateToCloud({
-    records: finalPetani,
-    wilayahList: mergedWilayah,
-    desaList: mergedDesa,
-    kartuTaniRecords: finalKartuTani,
-    ipubersRecords: finalIpubers,
-    usersList: finalUsers,
-    deletedUsernames: delUsers,
-    isCleared: false,
-  });
-}
-
-/**
- * Subscribes to the single central manifest document in Firestore.
- * Automatically keeps all browsers and devices in real-time sync without localStorage conflicts.
+ * Subscribes simultaneously to all 6 dedicated real-time Firestore collections.
+ * Every change made on Device A is immediately streamed to Device B via onSnapshot without delay.
  */
 export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => void {
-  const manifestRef = doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID);
-  let isInitialSnapshot = true;
-  let isDestroyed = false;
+  syncStatusListener = callbacks.onSyncStatusChange || null;
+  notifySyncStatus(true, false);
 
-  callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: false });
-
-  const unsubscribe = onSnapshot(
-    manifestRef,
-    async (docSnap) => {
-      if (isDestroyed) return;
-
-      try {
-        // Case 1: Central manifest does not exist yet on Firestore server -> Initialize from Firestore legacy collections
-        if (!docSnap.exists()) {
-          if (docSnap.metadata.fromCache) {
-            return;
-          }
-          callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: true });
-          await bootstrapCentralStateFromFirestore(callbacks);
-          if (isDestroyed) return;
-          isInitialSnapshot = false;
-          callbacks.onSyncStatusChange?.({
-            isSyncing: false,
-            isConnected: true,
-            lastSyncedAt: Date.now(),
-          });
-          return;
-        }
-
-        // Case 2: Central manifest exists on Firestore (Sole Source of Truth)
-        const manifest = docSnap.data() as CentralSyncManifest;
-        const isFirstLoad = isInitialSnapshot;
-        isInitialSnapshot = false;
-
-        // If this snapshot is an echo of our own tab's write (and not initial load), ignore
-        if (!isFirstLoad && manifest.deviceId === CLIENT_DEVICE_ID) {
-          callbacks.onSyncStatusChange?.({
-            isSyncing: isCloudWriteInProgress(),
-            isConnected: true,
-            lastSyncedAt: manifest.updatedAt || Date.now(),
-          });
-          return;
-        }
-
-        callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: true });
-
-        // 1. Wilayah Sync (embedded directly in manifest for 0-latency update)
-        const remoteWilayahVer = manifest.wilayahVersion || manifest.version || 1;
-        if (isFirstLoad || remoteWilayahVer !== clientDomainVersions.wilayahVersion) {
-          clientDomainVersions.wilayahVersion = remoteWilayahVer;
-          if (Array.isArray(manifest.wilayahList)) {
-            callbacks.onWilayahUpdated(manifest.wilayahList);
-          }
-        }
-
-        // 2. Users Sync (embedded directly in manifest for 0-latency update)
-        const remoteUsersVer = manifest.usersVersion || manifest.version || 1;
-        if (isFirstLoad || remoteUsersVer !== clientDomainVersions.usersVersion) {
-          clientDomainVersions.usersVersion = remoteUsersVer;
-          if (Array.isArray(manifest.usersList) && manifest.usersList.length > 0) {
-            const delList = Array.isArray(manifest.deletedUsernames)
-              ? manifest.deletedUsernames
-              : getDeletedUsernames();
-            const cleanUsers = deduplicateUsers(manifest.usersList).filter(
-              (u) => !delList.includes(u.username.trim().toLowerCase())
-            );
-            callbacks.onUsersUpdated(cleanUsers, delList);
-          }
-        }
-
-        // 3. Fetch any chunked domains whose version changed in parallel
-        const chunkPromises: Promise<void>[] = [];
-
-        const remotePetaniVer = manifest.petaniVersion || manifest.version || 1;
-        if (isFirstLoad || remotePetaniVer !== clientDomainVersions.petaniVersion) {
-          clientDomainVersions.petaniVersion = remotePetaniVer;
-          chunkPromises.push(
-            readDomainChunks<PetaniRecord>('petani', manifest.petaniChunks || 0).then((items) => {
-              if (isDestroyed || remotePetaniVer < clientDomainVersions.petaniVersion) return;
-              callbacks.onPetaniUpdated(items, Boolean(manifest.isCleared));
-
-              // Also auto-ensure any kabupaten/kecamatan in remote petani records are in wilayahList
-              if (items.length > 0) {
-                const currentWilayah = Array.isArray(manifest.wilayahList)
-                  ? [...manifest.wilayahList]
-                  : [];
-                let wilayahAdded = false;
-                items.forEach((r) => {
-                  if (r.kabupaten && r.kecamatan) {
-                    const kab = r.kabupaten.trim();
-                    const kec = r.kecamatan.trim();
-                    if (
-                      kab &&
-                      kec &&
-                      !currentWilayah.some(
-                        (w) =>
-                          w.namaKabupaten.trim().toLowerCase() === kab.toLowerCase() &&
-                          w.namaKecamatan.trim().toLowerCase() === kec.toLowerCase()
-                      )
-                    ) {
-                      currentWilayah.push({ namaKabupaten: kab, namaKecamatan: kec });
-                      wilayahAdded = true;
-                    }
-                  }
-                });
-                if (wilayahAdded) {
-                  callbacks.onWilayahUpdated(currentWilayah);
-                }
-              }
-            })
-          );
-        }
-
-        const remoteDesaVer = manifest.desaVersion || manifest.version || 1;
-        if (isFirstLoad || remoteDesaVer !== clientDomainVersions.desaVersion) {
-          clientDomainVersions.desaVersion = remoteDesaVer;
-          chunkPromises.push(
-            readDomainChunks<RegisteredDesa>('desa', manifest.desaChunks || 0).then((items) => {
-              if (isDestroyed || remoteDesaVer < clientDomainVersions.desaVersion) return;
-              callbacks.onDesaUpdated(items);
-            })
-          );
-        }
-
-        const remoteKtVer = manifest.kartuTaniVersion || manifest.version || 1;
-        if (isFirstLoad || remoteKtVer !== clientDomainVersions.kartuTaniVersion) {
-          clientDomainVersions.kartuTaniVersion = remoteKtVer;
-          chunkPromises.push(
-            readDomainChunks<TransaksiKartuTani>('kartu_tani', manifest.kartuTaniChunks || 0).then(
-              (items) => {
-                if (isDestroyed || remoteKtVer < clientDomainVersions.kartuTaniVersion) return;
-                callbacks.onKartuTaniUpdated(items);
-              }
-            )
-          );
-        }
-
-        const remoteIpVer = manifest.ipubersVersion || manifest.version || 1;
-        if (isFirstLoad || remoteIpVer !== clientDomainVersions.ipubersVersion) {
-          clientDomainVersions.ipubersVersion = remoteIpVer;
-          chunkPromises.push(
-            readDomainChunks<TransaksiIpubers>('ipubers', manifest.ipubersChunks || 0).then(
-              (items) => {
-                if (isDestroyed || remoteIpVer < clientDomainVersions.ipubersVersion) return;
-                callbacks.onIpubersUpdated(items);
-              }
-            )
-          );
-        }
-
-        if (chunkPromises.length > 0) {
-          await Promise.all(chunkPromises);
-        }
-
-        markCentralSyncVersion(manifest.version || Date.now());
-        callbacks.onSyncStatusChange?.({
-          isSyncing: false,
-          isConnected: true,
-          lastSyncedAt: manifest.updatedAt || Date.now(),
-        });
-      } catch (error) {
-        isInitialSnapshot = false;
-        callbacks.onSyncStatusChange?.({ isSyncing: false, isConnected: false });
-        handleFirestoreError(
-          error,
-          OperationType.GET,
-          `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`
-        );
-      }
-    },
-    (error) => {
-      isInitialSnapshot = false;
-      callbacks.onSyncStatusChange?.({ isSyncing: false, isConnected: false });
-      handleFirestoreError(
-        error,
-        OperationType.GET,
-        `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`
-      );
+  let isClearedState = false;
+  let readyCount = 0;
+  const markStreamReady = () => {
+    readyCount++;
+    if (readyCount >= 2) {
+      notifySyncStatus(isCloudWriteInProgress(), true);
     }
+  };
+
+  // Run migration check in background if needed
+  migrateFromLegacyIfNeeded().catch(() => {});
+
+  // 1. Meta State Listener
+  const unsubMeta = onSnapshot(
+    doc(db, COL_META, DOC_META_STATE),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        isClearedState = Boolean(data?.isCleared);
+      }
+      markStreamReady();
+    },
+    () => {
+      notifySyncStatus(false, false);
+    }
+  );
+
+  // 2. Wilayah Real-Time Listener
+  const unsubWilayah = onSnapshot(
+    doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (Array.isArray(data?.wilayahList)) {
+          callbacks.onWilayahUpdated(data.wilayahList as RegisteredWilayah[]);
+        }
+      }
+      markStreamReady();
+    },
+    () => {}
+  );
+
+  // 3. Users Real-Time Listener
+  const unsubUsers = onSnapshot(
+    doc(db, COL_USERS, DOC_USERS_ACCOUNTS),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        const delList = Array.isArray(data?.deletedUsernames)
+          ? (data.deletedUsernames as string[])
+          : getDeletedUsernames();
+        if (Array.isArray(data?.usersList) && data.usersList.length > 0) {
+          const cleanUsers = deduplicateUsers(data.usersList as UserAccount[]).filter(
+            (u) => !delList.includes(u.username.trim().toLowerCase())
+          );
+          callbacks.onUsersUpdated(cleanUsers, delList);
+        }
+      }
+      markStreamReady();
+    },
+    () => {}
+  );
+
+  // 4. Master Petani Sharded Collection Real-Time Listener
+  const unsubPetani = petaniShardEngine.subscribe(
+    (items) => {
+      callbacks.onPetaniUpdated(items, isClearedState && items.length === 0);
+      notifySyncStatus(isCloudWriteInProgress(), true);
+    },
+    markStreamReady
+  );
+
+  // 5. Master Desa Sharded Collection Real-Time Listener
+  const unsubDesa = desaShardEngine.subscribe(
+    (items) => {
+      callbacks.onDesaUpdated(items);
+      notifySyncStatus(isCloudWriteInProgress(), true);
+    },
+    markStreamReady
+  );
+
+  // 6. Transaksi Kartu Tani Sharded Collection Real-Time Listener
+  const unsubKartuTani = kartuTaniShardEngine.subscribe(
+    (items) => {
+      callbacks.onKartuTaniUpdated(items);
+      notifySyncStatus(isCloudWriteInProgress(), true);
+    },
+    markStreamReady
+  );
+
+  // 7. Transaksi i-Pubers Sharded Collection Real-Time Listener
+  const unsubIpubers = ipubersShardEngine.subscribe(
+    (items) => {
+      callbacks.onIpubersUpdated(items);
+      notifySyncStatus(isCloudWriteInProgress(), true);
+    },
+    markStreamReady
   );
 
   return () => {
-    isDestroyed = true;
-    unsubscribe();
+    syncStatusListener = null;
+    unsubMeta();
+    unsubWilayah();
+    unsubUsers();
+    unsubPetani();
+    unsubDesa();
+    unsubKartuTani();
+    unsubIpubers();
   };
-}
-
-// ==================== LEGACY MIGRATION & FALLBACK HELPERS ====================
-
-async function fetchLegacyPetaniRecords(): Promise<PetaniRecord[]> {
-  try {
-    const snapshot = await getDocs(collection(db, PETANI_COLLECTION));
-    const items: PetaniRecord[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as PetaniRecord;
-      if (data && data.id) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchLegacyWilayahList(): Promise<RegisteredWilayah[]> {
-  try {
-    const snapshot = await getDocs(collection(db, WILAYAH_COLLECTION));
-    const items: RegisteredWilayah[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as RegisteredWilayah;
-      if (data && data.namaKabupaten && data.namaKecamatan) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchLegacyDesaList(): Promise<RegisteredDesa[]> {
-  try {
-    const snapshot = await getDocs(collection(db, DESA_COLLECTION));
-    const items: RegisteredDesa[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as RegisteredDesa;
-      if (data && data.kodeDesa && data.namaDesa) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchLegacyKartuTani(): Promise<TransaksiKartuTani[]> {
-  try {
-    const snapshot = await getDocs(collection(db, KARTU_TANI_COLLECTION));
-    const items: TransaksiKartuTani[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as TransaksiKartuTani;
-      if (data && data.id) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchLegacyIpubers(): Promise<TransaksiIpubers[]> {
-  try {
-    const snapshot = await getDocs(collection(db, IPUBERS_COLLECTION));
-    const items: TransaksiIpubers[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as TransaksiIpubers;
-      if (data && data.id) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchLegacyUsers(): Promise<UserAccount[]> {
-  try {
-    const snapshot = await getDocs(collection(db, USERS_COLLECTION));
-    const items: UserAccount[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as UserAccount;
-      if (data && data.id) items.push(data);
-    });
-    return items;
-  } catch {
-    return [];
-  }
-}
-
-// ==================== ON-DEMAND FETCH & COMPATIBILITY EXPORTS ====================
-
-export async function fetchCentralSnapshot(): Promise<{
-  records: PetaniRecord[];
-  wilayahList: RegisteredWilayah[];
-  desaList: RegisteredDesa[];
-  kartuTaniRecords: TransaksiKartuTani[];
-  ipubersRecords: TransaksiIpubers[];
-  usersList: UserAccount[];
-  deletedUsernames: string[];
-  isCleared: boolean;
-} | null> {
-  const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
-  try {
-    const manifestRef = doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID);
-    const snap = await getDocFromServer(manifestRef).catch(() => getDoc(manifestRef));
-    if (!snap.exists()) return null;
-    const manifest = snap.data() as CentralSyncManifest;
-
-    const [records, desaList, kartuTaniRecords, ipubersRecords] = await Promise.all([
-      readDomainChunks<PetaniRecord>('petani', manifest.petaniChunks || 0),
-      readDomainChunks<RegisteredDesa>('desa', manifest.desaChunks || 0),
-      readDomainChunks<TransaksiKartuTani>('kartu_tani', manifest.kartuTaniChunks || 0),
-      readDomainChunks<TransaksiIpubers>('ipubers', manifest.ipubersChunks || 0),
-    ]);
-
-    clientDomainVersions.petaniVersion = manifest.petaniVersion || manifest.version || 1;
-    clientDomainVersions.wilayahVersion = manifest.wilayahVersion || manifest.version || 1;
-    clientDomainVersions.desaVersion = manifest.desaVersion || manifest.version || 1;
-    clientDomainVersions.kartuTaniVersion = manifest.kartuTaniVersion || manifest.version || 1;
-    clientDomainVersions.ipubersVersion = manifest.ipubersVersion || manifest.version || 1;
-    clientDomainVersions.usersVersion = manifest.usersVersion || manifest.version || 1;
-    markCentralSyncVersion(manifest.version || Date.now());
-
-    return {
-      records,
-      wilayahList: Array.isArray(manifest.wilayahList) ? manifest.wilayahList : [],
-      desaList,
-      kartuTaniRecords,
-      ipubersRecords,
-      usersList: Array.isArray(manifest.usersList) ? manifest.usersList : [],
-      deletedUsernames: Array.isArray(manifest.deletedUsernames) ? manifest.deletedUsernames : [],
-      isCleared: Boolean(manifest.isCleared),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-    return null;
-  }
-}
-
-export async function savePetaniRecordsBatch(records: PetaniRecord[]): Promise<void> {
-  return syncPetaniToCloud(records);
-}
-
-export async function saveWilayahListFirestore(list: RegisteredWilayah[]): Promise<void> {
-  return syncWilayahToCloud(list);
-}
-
-export async function saveDesaListFirestore(list: RegisteredDesa[]): Promise<void> {
-  return syncDesaToCloud(list);
-}
-
-export async function saveKartuTaniBatch(items: TransaksiKartuTani[]): Promise<void> {
-  return syncKartuTaniToCloud(items);
-}
-
-export async function saveIpubersBatch(items: TransaksiIpubers[]): Promise<void> {
-  return syncIpubersToCloud(items);
-}
-
-export async function saveUsersBatch(users: UserAccount[]): Promise<void> {
-  return syncUsersToCloud(users, getDeletedUsernames());
 }

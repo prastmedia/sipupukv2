@@ -28,6 +28,7 @@ interface DatabaseManagementViewProps {
   users: UserAccount[];
   currentUser: UserAccount | null;
   registeredWilayah?: RegisteredWilayah[];
+  registeredDesaCount?: number;
   kartuTaniCount?: number;
   ipubersCount?: number;
   kartuTaniRecords?: TransaksiKartuTani[];
@@ -41,10 +42,8 @@ interface DatabaseManagementViewProps {
   }) => void;
   onResetSampleData: () => void;
   showToast: (msg: string) => void;
-  onPullCloudData?: () => void;
   isSyncing?: boolean;
-  onPushCloudData?: () => void;
-  isPushing?: boolean;
+  isCloudConnected?: boolean;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -52,6 +51,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   users,
   currentUser,
   registeredWilayah = [],
+  registeredDesaCount = 0,
   kartuTaniCount = 0,
   ipubersCount = 0,
   kartuTaniRecords = [],
@@ -60,10 +60,8 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   onClearDatabase,
   onResetSampleData,
   showToast,
-  onPullCloudData,
   isSyncing = false,
-  onPushCloudData,
-  isPushing = false,
+  isCloudConnected = true,
 }) => {
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -266,7 +264,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
               ~{dataSizeKb} KB
             </div>
             <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-              IndexedDB Storage (Tanpa Batas 5MB)
+              Firebase Cloud Firestore (Real-Time)
             </div>
           </div>
         </div>
@@ -306,68 +304,99 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
         </div>
       </div>
 
-      {/* Cloud Sync & Backup Panel (Wide Card) */}
+      {/* Automatic Real-Time Firebase Multi-Collection Status Monitor (No Manual Buttons Needed) */}
       <div className="bg-slate-950 text-white rounded-2xl p-6 border border-slate-800 shadow-md space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <h2 className="text-base font-extrabold tracking-tight">KENDALI SINKRONISASI DATABASE CLOUD (FIRESTORE)</h2>
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  isSyncing
+                    ? 'bg-amber-400 animate-ping'
+                    : isCloudConnected
+                    ? 'bg-emerald-500 animate-pulse'
+                    : 'bg-slate-500'
+                }`}
+              />
+              <h2 className="text-base font-extrabold tracking-tight">
+                ARSITEKTUR SINKRONISASI REAL-TIME OTOMATIS FIREBASE CLOUD
+              </h2>
             </div>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Pusat kendali pencadangan dan pemulihan data cloud. Gunakan tombol di bawah ini untuk mensinkronisasi data antar perangkat Anda secara aman, mencegah tumpang tindih, dan memastikan data selalu utuh.
+              Seluruh modul terhubung langsung ke koleksi terpisah di Firebase Cloud Firestore dengan streaming aktif setiap saat. Setiap penambahan, pengubahan, maupun penghapusan data pada satu perangkat otomatis tersinkron ke perangkat lain secara online tanpa tombol manual dan tanpa jeda.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0 self-start md:self-auto">
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-300">
-              Cloud Status: Ready
+            <span className="text-[10px] uppercase font-bold tracking-wider px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-700 text-emerald-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>
+                {isSyncing
+                  ? 'Menyinkronkan Perubahan...'
+                  : 'Full Otomatis Online • Tanpa Delay'}
+              </span>
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-          {/* Action 1: Pull Cloud Data (Download & Merge) */}
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-black uppercase text-emerald-400 tracking-wider">PULL DATABASE (UNDUH & SELARASKAN)</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Menarik seluruh data terbaru dari cloud (Master Petani, Desa, Wilayah, Transaksi, Users) dan menggabungkannya secara pintar dengan database lokal Anda. Gunakan ini di Device B untuk memuat data yang diunggah Device A.
-              </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+              sipupuk_petani
             </div>
-            <button
-              onClick={onPullCloudData}
-              disabled={isSyncing || isPushing}
-              className={`w-full py-2.5 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
-                isSyncing
-                  ? 'bg-amber-500 text-slate-950 font-bold'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              }`}
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Sedang Menyelaraskan...' : 'Unduh & Selaraskan dari Cloud'}</span>
-            </button>
+            <div className="text-base font-black text-white font-mono">
+              {records.length.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Master e-RDKK Aktif</div>
           </div>
 
-          {/* Action 2: Push Local Data (Upload Backup) */}
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-black uppercase text-blue-400 tracking-wider">PUSH DATABASE (UNGGAH MASAL)</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Mengirim dan menimpa database cloud dengan data yang ada di lokal saat ini. Berguna setelah Anda melakukan impor Excel massal di Device A untuk langsung mencadangkan seluruh data Anda ke Cloud.
-              </p>
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-teal-400 uppercase tracking-wider">
+              sipupuk_wilayah
             </div>
-            <button
-              onClick={onPushCloudData}
-              disabled={isSyncing || isPushing}
-              className={`w-full py-2.5 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
-                isPushing
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              <Upload className={`w-4 h-4 ${isPushing ? 'animate-pulse' : ''}`} />
-              <span>{isPushing ? 'Sedang Mengunggah...' : 'Unggah Semua Data Lokal ke Cloud'}</span>
-            </button>
+            <div className="text-base font-black text-white font-mono">
+              {registeredWilayah.length.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Kecamatan Terdaftar</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">
+              sipupuk_desa
+            </div>
+            <div className="text-base font-black text-white font-mono">
+              {registeredDesaCount.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Master Desa Aktif</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">
+              sipupuk_kartu_tani
+            </div>
+            <div className="text-base font-black text-white font-mono">
+              {kartuTaniCount.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Trx Kartu Tani</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider">
+              sipupuk_ipubers
+            </div>
+            <div className="text-base font-black text-white font-mono">
+              {ipubersCount.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Trx i-Pubers</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+            <div className="text-[10px] font-bold text-purple-400 uppercase tracking-wider">
+              sipupuk_users
+            </div>
+            <div className="text-base font-black text-white font-mono">
+              {users.length.toLocaleString('id-ID')}
+            </div>
+            <div className="text-[10px] text-slate-400">Akun & Hak Akses</div>
           </div>
         </div>
       </div>
