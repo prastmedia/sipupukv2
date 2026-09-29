@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Database,
   FileSpreadsheet,
+  RefreshCw,
 } from 'lucide-react';
 import { authenticateUser } from '../utils/auth';
 import { UserAccount } from '../types/fertilizer';
@@ -21,16 +22,25 @@ import { getAllKnownKabupatenList } from '../utils/wilayahUtils';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
+  availableKabupatens?: string[];
+  isSyncing?: boolean;
+  isCloudConnected?: boolean;
+  totalCloudRecords?: number;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({
+  onLoginSuccess,
+  availableKabupatens,
+  isSyncing = false,
+  isCloudConnected = false,
+  totalCloudRecords = 0,
+}) => {
   const [knownKabupatens, setKnownKabupatens] = useState<string[]>(() =>
-    getAllKnownKabupatenList()
+    availableKabupatens && availableKabupatens.length > 0
+      ? availableKabupatens
+      : getAllKnownKabupatenList()
   );
-  const [selectedKabupaten, setSelectedKabupaten] = useState<string>(() => {
-    const list = getAllKnownKabupatenList();
-    return list.length > 0 ? list[0] : 'ALL';
-  });
+  const [selectedKabupaten, setSelectedKabupaten] = useState<string>('ALL');
   const [isCustomKabupaten, setIsCustomKabupaten] = useState(false);
   const [customKabupatenInput, setCustomKabupatenInput] = useState('');
 
@@ -41,12 +51,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    const list = getAllKnownKabupatenList();
+    const list =
+      availableKabupatens && availableKabupatens.length > 0
+        ? availableKabupatens
+        : getAllKnownKabupatenList();
     setKnownKabupatens(list);
-    if (list.length === 0) {
-      setSelectedKabupaten('ALL');
+    if (list.length === 1 && selectedKabupaten === 'ALL' && username !== 'pihc_klt') {
+      setSelectedKabupaten(list[0]);
     }
-  }, []);
+  }, [availableKabupatens, totalCloudRecords]);
 
   const activeKabupatenTarget = isCustomKabupaten
     ? customKabupatenInput.trim()
@@ -116,13 +129,46 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </span>
             </div>
 
-            <div className="mb-5">
+            <div className="mb-4">
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
                 Masuk ke Sistem
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Pilih wilayah kerja kabupaten dan masukkan kredensial akun petugas Anda.
               </p>
+            </div>
+
+            {/* Automatic Firestore -> LocalStorage Sync Banner */}
+            <div
+              className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-center justify-between gap-2 transition ${
+                isSyncing
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : isCloudConnected
+                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
+                  : 'bg-slate-100 border-slate-200 text-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {isSyncing ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
+                ) : (
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isCloudConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                    }`}
+                  />
+                )}
+                <span className="truncate">
+                  {isSyncing
+                    ? 'Memuat otomatis database dari Cloud Firestore ke LocalStorage...'
+                    : isCloudConnected
+                    ? `Database Firestore → LocalStorage Sinkron Otomatis (${totalCloudRecords.toLocaleString('id-ID')} Data)`
+                    : 'Menghubungkan ke Database Pusat Firestore...'}
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
+                Real-Time
+              </span>
             </div>
 
             {/* Error Message */}

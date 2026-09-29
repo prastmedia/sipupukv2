@@ -207,17 +207,20 @@ export function getStoredMasterRecords(): PetaniRecord[] | null {
 }
 
 /**
- * Saves all master records to localStorage.
+ * Saves all master records to localStorage (with safe fallback to IndexedDB when >5MB quota is reached).
  */
 export function saveStoredMasterRecords(records: PetaniRecord[]): void {
+  if (records.length > 0) {
+    // If user imported or added new data, reset the cleared flag immediately
+    setDatabaseClearedFlag(false);
+  }
   try {
     localStorage.setItem(LOCAL_STORAGE_RECORDS_KEY, JSON.stringify(records));
-    if (records.length > 0) {
-      // If user imported or added new data, reset the cleared flag
-      setDatabaseClearedFlag(false);
-    }
   } catch (err) {
-    console.warn('Error saving master records to localStorage:', err);
+    console.warn('localStorage quota reached for master records (stored in IndexedDB & Firestore instead):', err);
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_RECORDS_KEY);
+    } catch (_) {}
   }
 }
 

@@ -2,7 +2,8 @@ import * as XLSX from 'xlsx';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { resolveKiosName } from './kiosUtils';
 import { resolvePoktanName } from './poktanUtils';
-import { isDatabaseCleared } from './wilayahUtils';
+import { isDatabaseCleared, setDatabaseClearedFlag } from './wilayahUtils';
+import { saveKartuTaniToDB, saveIpubersToDB } from './dbStorage';
 
 export const STORAGE_KEY_KARTU_TANI = 'si_pupuk_transaksi_kartu_tani_v1';
 export const STORAGE_KEY_IPUBERS = 'si_pupuk_transaksi_ipubers_v1';
@@ -87,10 +88,17 @@ export const getStoredTransaksiKartuTani = (): TransaksiKartuTani[] => {
 };
 
 export const saveStoredTransaksiKartuTani = (records: TransaksiKartuTani[]): void => {
+  if (records.length > 0) {
+    setDatabaseClearedFlag(false);
+  }
+  saveKartuTaniToDB(records).catch(() => {});
   try {
     localStorage.setItem(STORAGE_KEY_KARTU_TANI, JSON.stringify(records));
   } catch (e) {
-    console.warn('Failed to save Transaksi Kartu Tani to localStorage:', e);
+    console.warn('localStorage quota reached for Kartu Tani (stored in IndexedDB & Firestore instead):', e);
+    try {
+      localStorage.removeItem(STORAGE_KEY_KARTU_TANI);
+    } catch (_) {}
   }
 };
 
@@ -113,10 +121,17 @@ export const getStoredTransaksiIpubers = (): TransaksiIpubers[] => {
 };
 
 export const saveStoredTransaksiIpubers = (records: TransaksiIpubers[]): void => {
+  if (records.length > 0) {
+    setDatabaseClearedFlag(false);
+  }
+  saveIpubersToDB(records).catch(() => {});
   try {
     localStorage.setItem(STORAGE_KEY_IPUBERS, JSON.stringify(records));
   } catch (e) {
-    console.warn('Failed to save Transaksi Ipubers to localStorage:', e);
+    console.warn('localStorage quota reached for i-Pubers (stored in IndexedDB & Firestore instead):', e);
+    try {
+      localStorage.removeItem(STORAGE_KEY_IPUBERS);
+    } catch (_) {}
   }
 };
 

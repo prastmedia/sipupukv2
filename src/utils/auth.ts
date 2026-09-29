@@ -29,6 +29,15 @@ export function recordDeletedUsername(username: string): void {
   } catch (_) {}
 }
 
+export function saveDeletedUsernames(usernames: string[]): void {
+  try {
+    const clean = Array.from(
+      new Set((usernames || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))
+    );
+    localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(clean));
+  } catch (_) {}
+}
+
 export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
   canViewDashboard: true,
   canViewAudit: true,

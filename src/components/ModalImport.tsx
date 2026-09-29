@@ -24,6 +24,8 @@ interface ModalImportProps {
   onImportComplete: (records: PetaniRecord[], replaceMode: boolean) => void;
   registeredWilayah?: RegisteredWilayah[];
   registeredDesa?: RegisteredDesa[];
+  defaultKabupaten?: string;
+  defaultKecamatan?: string;
 }
 
 export const ModalImport: React.FC<ModalImportProps> = ({
@@ -32,6 +34,8 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   onImportComplete,
   registeredWilayah = [],
   registeredDesa = [],
+  defaultKabupaten = '',
+  defaultKecamatan = '',
 }) => {
   // Available registered Kabupatens
   const registeredKabupatens = useMemo(() => {
@@ -42,27 +46,43 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
   const [namaKabupaten, setNamaKabupaten] = useState<string>(() => registeredKabupatens[0] || '');
 
+  // Auto update selected kabupaten when registeredKabupatens changes or modal opens
+  React.useEffect(() => {
+    if (registeredKabupatens.length > 0) {
+      if (!namaKabupaten || !registeredKabupatens.includes(namaKabupaten)) {
+        const matchDefault = registeredKabupatens.find(
+          (k) => k.toLowerCase() === (defaultKabupaten || '').trim().toLowerCase()
+        );
+        setNamaKabupaten(matchDefault || registeredKabupatens[0]);
+      }
+    }
+  }, [registeredKabupatens, namaKabupaten, defaultKabupaten, isOpen]);
+
   // Available registered Kecamatans under selected Kabupaten
   const registeredKecamatans = useMemo(() => {
-    if (!namaKabupaten) return [];
+    const activeKab = namaKabupaten || registeredKabupatens[0] || '';
+    if (!activeKab) return [];
     return Array.from(
       new Set(
         registeredWilayah
-          .filter((w) => w.namaKabupaten.trim().toLowerCase() === namaKabupaten.trim().toLowerCase())
+          .filter((w) => w.namaKabupaten.trim().toLowerCase() === activeKab.trim().toLowerCase())
           .map((w) => w.namaKecamatan.trim())
           .filter(Boolean)
       )
     ).sort();
-  }, [registeredWilayah, namaKabupaten]);
+  }, [registeredWilayah, namaKabupaten, registeredKabupatens]);
 
   const [namaKecamatan, setNamaKecamatan] = useState<string>(() => registeredKecamatans[0] || '');
 
   // Auto update selected kecamatan when kabupaten changes
   React.useEffect(() => {
-    if (registeredKecamatans.length > 0 && !registeredKecamatans.includes(namaKecamatan)) {
-      setNamaKecamatan(registeredKecamatans[0]);
+    if (registeredKecamatans.length > 0 && (!namaKecamatan || !registeredKecamatans.includes(namaKecamatan))) {
+      const matchDefaultKec = registeredKecamatans.find(
+        (k) => k.toLowerCase() === (defaultKecamatan || '').trim().toLowerCase()
+      );
+      setNamaKecamatan(matchDefaultKec || registeredKecamatans[0]);
     }
-  }, [registeredKecamatans, namaKecamatan]);
+  }, [registeredKecamatans, namaKecamatan, defaultKecamatan, isOpen]);
 
   const [file, setFile] = useState<File | null>(null);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
@@ -97,7 +117,9 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     const selected = e.target.files?.[0];
     if (!selected) return;
     setFile(selected);
-    await processFile(selected, namaKabupaten, namaKecamatan);
+    const effectiveKab = namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || '';
+    const effectiveKec = namaKecamatan.trim() || registeredKecamatans[0] || defaultKecamatan || '';
+    await processFile(selected, effectiveKab, effectiveKec);
   };
 
   const handleKabupatenChange = (val: string) => {
@@ -127,10 +149,13 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   const handleConfirmImport = () => {
     if (previewRecords.length === 0) return;
 
+    const fallbackKab = namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang';
+    const fallbackKec = namaKecamatan.trim() || registeredKecamatans[0] || defaultKecamatan || 'Kecamatan Umum';
+
     // Enforce registered Wilayah lookup and Kode Desa lookup
     const finalizedRecords = previewRecords.map((r) => {
-      const targetKab = (r.kabupaten || namaKabupaten.trim() || 'Kabupaten Belum Ditentukan').trim();
-      const targetKec = (r.kecamatan || namaKecamatan.trim() || 'Kecamatan Belum Ditentukan').trim();
+      const targetKab = (r.kabupaten || fallbackKab).trim();
+      const targetKec = (r.kecamatan || fallbackKec).trim();
 
       // Lookup Desa by Kode Desa if available
       let resolvedKodeDesa = r.kodeDesa || '';

@@ -5,11 +5,14 @@
  */
 
 import { PetaniRecord } from '../types/fertilizer';
+import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 
 const DB_NAME = 'si_pupuk_database_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'app_state';
 const RECORDS_KEY = 'master_petani_records';
+const KARTU_TANI_IDB_KEY = 'transaksi_kartu_tani_records';
+const IPUBERS_IDB_KEY = 'transaksi_ipubers_records';
 const LEGACY_LOCAL_STORAGE_KEY = 'si_pupuk_master_data_v1';
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -166,3 +169,82 @@ export async function clearMasterRecordsFromDB(): Promise<void> {
     } catch (_) {}
   }
 }
+
+export async function saveKartuTaniToDB(records: TransaksiKartuTani[]): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      store.put(records, KARTU_TANI_IDB_KEY);
+      transaction.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      transaction.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function loadKartuTaniFromDB(): Promise<TransaksiKartuTani[] | null> {
+  try {
+    const db = await openDatabase();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORE_NAME, 'readonly');
+      const store = transaction.objectStore(STORE_NAME);
+      const req = store.get(KARTU_TANI_IDB_KEY);
+      req.onsuccess = () => {
+        resolve(Array.isArray(req.result) ? req.result : null);
+      };
+      req.onerror = () => resolve(null);
+      transaction.oncomplete = () => db.close();
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveIpubersToDB(records: TransaksiIpubers[]): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      store.put(records, IPUBERS_IDB_KEY);
+      transaction.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      transaction.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function loadIpubersFromDB(): Promise<TransaksiIpubers[] | null> {
+  try {
+    const db = await openDatabase();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORE_NAME, 'readonly');
+      const store = transaction.objectStore(STORE_NAME);
+      const req = store.get(IPUBERS_IDB_KEY);
+      req.onsuccess = () => {
+        resolve(Array.isArray(req.result) ? req.result : null);
+      };
+      req.onerror = () => resolve(null);
+      transaction.oncomplete = () => db.close();
+    });
+  } catch {
+    return null;
+  }
+}
+

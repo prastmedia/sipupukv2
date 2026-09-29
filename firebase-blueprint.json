@@ -78,9 +78,22 @@
         "role": { "type": "string" }
       },
       "required": ["id", "username", "role"]
+    },
+    "CentralStoreDoc": {
+      "title": "CentralStoreDoc",
+      "description": "Centralized real-time store manifest and chunked domain documents",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "number" },
+        "updatedByClient": { "type": "string" }
+      }
     }
   },
   "firestore": {
+    "/app_central_store/{docId}": {
+      "schema": "CentralStoreDoc",
+      "description": "Centralized real-time database manifest and chunks"
+    },
     "/petani_records/{recordId}": {
       "schema": "PetaniRecord",
       "description": "Master farmer records collection"
