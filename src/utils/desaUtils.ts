@@ -13,40 +13,31 @@ export interface RegisteredDesa {
 
 export const LOCAL_STORAGE_DESA_KEY = 'si_pupuk_registered_desa_v1';
 
+// Pure in-memory mirror backed by Firebase Firestore
+let memoryDesaList: RegisteredDesa[] = [];
+
 /**
- * Loads stored master desa list from localStorage.
+ * Loads stored master desa list from in-memory Firebase mirror.
  */
 export function getStoredDesaList(): RegisteredDesa[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_DESA_KEY);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (err) {
-    console.warn('Error reading registered desa list from localStorage:', err);
-  }
-  return [];
+  return [...memoryDesaList];
 }
 
 /**
- * Saves master desa list to localStorage.
+ * Updates in-memory master desa list mirror.
  */
 export function saveStoredDesaList(list: RegisteredDesa[]): void {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_DESA_KEY, JSON.stringify(list));
-  } catch (err) {
-    console.warn('Error saving registered desa list to localStorage:', err);
-  }
+  memoryDesaList = Array.isArray(list) ? [...list] : [];
 }
 
 /**
- * Adds a new desa to master desa list in localStorage.
+ * Adds a new desa to master desa list.
  */
-export function addRegisteredDesa(entry: RegisteredDesa): RegisteredDesa[] {
-  const currentList = getStoredDesaList();
+export function addRegisteredDesa(
+  entry: RegisteredDesa,
+  baseList?: RegisteredDesa[]
+): RegisteredDesa[] {
+  const currentList = baseList ? [...baseList] : [...memoryDesaList];
   const cleanKode = (entry.kodeDesa || '').trim();
   const cleanNama = (entry.namaDesa || '').trim();
   const cleanKab = (entry.namaKabupaten || '').trim();
@@ -54,7 +45,6 @@ export function addRegisteredDesa(entry: RegisteredDesa): RegisteredDesa[] {
 
   if (!cleanKode || !cleanNama) return currentList;
 
-  // Deduplicate by kodeDesa or (kabupaten + kecamatan + namaDesa)
   const existingIndex = currentList.findIndex(
     (d) =>
       d.kodeDesa.trim().toLowerCase() === cleanKode.toLowerCase() &&
@@ -77,18 +67,19 @@ export function addRegisteredDesa(entry: RegisteredDesa): RegisteredDesa[] {
     updatedList = [...currentList, updatedEntry];
   }
 
-  saveStoredDesaList(updatedList);
+  memoryDesaList = updatedList;
   return updatedList;
 }
 
 /**
- * Removes a desa by kodeDesa & namaKabupaten from localStorage.
+ * Removes a desa by kodeDesa & namaKabupaten.
  */
 export function removeRegisteredDesa(
   kodeDesa: string,
-  namaKabupaten?: string
+  namaKabupaten?: string,
+  baseList?: RegisteredDesa[]
 ): RegisteredDesa[] {
-  const currentList = getStoredDesaList();
+  const currentList = baseList ? [...baseList] : [...memoryDesaList];
   const cleanKode = (kodeDesa || '').trim().toLowerCase();
   const cleanKab = (namaKabupaten || '').trim().toLowerCase();
 
@@ -98,7 +89,7 @@ export function removeRegisteredDesa(
     return !(matchKode && matchKab);
   });
 
-  saveStoredDesaList(updated);
+  memoryDesaList = updated;
   return updated;
 }
 

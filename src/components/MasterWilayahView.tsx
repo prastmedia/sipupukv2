@@ -56,7 +56,8 @@ interface MasterWilayahViewProps {
   registeredDesa?: RegisteredDesa[];
   onAddDesa?: (entry: RegisteredDesa) => void;
   onRemoveDesa?: (kodeDesa: string, kabupaten?: string) => void;
-  onSaveDesaList?: (list: RegisteredDesa[]) => void;
+  onSaveDesaList?: (list: RegisteredDesa[], updatedWilayah?: RegisteredWilayah[]) => void;
+  onSaveWilayahList?: (list: RegisteredWilayah[]) => void;
   allRecords: PetaniRecord[];
   scopedRecords: PetaniRecord[];
   allKartuTani: TransaksiKartuTani[];
@@ -80,6 +81,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   onAddDesa,
   onRemoveDesa,
   onSaveDesaList,
+  onSaveWilayahList,
   allRecords,
   scopedRecords,
   allKartuTani,
@@ -161,21 +163,25 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
       }
     });
 
+    const updatedWilayah = getStoredWilayahList();
     if (onSaveDesaList) {
-      onSaveDesaList(current);
+      onSaveDesaList(current, updatedWilayah);
     } else if (onAddDesa) {
       previewDesaList.forEach((d) => onAddDesa(d));
+    }
+    if (onSaveWilayahList) {
+      onSaveWilayahList(updatedWilayah);
     }
 
     setPreviewDesaList([]);
     if (desaFileInputRef.current) desaFileInputRef.current.value = '';
-    showToast(`Berhasil mengimpor ${count} Master Nama Desa dan mendaftarkan Wilayah (Kabupaten & Kecamatan) otomatis!`);
+    showToast(`Berhasil mengimpor ${count} Master Nama Desa dan menyinkronkan ke Firebase Cloud!`);
   };
 
   // Detect and auto-register unregistered kabupatens and kecamatans from Master Desa entries
   const handleSyncWilayahFromDesa = () => {
     let addedCount = 0;
-    const currentList = getStoredWilayahList();
+    const currentList = [...registeredWilayah];
     const existingSet = new Set(
       currentList.map((w) => `${w.namaKabupaten.trim().toLowerCase()}|${w.namaKecamatan.trim().toLowerCase()}`)
     );
@@ -198,7 +204,8 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     if (toAdd.length > 0) {
       const merged = [...currentList, ...toAdd];
       saveStoredWilayahList(merged);
-      showToast(`Berhasil mengambil & mendaftarkan ${addedCount} Wilayah (Kabupaten & Kecamatan) dari Master Nama Desa!`);
+      onSaveWilayahList?.(merged);
+      showToast(`Berhasil mendaftarkan & menyinkronkan ${addedCount} Wilayah ke Firebase Cloud!`);
     } else {
       showToast('Seluruh Kabupaten & Kecamatan dari Master Nama Desa sudah terdaftar lengkap di Registrasi Wilayah.');
     }
@@ -413,7 +420,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   // Detect and auto-register unregistered kabupatens and kecamatans from records
   const handleAutoRegisterFromRecords = () => {
     let addedCount = 0;
-    const currentList = getStoredWilayahList();
+    const currentList = [...registeredWilayah];
     const existingSet = new Set(
       currentList.map((w) => `${w.namaKabupaten.toLowerCase()}|${w.namaKecamatan.toLowerCase()}`)
     );
@@ -436,7 +443,8 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     if (toAdd.length > 0) {
       const merged = [...currentList, ...toAdd];
       saveStoredWilayahList(merged);
-      showToast(`Berhasil menyinkronkan & mendaftarkan ${addedCount} kecamatan baru dari master data!`);
+      onSaveWilayahList?.(merged);
+      showToast(`Berhasil menyinkronkan & mendaftarkan ${addedCount} kecamatan baru ke Firebase Cloud!`);
     } else {
       showToast('Seluruh wilayah pada master data e-RDKK sudah sinkron dan terdaftar lengkap.');
     }
@@ -449,18 +457,18 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     const cleanKec = newKecamatanName.trim();
 
     if (!cleanKab) {
-      alert('Nama Kabupaten wajib diisi.');
+      showToast('Nama Kabupaten wajib diisi.');
       return;
     }
     if (!cleanKec) {
-      alert('Nama Kecamatan pertama wajib diisi.');
+      showToast('Nama Kecamatan pertama wajib diisi.');
       return;
     }
 
     onAddKabupatenKecamatan(cleanKab, cleanKec);
     setNewKabupatenName('');
     setNewKecamatanName('');
-    showToast(`Kabupaten ${cleanKab} dengan Kecamatan ${cleanKec} berhasil didaftarkan!`);
+    showToast(`Kabupaten ${cleanKab} dengan Kecamatan ${cleanKec} berhasil didaftarkan ke Firebase Cloud!`);
   };
 
   // Form submit: Add new Kecamatan to existing Kabupaten
@@ -470,17 +478,17 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     const cleanKec = childKecamatanName.trim();
 
     if (!targetKab) {
-      alert('Pilih Kabupaten induk terlebih dahulu.');
+      showToast('Pilih Kabupaten induk terlebih dahulu.');
       return;
     }
     if (!cleanKec) {
-      alert('Nama Kecamatan wajib diisi.');
+      showToast('Nama Kecamatan wajib diisi.');
       return;
     }
 
-    addRegisteredKecamatan(targetKab, cleanKec);
+    onAddKabupatenKecamatan(targetKab, cleanKec);
     setChildKecamatanName('');
-    showToast(`Kecamatan ${cleanKec} berhasil ditambahkan ke ${targetKab}!`);
+    showToast(`Kecamatan ${cleanKec} berhasil ditambahkan ke ${targetKab} & disinkronkan ke Firebase Cloud!`);
   };
 
   // Filtered users for Matrix (using deduplicated sanitizedUsers)

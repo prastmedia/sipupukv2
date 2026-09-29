@@ -140,20 +140,21 @@ function packIntoChunks<T>(
 // ==================== CENTRAL STORE COLLECTIONS & TYPES ====================
 const CENTRAL_STORE_COLLECTION = 'app_central_store';
 const MANIFEST_DOC_ID = 'manifest';
-const CENTRAL_SYNC_VERSION_KEY = 'si_pupuk_central_sync_version_v1';
 
-function markCentralSyncVersion(ver: number): void {
-  try {
-    localStorage.setItem(CENTRAL_SYNC_VERSION_KEY, String(ver));
-  } catch (_) {}
+let memorySyncVersion = 0;
+let lastGeneratedTimestamp = 0;
+
+/**
+ * Generates a strictly monotonic timestamp so even multiple writes within 1ms have unique versions
+ */
+function nextVersionTimestamp(): number {
+  const now = Date.now();
+  lastGeneratedTimestamp = now > lastGeneratedTimestamp ? now : lastGeneratedTimestamp + 1;
+  return lastGeneratedTimestamp;
 }
 
-function hasCentralSyncVersion(): boolean {
-  try {
-    return Boolean(localStorage.getItem(CENTRAL_SYNC_VERSION_KEY));
-  } catch {
-    return false;
-  }
+function markCentralSyncVersion(ver: number): void {
+  memorySyncVersion = ver;
 }
 
 // Legacy collection names (used for automatic migration if central store is not initialized yet)
@@ -301,7 +302,7 @@ export async function syncPetaniToCloud(
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.petaniVersion = now;
 
       const chunkCount = await writeDomainChunks('petani', records, now);
@@ -335,7 +336,7 @@ export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Prom
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.wilayahVersion = now;
 
       await setDoc(
@@ -356,26 +357,35 @@ export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Prom
   });
 }
 
-export async function syncDesaToCloud(desaList: RegisteredDesa[]): Promise<void> {
+export async function syncDesaToCloud(
+  desaList: RegisteredDesa[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.desaVersion = now;
 
       const chunkCount = await writeDomainChunks('desa', desaList, now);
-      await setDoc(
-        doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID),
-        {
-          version: now,
-          updatedAt: now,
-          deviceId: CLIENT_DEVICE_ID,
-          desaVersion: now,
-          desaChunks: chunkCount,
-          desaTotal: desaList.length,
-        },
-        { merge: true }
-      );
+      const manifestUpdate: Record<string, any> = {
+        version: now,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        desaVersion: now,
+        desaChunks: chunkCount,
+        desaTotal: desaList.length,
+      };
+
+      if (updatedWilayah) {
+        clientDomainVersions.wilayahVersion = now;
+        manifestUpdate.wilayahVersion = now;
+        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
+      }
+
+      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
+        merge: true,
+      });
       markCentralSyncVersion(now);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
@@ -383,26 +393,35 @@ export async function syncDesaToCloud(desaList: RegisteredDesa[]): Promise<void>
   });
 }
 
-export async function syncKartuTaniToCloud(records: TransaksiKartuTani[]): Promise<void> {
+export async function syncKartuTaniToCloud(
+  records: TransaksiKartuTani[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.kartuTaniVersion = now;
 
       const chunkCount = await writeDomainChunks('kartu_tani', records, now);
-      await setDoc(
-        doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID),
-        {
-          version: now,
-          updatedAt: now,
-          deviceId: CLIENT_DEVICE_ID,
-          kartuTaniVersion: now,
-          kartuTaniChunks: chunkCount,
-          kartuTaniTotal: records.length,
-        },
-        { merge: true }
-      );
+      const manifestUpdate: Record<string, any> = {
+        version: now,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        kartuTaniVersion: now,
+        kartuTaniChunks: chunkCount,
+        kartuTaniTotal: records.length,
+      };
+
+      if (updatedWilayah) {
+        clientDomainVersions.wilayahVersion = now;
+        manifestUpdate.wilayahVersion = now;
+        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
+      }
+
+      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
+        merge: true,
+      });
       markCentralSyncVersion(now);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
@@ -410,26 +429,35 @@ export async function syncKartuTaniToCloud(records: TransaksiKartuTani[]): Promi
   });
 }
 
-export async function syncIpubersToCloud(records: TransaksiIpubers[]): Promise<void> {
+export async function syncIpubersToCloud(
+  records: TransaksiIpubers[],
+  updatedWilayah?: RegisteredWilayah[]
+): Promise<void> {
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.ipubersVersion = now;
 
       const chunkCount = await writeDomainChunks('ipubers', records, now);
-      await setDoc(
-        doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID),
-        {
-          version: now,
-          updatedAt: now,
-          deviceId: CLIENT_DEVICE_ID,
-          ipubersVersion: now,
-          ipubersChunks: chunkCount,
-          ipubersTotal: records.length,
-        },
-        { merge: true }
-      );
+      const manifestUpdate: Record<string, any> = {
+        version: now,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        ipubersVersion: now,
+        ipubersChunks: chunkCount,
+        ipubersTotal: records.length,
+      };
+
+      if (updatedWilayah) {
+        clientDomainVersions.wilayahVersion = now;
+        manifestUpdate.wilayahVersion = now;
+        manifestUpdate.wilayahList = sanitizeForFirestore(updatedWilayah);
+      }
+
+      await setDoc(doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID), manifestUpdate, {
+        merge: true,
+      });
       markCentralSyncVersion(now);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
@@ -444,7 +472,7 @@ export async function syncUsersToCloud(
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
       clientDomainVersions.usersVersion = now;
 
       const cleanUsers = deduplicateUsers(usersList).filter(
@@ -483,7 +511,7 @@ export async function syncFullStateToCloud(payload: {
   return enqueueCloudWrite(async () => {
     const path = `${CENTRAL_STORE_COLLECTION}/${MANIFEST_DOC_ID}`;
     try {
-      const now = Date.now();
+      const now = nextVersionTimestamp();
 
       clientDomainVersions.petaniVersion = now;
       clientDomainVersions.wilayahVersion = now;
@@ -541,7 +569,7 @@ export async function syncFullStateToCloud(payload: {
 // ==================== REAL-TIME CENTRALIZED SUBSCRIPTION ====================
 
 export interface CentralStoreCallbacks {
-  getLocalFallbackState: () => Promise<{
+  getLocalFallbackState?: () => Promise<{
     records: PetaniRecord[];
     wilayahList: RegisteredWilayah[];
     desaList: RegisteredDesa[];
@@ -565,13 +593,9 @@ export interface CentralStoreCallbacks {
 }
 
 /**
- * Helper to merge local + legacy + remote states when bootstrapping or rescuing pre-migration data
+ * Initializes the central store on Firestore from any existing legacy Firestore collections if manifest does not exist yet.
  */
-async function bootstrapOrRescueCentralState(
-  callbacks: CentralStoreCallbacks,
-  existingManifest?: CentralSyncManifest
-): Promise<void> {
-  const localState = await callbacks.getLocalFallbackState();
+async function bootstrapCentralStateFromFirestore(callbacks: CentralStoreCallbacks): Promise<void> {
   const [
     legacyPetani,
     legacyWilayah,
@@ -579,10 +603,6 @@ async function bootstrapOrRescueCentralState(
     legacyKartuTani,
     legacyIpubers,
     legacyUsers,
-    existingPetani,
-    existingDesa,
-    existingKt,
-    existingIp,
   ] = await Promise.all([
     fetchLegacyPetaniRecords(),
     fetchLegacyWilayahList(),
@@ -590,20 +610,10 @@ async function bootstrapOrRescueCentralState(
     fetchLegacyKartuTani(),
     fetchLegacyIpubers(),
     fetchLegacyUsers(),
-    existingManifest ? readDomainChunks<PetaniRecord>('petani', existingManifest.petaniChunks || 0) : Promise.resolve([]),
-    existingManifest ? readDomainChunks<RegisteredDesa>('desa', existingManifest.desaChunks || 0) : Promise.resolve([]),
-    existingManifest
-      ? readDomainChunks<TransaksiKartuTani>('kartu_tani', existingManifest.kartuTaniChunks || 0)
-      : Promise.resolve([]),
-    existingManifest
-      ? readDomainChunks<TransaksiIpubers>('ipubers', existingManifest.ipubersChunks || 0)
-      : Promise.resolve([]),
   ]);
 
   const mergedPetaniMap = new Map<string, PetaniRecord>();
-  localState.records.forEach((r) => r?.id && mergedPetaniMap.set(r.id, r));
   legacyPetani.forEach((r) => r?.id && mergedPetaniMap.set(r.id, r));
-  existingPetani.forEach((r) => r?.id && mergedPetaniMap.set(r.id, r));
   const finalPetani = Array.from(mergedPetaniMap.values());
 
   const mergedWilayah: RegisteredWilayah[] = [];
@@ -623,9 +633,7 @@ async function bootstrapOrRescueCentralState(
     }
   };
 
-  (existingManifest?.wilayahList || []).forEach(addUniqueWilayah);
   legacyWilayah.forEach(addUniqueWilayah);
-  localState.wilayahList.forEach(addUniqueWilayah);
   finalPetani.forEach((r) => {
     if (r.kabupaten && r.kecamatan) {
       addUniqueWilayah({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan });
@@ -645,31 +653,20 @@ async function bootstrapOrRescueCentralState(
       mergedDesa.push(d);
     }
   };
-  existingDesa.forEach(addUniqueDesa);
   legacyDesa.forEach(addUniqueDesa);
-  localState.desaList.forEach(addUniqueDesa);
 
   const mergedKtMap = new Map<string, TransaksiKartuTani>();
-  localState.kartuTaniRecords.forEach((r) => r?.id && mergedKtMap.set(r.id, r));
   legacyKartuTani.forEach((r) => r?.id && mergedKtMap.set(r.id, r));
-  existingKt.forEach((r) => r?.id && mergedKtMap.set(r.id, r));
   const finalKartuTani = Array.from(mergedKtMap.values());
 
   const mergedIpMap = new Map<string, TransaksiIpubers>();
-  localState.ipubersRecords.forEach((r) => r?.id && mergedIpMap.set(r.id, r));
   legacyIpubers.forEach((r) => r?.id && mergedIpMap.set(r.id, r));
-  existingIp.forEach((r) => r?.id && mergedIpMap.set(r.id, r));
   const finalIpubers = Array.from(mergedIpMap.values());
 
-  const delUsers = Array.from(
-    new Set([...(existingManifest?.deletedUsernames || []), ...localState.deletedUsernames])
+  const delUsers = getDeletedUsernames();
+  const finalUsers = deduplicateUsers([...legacyUsers, ...DEFAULT_USERS]).filter(
+    (u) => !delUsers.includes(u.username.trim().toLowerCase())
   );
-  const finalUsers = deduplicateUsers([
-    ...(existingManifest?.usersList || []),
-    ...legacyUsers,
-    ...localState.usersList,
-    ...DEFAULT_USERS,
-  ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
 
   callbacks.onWilayahUpdated(mergedWilayah);
   callbacks.onDesaUpdated(mergedDesa);
@@ -692,7 +689,7 @@ async function bootstrapOrRescueCentralState(
 
 /**
  * Subscribes to the single central manifest document in Firestore.
- * Automatically keeps all devices in real-time sync without manual push/pull or refreshing.
+ * Automatically keeps all browsers and devices in real-time sync without localStorage conflicts.
  */
 export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => void {
   const manifestRef = doc(db, CENTRAL_STORE_COLLECTION, MANIFEST_DOC_ID);
@@ -707,13 +704,13 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
       if (isDestroyed) return;
 
       try {
-        // Case 1: Central manifest does not exist yet on Firestore -> Bootstrap from legacy collections & local storage
+        // Case 1: Central manifest does not exist yet on Firestore server -> Initialize from Firestore legacy collections
         if (!docSnap.exists()) {
           if (docSnap.metadata.fromCache) {
             return;
           }
           callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: true });
-          await bootstrapOrRescueCentralState(callbacks);
+          await bootstrapCentralStateFromFirestore(callbacks);
           if (isDestroyed) return;
           isInitialSnapshot = false;
           callbacks.onSyncStatusChange?.({
@@ -724,83 +721,36 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
           return;
         }
 
-        // Case 2: Central manifest exists
+        // Case 2: Central manifest exists on Firestore (Sole Source of Truth)
         const manifest = docSnap.data() as CentralSyncManifest;
+        const isFirstLoad = isInitialSnapshot;
+        isInitialSnapshot = false;
 
-        // If a local write is actively in progress or this snapshot is an echo of our own tab's write, ignore
-        if (
-          isCloudWriteInProgress() ||
-          (!isInitialSnapshot && manifest.deviceId === CLIENT_DEVICE_ID)
-        ) {
-          isInitialSnapshot = false;
+        // If this snapshot is an echo of our own tab's write (and not initial load), ignore
+        if (!isFirstLoad && manifest.deviceId === CLIENT_DEVICE_ID) {
           callbacks.onSyncStatusChange?.({
             isSyncing: isCloudWriteInProgress(),
             isConnected: true,
-            lastSyncedAt: Date.now(),
+            lastSyncedAt: manifest.updatedAt || Date.now(),
           });
           return;
         }
 
         callbacks.onSyncStatusChange?.({ isSyncing: true, isConnected: true });
 
-        // On initial boot: if remote central store has 0 petani records (and was not explicitly cleared),
-        // OR if this browser has never synced with central store yet and has more local records than remote,
-        // rescue and merge local/legacy data into the central store so zero data is ever lost.
-        if (isInitialSnapshot && !manifest.isCleared) {
-          const remotePetaniTotal = manifest.petaniTotal || 0;
-          if (remotePetaniTotal === 0 || !hasCentralSyncVersion()) {
-            const localState = await callbacks.getLocalFallbackState();
-            let shouldRescue =
-              localState.records.length > remotePetaniTotal ||
-              (!hasCentralSyncVersion() &&
-                (localState.wilayahList.length > (manifest.wilayahList || []).length ||
-                  localState.desaList.length > (manifest.desaTotal || 0) ||
-                  localState.kartuTaniRecords.length > (manifest.kartuTaniTotal || 0) ||
-                  localState.ipubersRecords.length > (manifest.ipubersTotal || 0))) ||
-              (remotePetaniTotal === 0 &&
-                (localState.wilayahList.length > (manifest.wilayahList || []).length ||
-                  localState.desaList.length > (manifest.desaTotal || 0) ||
-                  localState.kartuTaniRecords.length > (manifest.kartuTaniTotal || 0) ||
-                  localState.ipubersRecords.length > (manifest.ipubersTotal || 0)));
-
-            if (!shouldRescue && remotePetaniTotal === 0) {
-              const legacyPetani = await fetchLegacyPetaniRecords();
-              if (legacyPetani.length > 0) {
-                shouldRescue = true;
-              }
-            }
-
-            if (shouldRescue) {
-              await bootstrapOrRescueCentralState(callbacks, manifest);
-              if (isDestroyed) return;
-              isInitialSnapshot = false;
-              callbacks.onSyncStatusChange?.({
-                isSyncing: false,
-                isConnected: true,
-                lastSyncedAt: Date.now(),
-              });
-              return;
-            }
-          }
-        }
-
         // 1. Wilayah Sync (embedded directly in manifest for 0-latency update)
-        if (
-          isInitialSnapshot ||
-          (manifest.wilayahVersion && manifest.wilayahVersion !== clientDomainVersions.wilayahVersion)
-        ) {
-          clientDomainVersions.wilayahVersion = manifest.wilayahVersion || manifest.version || 1;
+        const remoteWilayahVer = manifest.wilayahVersion || manifest.version || 1;
+        if (isFirstLoad || remoteWilayahVer !== clientDomainVersions.wilayahVersion) {
+          clientDomainVersions.wilayahVersion = remoteWilayahVer;
           if (Array.isArray(manifest.wilayahList)) {
             callbacks.onWilayahUpdated(manifest.wilayahList);
           }
         }
 
         // 2. Users Sync (embedded directly in manifest for 0-latency update)
-        if (
-          isInitialSnapshot ||
-          (manifest.usersVersion && manifest.usersVersion !== clientDomainVersions.usersVersion)
-        ) {
-          clientDomainVersions.usersVersion = manifest.usersVersion || manifest.version || 1;
+        const remoteUsersVer = manifest.usersVersion || manifest.version || 1;
+        if (isFirstLoad || remoteUsersVer !== clientDomainVersions.usersVersion) {
+          clientDomainVersions.usersVersion = remoteUsersVer;
           if (Array.isArray(manifest.usersList) && manifest.usersList.length > 0) {
             const delList = Array.isArray(manifest.deletedUsernames)
               ? manifest.deletedUsernames
@@ -815,15 +765,12 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
         // 3. Fetch any chunked domains whose version changed in parallel
         const chunkPromises: Promise<void>[] = [];
 
-        if (
-          isInitialSnapshot ||
-          (manifest.petaniVersion && manifest.petaniVersion !== clientDomainVersions.petaniVersion)
-        ) {
-          const targetVer = manifest.petaniVersion || manifest.version || 1;
+        const remotePetaniVer = manifest.petaniVersion || manifest.version || 1;
+        if (isFirstLoad || remotePetaniVer !== clientDomainVersions.petaniVersion) {
+          clientDomainVersions.petaniVersion = remotePetaniVer;
           chunkPromises.push(
             readDomainChunks<PetaniRecord>('petani', manifest.petaniChunks || 0).then((items) => {
-              if (isDestroyed) return;
-              clientDomainVersions.petaniVersion = targetVer;
+              if (isDestroyed || remotePetaniVer < clientDomainVersions.petaniVersion) return;
               callbacks.onPetaniUpdated(items, Boolean(manifest.isCleared));
 
               // Also auto-ensure any kabupaten/kecamatan in remote petani records are in wilayahList
@@ -858,48 +805,37 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
           );
         }
 
-        if (
-          isInitialSnapshot ||
-          (manifest.desaVersion && manifest.desaVersion !== clientDomainVersions.desaVersion)
-        ) {
-          const targetVer = manifest.desaVersion || manifest.version || 1;
+        const remoteDesaVer = manifest.desaVersion || manifest.version || 1;
+        if (isFirstLoad || remoteDesaVer !== clientDomainVersions.desaVersion) {
+          clientDomainVersions.desaVersion = remoteDesaVer;
           chunkPromises.push(
             readDomainChunks<RegisteredDesa>('desa', manifest.desaChunks || 0).then((items) => {
-              if (isDestroyed) return;
-              clientDomainVersions.desaVersion = targetVer;
+              if (isDestroyed || remoteDesaVer < clientDomainVersions.desaVersion) return;
               callbacks.onDesaUpdated(items);
             })
           );
         }
 
-        if (
-          isInitialSnapshot ||
-          (manifest.kartuTaniVersion &&
-            manifest.kartuTaniVersion !== clientDomainVersions.kartuTaniVersion)
-        ) {
-          const targetVer = manifest.kartuTaniVersion || manifest.version || 1;
+        const remoteKtVer = manifest.kartuTaniVersion || manifest.version || 1;
+        if (isFirstLoad || remoteKtVer !== clientDomainVersions.kartuTaniVersion) {
+          clientDomainVersions.kartuTaniVersion = remoteKtVer;
           chunkPromises.push(
             readDomainChunks<TransaksiKartuTani>('kartu_tani', manifest.kartuTaniChunks || 0).then(
               (items) => {
-                if (isDestroyed) return;
-                clientDomainVersions.kartuTaniVersion = targetVer;
+                if (isDestroyed || remoteKtVer < clientDomainVersions.kartuTaniVersion) return;
                 callbacks.onKartuTaniUpdated(items);
               }
             )
           );
         }
 
-        if (
-          isInitialSnapshot ||
-          (manifest.ipubersVersion &&
-            manifest.ipubersVersion !== clientDomainVersions.ipubersVersion)
-        ) {
-          const targetVer = manifest.ipubersVersion || manifest.version || 1;
+        const remoteIpVer = manifest.ipubersVersion || manifest.version || 1;
+        if (isFirstLoad || remoteIpVer !== clientDomainVersions.ipubersVersion) {
+          clientDomainVersions.ipubersVersion = remoteIpVer;
           chunkPromises.push(
             readDomainChunks<TransaksiIpubers>('ipubers', manifest.ipubersChunks || 0).then(
               (items) => {
-                if (isDestroyed) return;
-                clientDomainVersions.ipubersVersion = targetVer;
+                if (isDestroyed || remoteIpVer < clientDomainVersions.ipubersVersion) return;
                 callbacks.onIpubersUpdated(items);
               }
             )
@@ -911,7 +847,6 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
         }
 
         markCentralSyncVersion(manifest.version || Date.now());
-        isInitialSnapshot = false;
         callbacks.onSyncStatusChange?.({
           isSyncing: false,
           isConnected: true,

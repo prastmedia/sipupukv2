@@ -138,7 +138,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </p>
             </div>
 
-            {/* Automatic Firestore -> LocalStorage Sync Banner */}
+            {/* Automatic Real-Time Firebase Cloud Firestore Status Banner */}
             <div
               className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-center justify-between gap-2 transition ${
                 isSyncing
@@ -160,14 +160,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 )}
                 <span className="truncate">
                   {isSyncing
-                    ? 'Memuat otomatis database dari Cloud Firestore ke LocalStorage...'
+                    ? 'Memuat database utama secara real-time dari Firebase Cloud Firestore...'
                     : isCloudConnected
-                    ? `Database Firestore → LocalStorage Sinkron Otomatis (${totalCloudRecords.toLocaleString('id-ID')} Data)`
-                    : 'Menghubungkan ke Database Pusat Firestore...'}
+                    ? `Database Utama Firebase Cloud Aktif (${totalCloudRecords.toLocaleString('id-ID')} Data)`
+                    : 'Menghubungkan ke Database Utama Firebase Firestore...'}
                 </span>
               </div>
               <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
-                Real-Time
+                Real-Time Cloud
               </span>
             </div>
 

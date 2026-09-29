@@ -44,19 +44,24 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     ).sort();
   }, [registeredWilayah]);
 
-  const [namaKabupaten, setNamaKabupaten] = useState<string>(() => registeredKabupatens[0] || '');
+  const [isCustomWilayah, setIsCustomWilayah] = useState<boolean>(false);
+  const [namaKabupaten, setNamaKabupaten] = useState<string>(
+    () => registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang'
+  );
 
   // Auto update selected kabupaten when registeredKabupatens changes or modal opens
   React.useEffect(() => {
-    if (registeredKabupatens.length > 0) {
+    if (!isCustomWilayah && registeredKabupatens.length > 0) {
       if (!namaKabupaten || !registeredKabupatens.includes(namaKabupaten)) {
         const matchDefault = registeredKabupatens.find(
           (k) => k.toLowerCase() === (defaultKabupaten || '').trim().toLowerCase()
         );
         setNamaKabupaten(matchDefault || registeredKabupatens[0]);
       }
+    } else if (!namaKabupaten && defaultKabupaten) {
+      setNamaKabupaten(defaultKabupaten);
     }
-  }, [registeredKabupatens, namaKabupaten, defaultKabupaten, isOpen]);
+  }, [registeredKabupatens, namaKabupaten, defaultKabupaten, isOpen, isCustomWilayah]);
 
   // Available registered Kecamatans under selected Kabupaten
   const registeredKecamatans = useMemo(() => {
@@ -72,17 +77,25 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     ).sort();
   }, [registeredWilayah, namaKabupaten, registeredKabupatens]);
 
-  const [namaKecamatan, setNamaKecamatan] = useState<string>(() => registeredKecamatans[0] || '');
+  const [namaKecamatan, setNamaKecamatan] = useState<string>(
+    () => registeredKecamatans[0] || defaultKecamatan || ''
+  );
 
   // Auto update selected kecamatan when kabupaten changes
   React.useEffect(() => {
-    if (registeredKecamatans.length > 0 && (!namaKecamatan || !registeredKecamatans.includes(namaKecamatan))) {
+    if (
+      !isCustomWilayah &&
+      registeredKecamatans.length > 0 &&
+      (!namaKecamatan || !registeredKecamatans.includes(namaKecamatan))
+    ) {
       const matchDefaultKec = registeredKecamatans.find(
         (k) => k.toLowerCase() === (defaultKecamatan || '').trim().toLowerCase()
       );
       setNamaKecamatan(matchDefaultKec || registeredKecamatans[0]);
+    } else if (!namaKecamatan && defaultKecamatan) {
+      setNamaKecamatan(defaultKecamatan);
     }
-  }, [registeredKecamatans, namaKecamatan, defaultKecamatan, isOpen]);
+  }, [registeredKecamatans, namaKecamatan, defaultKecamatan, isOpen, isCustomWilayah]);
 
   const [file, setFile] = useState<File | null>(null);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
@@ -94,6 +107,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   if (!isOpen) return null;
 
   const hasRegisteredWilayah = registeredWilayah.length > 0 && registeredKabupatens.length > 0;
+  const showCustomInputs = !hasRegisteredWilayah || isCustomWilayah;
 
   const processFile = async (selectedFile: File, kab: string, kec: string) => {
     setErrorMsg('');
@@ -103,6 +117,12 @@ export const ModalImport: React.FC<ModalImportProps> = ({
       const records = await parseExcelOrCsvFile(selectedFile, kab.trim(), kec.trim());
       if (records.length === 0) {
         throw new Error('Tidak ada baris data valid yang berhasil dibaca.');
+      }
+      if (!namaKabupaten.trim() && records[0]?.kabupaten) {
+        setNamaKabupaten(records[0].kabupaten);
+      }
+      if (!namaKecamatan.trim() && records[0]?.kecamatan) {
+        setNamaKecamatan(records[0].kecamatan);
       }
       setPreviewRecords(records);
     } catch (err: any) {
@@ -250,33 +270,62 @@ export const ModalImport: React.FC<ModalImportProps> = ({
             </div>
           </div>
 
-          {/* Registered Wilayah Validation Gate Banner */}
-          {!hasRegisteredWilayah ? (
-            <div className="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 flex items-start gap-3">
-              <div className="p-2 bg-rose-200 rounded-lg text-rose-800 shrink-0 mt-0.5">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h4 className="text-xs sm:text-sm font-black text-rose-900">
-                  REGISTRASI WILAYAH BELUM TERSEDIA!
-                </h4>
-                <p className="text-xs text-rose-800 leading-relaxed">
-                  Daftar Kabupaten dan Kecamatan belum ada di Registrasi Wilayah. Sistem mengharuskan pendaftaran registrasi awal Wilayah sebelum dapat mengunggah atau memilih wilayah untuk master e-RDKK.
-                </p>
-                <div className="text-[11px] font-bold text-rose-900 pt-1">
-                  &rarr; Harap buka menu <strong>Master Wilayah &gt; Registrasi &amp; Penambahan Wilayah</strong> terlebih dahulu.
-                </div>
-              </div>
-            </div>
-          ) : (
-            /* Form Wilayah: Select Registered Kabupaten & Registered Kecamatan */
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          {/* Form Wilayah: Select Registered Kabupaten & Kecamatan OR Type New Wilayah Directly */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
                 <MapPin className="w-4 h-4 text-emerald-600" />
-                <span>Pilih Wilayah Terdaftar untuk Pemilahan Data</span>
-                <span className="text-[11px] font-normal text-slate-500">(Master Wilayah Terverifikasi)</span>
+                <span>Pilih atau Ketik Wilayah Target untuk Pemilahan Data</span>
+                <span className="text-[11px] font-normal text-slate-500">
+                  (Otomatis terdaftar &amp; tersinkron ke Firebase)
+                </span>
               </div>
+              {hasRegisteredWilayah && (
+                <button
+                  type="button"
+                  onClick={() => setIsCustomWilayah(!isCustomWilayah)}
+                  className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  {isCustomWilayah ? '← Pilih dari Wilayah Terdaftar' : '+ Ketik Kabupaten/Kecamatan Baru'}
+                </button>
+              )}
+            </div>
 
+            {showCustomInputs ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Nama Kabupaten Target <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={namaKabupaten}
+                      onChange={(e) => handleKabupatenChange(e.target.value)}
+                      placeholder="Contoh: Kabupaten Klaten"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Nama Kecamatan Target <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={namaKecamatan}
+                      onChange={(e) => handleKecamatanChange(e.target.value)}
+                      placeholder="Contoh: Delanggu (atau otomatis dari Excel)"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -318,29 +367,24 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                   </div>
                 </div>
               </div>
+            )}
 
-              <p className="text-[11px] text-slate-500 italic">
-                * Data e-RDKK yang diunggah akan dialokasikan secara presisi ke Kabupaten &amp; Kecamatan terdaftar di atas. Kode Desa akan otomatis di-lookup ke Master Nama Desa.
-              </p>
-            </div>
-          )}
+            <p className="text-[11px] text-slate-500 italic">
+              * Data e-RDKK yang diunggah akan langsung tersimpan otomatis &amp; real-time ke Firebase Cloud. Wilayah dari Excel juga otomatis didaftarkan.
+            </p>
+          </div>
 
           {/* Upload Drop Zone */}
           <div
             onClick={() => {
-              if (hasRegisteredWilayah) fileInputRef.current?.click();
+              fileInputRef.current?.click();
             }}
-            className={`border-2 border-dashed rounded-2xl p-7 text-center transition ${
-              hasRegisteredWilayah
-                ? 'border-slate-300 hover:border-emerald-500 cursor-pointer bg-slate-50/50 hover:bg-emerald-50/30 group'
-                : 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
-            }`}
+            className="border-2 border-dashed rounded-2xl p-7 text-center transition border-slate-300 hover:border-emerald-500 cursor-pointer bg-slate-50/50 hover:bg-emerald-50/30 group"
           >
             <input
               ref={fileInputRef}
               type="file"
               accept=".xlsx, .xls, .csv"
-              disabled={!hasRegisteredWilayah}
               onChange={handleFileChange}
               className="hidden"
             />
@@ -348,11 +392,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div className="text-sm font-bold text-slate-800">
-              {file
-                ? file.name
-                : hasRegisteredWilayah
-                ? 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'
-                : 'Upload Dikunci - Daftarkan Wilayah Terlebih Dahulu'}
+              {file ? file.name : 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'}
             </div>
             <p className="text-xs text-slate-500 mt-1">
               File memuat 34 kolom standar e-RDKK: Nama Petani, KTP, Poktan, Kios Pengecer (PPTS), Kode Desa, dan alokasi MT1-MT3.

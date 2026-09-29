@@ -79,21 +79,15 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Backup history stored in localStorage
-  const [backupLogs, setBackupLogs] = useState<{ id: string; name: string; date: string; count: number }[]>(() => {
-    try {
-      const saved = localStorage.getItem('si_pupuk_backup_history_v1');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return [
-      {
-        id: 'b-init',
-        name: 'Auto_Backup_System_Setup.json',
-        date: new Date().toLocaleDateString('id-ID'),
-        count: records.length,
-      },
-    ];
-  });
+  // Backup history in memory
+  const [backupLogs, setBackupLogs] = useState<{ id: string; name: string; date: string; count: number }[]>(() => [
+    {
+      id: 'b-init',
+      name: 'Auto_Backup_System_Setup.json',
+      date: new Date().toLocaleDateString('id-ID'),
+      count: records.length,
+    },
+  ]);
 
   // Calculate approximate database size
   const dataSizeKb = Math.round(
@@ -138,9 +132,6 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     };
     const updatedLogs = [newLog, ...backupLogs.slice(0, 9)];
     setBackupLogs(updatedLogs);
-    try {
-      localStorage.setItem('si_pupuk_backup_history_v1', JSON.stringify(updatedLogs));
-    } catch (_) {}
 
     showToast(`File cadangan database "${fileName}" berhasil diunduh!`);
   };

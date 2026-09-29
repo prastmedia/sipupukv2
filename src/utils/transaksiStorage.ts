@@ -68,71 +68,30 @@ export const INITIAL_SAMPLE_KARTU_TANI: TransaksiKartuTani[] = [];
 
 export const INITIAL_SAMPLE_IPUBERS: TransaksiIpubers[] = [];
 
-// LocalStorage helpers
+// Pure in-memory runtime mirrors (Primary database is Firebase Firestore; localStorage is disabled)
+let memoryKartuTani: TransaksiKartuTani[] = [];
+let memoryIpubers: TransaksiIpubers[] = [];
+
 export const getStoredTransaksiKartuTani = (): TransaksiKartuTani[] => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_KARTU_TANI);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed; // Returns [] if empty, keeping database empty
-      }
-    }
-    if (isDatabaseCleared()) {
-      return [];
-    }
-    return INITIAL_SAMPLE_KARTU_TANI;
-  } catch {
-    return [];
-  }
+  return [...memoryKartuTani];
 };
 
 export const saveStoredTransaksiKartuTani = (records: TransaksiKartuTani[]): void => {
   if (records.length > 0) {
     setDatabaseClearedFlag(false);
   }
-  saveKartuTaniToDB(records).catch(() => {});
-  try {
-    localStorage.setItem(STORAGE_KEY_KARTU_TANI, JSON.stringify(records));
-  } catch (e) {
-    console.warn('localStorage quota reached for Kartu Tani (stored in IndexedDB & Firestore instead):', e);
-    try {
-      localStorage.removeItem(STORAGE_KEY_KARTU_TANI);
-    } catch (_) {}
-  }
+  memoryKartuTani = Array.isArray(records) ? [...records] : [];
 };
 
 export const getStoredTransaksiIpubers = (): TransaksiIpubers[] => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_IPUBERS);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed; // Returns [] if empty, keeping database empty
-      }
-    }
-    if (isDatabaseCleared()) {
-      return [];
-    }
-    return INITIAL_SAMPLE_IPUBERS;
-  } catch {
-    return [];
-  }
+  return [...memoryIpubers];
 };
 
 export const saveStoredTransaksiIpubers = (records: TransaksiIpubers[]): void => {
   if (records.length > 0) {
     setDatabaseClearedFlag(false);
   }
-  saveIpubersToDB(records).catch(() => {});
-  try {
-    localStorage.setItem(STORAGE_KEY_IPUBERS, JSON.stringify(records));
-  } catch (e) {
-    console.warn('localStorage quota reached for i-Pubers (stored in IndexedDB & Firestore instead):', e);
-    try {
-      localStorage.removeItem(STORAGE_KEY_IPUBERS);
-    } catch (_) {}
-  }
+  memoryIpubers = Array.isArray(records) ? [...records] : [];
 };
 
 // EXCEL EXPORTERS WITH EXACT HEADERS REQUESTED

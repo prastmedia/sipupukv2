@@ -35,30 +35,23 @@ export const LOCAL_STORAGE_RECORDS_KEY = 'si_pupuk_master_records_v1';
 export const LOCAL_STORAGE_WILAYAH_KEY = 'si_pupuk_registered_wilayah_v1';
 export const LOCAL_STORAGE_DB_CLEARED_KEY = 'si_pupuk_database_cleared_v1';
 
+// Pure in-memory state mirrors (Primary database is Firebase Firestore; localStorage is disabled)
+let memoryRecords: PetaniRecord[] = [];
+let memoryWilayahList: RegisteredWilayah[] = [];
+let memoryDbCleared = false;
+
 /**
  * Checks whether the user has explicitly cleared / reset the database.
  */
 export function isDatabaseCleared(): boolean {
-  try {
-    return localStorage.getItem(LOCAL_STORAGE_DB_CLEARED_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return memoryDbCleared;
 }
 
 /**
  * Sets or clears the database cleared marker.
  */
 export function setDatabaseClearedFlag(cleared: boolean): void {
-  try {
-    if (cleared) {
-      localStorage.setItem(LOCAL_STORAGE_DB_CLEARED_KEY, 'true');
-    } else {
-      localStorage.removeItem(LOCAL_STORAGE_DB_CLEARED_KEY);
-    }
-  } catch (err) {
-    console.warn('Error updating database cleared flag:', err);
-  }
+  memoryDbCleared = Boolean(cleared);
 }
 
 export const DEFAULT_WILAYAH_LIST: RegisteredWilayah[] = [];
@@ -66,8 +59,11 @@ export const DEFAULT_WILAYAH_LIST: RegisteredWilayah[] = [];
 /**
  * Returns a list of all distinct Kabupaten names known to the system.
  */
-export function getAllKnownKabupatenList(): string[] {
-  const currentList = getStoredWilayahList();
+export function getAllKnownKabupatenList(
+  customWilayah?: RegisteredWilayah[],
+  customRecords?: PetaniRecord[]
+): string[] {
+  const currentList = customWilayah || memoryWilayahList;
   const set = new Set<string>();
 
   currentList.forEach((w) => {
@@ -76,8 +72,7 @@ export function getAllKnownKabupatenList(): string[] {
     }
   });
 
-  // Also check stored records if available
-  const storedRecords = getStoredMasterRecords();
+  const storedRecords = customRecords || memoryRecords;
   if (storedRecords && Array.isArray(storedRecords)) {
     storedRecords.forEach((r) => {
       if (r.kabupaten && r.kabupaten.trim()) {
@@ -91,68 +86,56 @@ export function getAllKnownKabupatenList(): string[] {
 }
 
 /**
- * Loads registered kabupaten & kecamatan list from localStorage.
+ * Loads registered kabupaten & kecamatan list from in-memory Firebase mirror.
  */
 export function getStoredWilayahList(): RegisteredWilayah[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_WILAYAH_KEY);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (err) {
-    console.warn('Error reading wilayah list from localStorage:', err);
-  }
-  return [];
+  return [...memoryWilayahList];
 }
 
 /**
- * Saves registered wilayah list to localStorage.
+ * Updates in-memory registered wilayah mirror.
  */
 export function saveStoredWilayahList(list: RegisteredWilayah[]): void {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_WILAYAH_KEY, JSON.stringify(list));
-  } catch (err) {
-    console.warn('Error saving wilayah list to localStorage:', err);
-  }
+  memoryWilayahList = Array.isArray(list) ? [...list] : [];
 }
 
 /**
- * Adds a new kecamatan under a kabupaten to localStorage without losing existing data.
+ * Adds a new kecamatan under a kabupaten without losing existing data.
  */
 export function addRegisteredKecamatan(
   namaKabupaten: string,
-  namaKecamatan: string
+  namaKecamatan: string,
+  baseList?: RegisteredWilayah[]
 ): RegisteredWilayah[] {
-  const currentList = getStoredWilayahList();
+  const currentList = baseList ? [...baseList] : [...memoryWilayahList];
   const cleanKab = (namaKabupaten || '').trim() || 'Kabupaten Karawang';
   const cleanKec = (namaKecamatan || '').trim() || 'Kecamatan Baru';
 
   const exists = currentList.some(
     (w) =>
-      w.namaKabupaten.toLowerCase() === cleanKab.toLowerCase() &&
-      w.namaKecamatan.toLowerCase() === cleanKec.toLowerCase()
+      w.namaKabupaten.trim().toLowerCase() === cleanKab.toLowerCase() &&
+      w.namaKecamatan.trim().toLowerCase() === cleanKec.toLowerCase()
   );
 
   if (!exists) {
     const updated = [...currentList, { namaKabupaten: cleanKab, namaKecamatan: cleanKec }];
-    saveStoredWilayahList(updated);
+    memoryWilayahList = updated;
     return updated;
   }
 
+  memoryWilayahList = currentList;
   return currentList;
 }
 
 /**
- * Removes a specific kecamatan from registered list in localStorage.
+ * Removes a specific kecamatan from registered list.
  */
 export function removeRegisteredKecamatan(
   namaKabupaten: string,
-  namaKecamatan: string
+  namaKecamatan: string,
+  baseList?: RegisteredWilayah[]
 ): RegisteredWilayah[] {
-  const currentList = getStoredWilayahList();
+  const currentList = baseList ? [...baseList] : [...memoryWilayahList];
   const cleanKab = (namaKabupaten || '').trim().toLowerCase();
   const cleanKec = (namaKecamatan || '').trim().toLowerCase();
 
@@ -164,64 +147,43 @@ export function removeRegisteredKecamatan(
       )
   );
 
-  saveStoredWilayahList(updated);
+  memoryWilayahList = updated;
   return updated;
 }
 
 /**
- * Removes an entire kabupaten and all its kecamatan from registered list in localStorage.
+ * Removes an entire kabupaten and all its kecamatan from registered list.
  */
-export function removeRegisteredKabupaten(namaKabupaten: string): RegisteredWilayah[] {
-  const currentList = getStoredWilayahList();
+export function removeRegisteredKabupaten(
+  namaKabupaten: string,
+  baseList?: RegisteredWilayah[]
+): RegisteredWilayah[] {
+  const currentList = baseList ? [...baseList] : [...memoryWilayahList];
   const cleanKab = (namaKabupaten || '').trim().toLowerCase();
 
   const updated = currentList.filter(
     (w) => w.namaKabupaten.trim().toLowerCase() !== cleanKab
   );
 
-  saveStoredWilayahList(updated);
+  memoryWilayahList = updated;
   return updated;
 }
 
 /**
- * Reads all master records from localStorage.
- * If the database was cleared or stored as an empty array, returns [] and never defaults to sample data.
+ * Reads all master records from in-memory Firebase mirror.
  */
 export function getStoredMasterRecords(): PetaniRecord[] | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_RECORDS_KEY);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed; // Returns [] if empty, preserving user's empty database!
-      }
-    }
-    // If database was explicitly marked as cleared/reset, return []
-    if (isDatabaseCleared()) {
-      return [];
-    }
-  } catch (err) {
-    console.warn('Error reading master records from localStorage:', err);
-  }
-  return null;
+  return [...memoryRecords];
 }
 
 /**
- * Saves all master records to localStorage (with safe fallback to IndexedDB when >5MB quota is reached).
+ * Updates in-memory master records mirror.
  */
 export function saveStoredMasterRecords(records: PetaniRecord[]): void {
   if (records.length > 0) {
-    // If user imported or added new data, reset the cleared flag immediately
     setDatabaseClearedFlag(false);
   }
-  try {
-    localStorage.setItem(LOCAL_STORAGE_RECORDS_KEY, JSON.stringify(records));
-  } catch (err) {
-    console.warn('localStorage quota reached for master records (stored in IndexedDB & Firestore instead):', err);
-    try {
-      localStorage.removeItem(LOCAL_STORAGE_RECORDS_KEY);
-    } catch (_) {}
-  }
+  memoryRecords = Array.isArray(records) ? [...records] : [];
 }
 
 /**

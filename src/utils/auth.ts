@@ -4,38 +4,27 @@ export const USERS_STORAGE_KEY = 'si_pupuk_users_v1';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
 export const DELETED_USERNAMES_KEY = 'si_pupuk_deleted_usernames_v1';
 
+// Pure in-memory runtime mirrors (Primary database is Firebase Firestore; localStorage is disabled)
+let memoryDeletedUsernames: string[] = [];
+let memoryUsers: UserAccount[] | null = null;
+let memorySessionUser: UserAccount | null = null;
+
 export function getDeletedUsernames(): string[] {
-  try {
-    const raw = localStorage.getItem(DELETED_USERNAMES_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map((s) => String(s).trim().toLowerCase()).filter(Boolean);
-      }
-    }
-  } catch (_) {}
-  return [];
+  return [...memoryDeletedUsernames];
 }
 
 export function recordDeletedUsername(username: string): void {
-  try {
-    const clean = (username || '').trim().toLowerCase();
-    if (!clean) return;
-    const current = getDeletedUsernames();
-    if (!current.includes(clean)) {
-      current.push(clean);
-      localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(current));
-    }
-  } catch (_) {}
+  const clean = (username || '').trim().toLowerCase();
+  if (!clean) return;
+  if (!memoryDeletedUsernames.includes(clean)) {
+    memoryDeletedUsernames = [...memoryDeletedUsernames, clean];
+  }
 }
 
 export function saveDeletedUsernames(usernames: string[]): void {
-  try {
-    const clean = Array.from(
-      new Set((usernames || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))
-    );
-    localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(clean));
-  } catch (_) {}
+  memoryDeletedUsernames = Array.from(
+    new Set((usernames || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))
+  );
 }
 
 export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
@@ -213,64 +202,35 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
 }
 
 /**
- * Get all users from storage or return default seed
+ * Get all users from in-memory Firebase mirror or return default seed
  */
 export function getStoredUsers(): UserAccount[] {
   const deletedUsernames = getDeletedUsernames();
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (raw) {
-      const parsed: UserAccount[] = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        let changed = false;
-
-        // 1. Filter out any username that was marked as deleted
-        const activeOnly = parsed.filter(
-          (u) => u && u.username && !deletedUsernames.includes(u.username.trim().toLowerCase())
-        );
-        if (activeOnly.length !== parsed.length) {
-          changed = true;
-        }
-
-        // 2. Deduplicate
-        let workingList = deduplicateUsers(activeOnly);
-        if (workingList.length !== activeOnly.length) {
-          changed = true;
-        }
-
-        // 3. Ensure super admin (pihc_klt) exists so system is never locked out unless explicitly deleted
-        const hasSuperAdmin = workingList.some(
-          (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
-        );
-        if (!hasSuperAdmin && !deletedUsernames.includes('pihc_klt')) {
-          workingList.unshift(DEFAULT_USERS[0]);
-          changed = true;
-        }
-
-        // 4. Ensure all users have assignedKabupaten
-        workingList.forEach((u) => {
-          if (!u.assignedKabupaten || u.assignedKabupaten.length === 0) {
-            if (u.role === 'super_admin' || u.username === 'pihc_klt') {
-              u.assignedKabupaten = ['ALL'];
-            } else if (u.wilayahTugas && u.wilayahTugas.includes('Subang')) {
-              u.assignedKabupaten = ['Kabupaten Subang'];
-            } else {
-              u.assignedKabupaten = ['Kabupaten Karawang'];
-            }
-            changed = true;
-          }
-        });
-
-        const cleanList = deduplicateUsers(workingList);
-
-        if (changed || cleanList.length !== parsed.length) {
-          saveStoredUsers(cleanList);
-        }
-        return cleanList;
-      }
+  if (memoryUsers && Array.isArray(memoryUsers) && memoryUsers.length > 0) {
+    const activeOnly = memoryUsers.filter(
+      (u) => u && u.username && !deletedUsernames.includes(u.username.trim().toLowerCase())
+    );
+    const workingList = deduplicateUsers(activeOnly);
+    const hasSuperAdmin = workingList.some(
+      (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
+    );
+    if (!hasSuperAdmin && !deletedUsernames.includes('pihc_klt')) {
+      workingList.unshift(DEFAULT_USERS[0]);
     }
-  } catch (err) {
-    console.error('Failed to load users from localStorage', err);
+    workingList.forEach((u) => {
+      if (!u.assignedKabupaten || u.assignedKabupaten.length === 0) {
+        if (u.role === 'super_admin' || u.username === 'pihc_klt') {
+          u.assignedKabupaten = ['ALL'];
+        } else if (u.wilayahTugas && u.wilayahTugas.includes('Subang')) {
+          u.assignedKabupaten = ['Kabupaten Subang'];
+        } else {
+          u.assignedKabupaten = ['Kabupaten Karawang'];
+        }
+      }
+    });
+    const cleanList = deduplicateUsers(workingList);
+    memoryUsers = cleanList;
+    return [...cleanList];
   }
 
   // Fallback initial seed (only non-deleted users)
@@ -278,60 +238,30 @@ export function getStoredUsers(): UserAccount[] {
     (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
   );
   const defaults = deduplicateUsers(availableDefaults);
-  saveStoredUsers(defaults);
-  return defaults;
+  memoryUsers = defaults;
+  return [...defaults];
 }
 
 /**
- * Save user list to storage
+ * Save user list to in-memory Firebase mirror
  */
 export function saveStoredUsers(users: UserAccount[]): void {
-  try {
-    const cleanUsers = deduplicateUsers(users);
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cleanUsers));
-  } catch (err) {
-    console.error('Failed to save users to localStorage', err);
-  }
+  const cleanUsers = deduplicateUsers(users);
+  memoryUsers = [...cleanUsers];
 }
 
 /**
- * Get currently logged-in user from storage
+ * Get currently logged-in user from in-memory session
  */
 export function getStoredSession(): UserAccount | null {
-  try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (raw) {
-      const user: UserAccount = JSON.parse(raw);
-      if (user && user.username) {
-        // Guarantee activeKabupaten is assigned
-        if (!user.activeKabupaten) {
-          user.activeKabupaten =
-            user.assignedKabupaten && user.assignedKabupaten.length > 0 && user.assignedKabupaten[0] !== 'ALL'
-              ? user.assignedKabupaten[0]
-              : 'Kabupaten Karawang';
-        }
-        return user;
-      }
-    }
-  } catch (err) {
-    console.error('Failed to get session from storage', err);
-  }
-  return null;
+  return memorySessionUser ? { ...memorySessionUser } : null;
 }
 
 /**
- * Set session user
+ * Set session user in memory
  */
 export function setStoredSession(user: UserAccount | null): void {
-  try {
-    if (user) {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
-    }
-  } catch (err) {
-    console.error('Failed to set session in storage', err);
-  }
+  memorySessionUser = user ? { ...user } : null;
 }
 
 /**
