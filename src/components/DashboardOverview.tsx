@@ -254,131 +254,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* IDENTIFIKASI SEMUA MODUL SISTEM (Compact Color-Accented Container) */}
-      <div className="bg-slate-900 rounded-xl p-3.5 border-t-4 border-t-emerald-500 border border-slate-800 shadow-sm text-white">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80 mb-2.5">
-          <div>
-            <h2 className="text-xs sm:text-sm font-black text-white flex items-center gap-2 tracking-tight">
-              <Layers className="w-4 h-4 text-emerald-400" />
-              IDENTIFIKASI MODUL UTAMA SI-PUPUK BERSUBSIDI
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                10 Modul Terintegrasi Realtime
-              </span>
-            </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Pusat identifikasi dan akses cepat seluruh sub-sistem pengelolaan e-RDKK, transaksi, audit, dan hak akses.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
-            <button
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export Excel</span>
-            </button>
-            <button
-              onClick={handleExportPDF}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition border border-slate-700 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Export PDF</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 10 Module Quick Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-          <button
-            onClick={() => onNavigateTab('master_wilayah')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-emerald-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">Modul 01</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-emerald-300 truncate">Master Wilayah</div>
-            <div className="text-[10px] text-slate-400 truncate">Kabupaten & Hak Akses</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('dashboard')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-teal-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">Modul 02</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-teal-300 truncate">Dashboard Utama</div>
-            <div className="text-[10px] text-slate-400 truncate">Monitoring & Analitik</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('audit')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-rose-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-rose-400 uppercase tracking-wider">Modul 03</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-rose-300 truncate">Audit Anomali NIK</div>
-            <div className="text-[10px] text-slate-400 truncate">Deteksi Duplikasi Data</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('by_name_nik')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-amber-500 border-x border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">Modul 04</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-amber-300 truncate">By Name By NIK</div>
-            <div className="text-[10px] text-slate-400 truncate">Kartu Alokasi Petani</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('rekapitulasi')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-cyan-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-cyan-400 uppercase tracking-wider">Modul 05</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 truncate">Rekapitulasi Pupuk</div>
-            <div className="text-[10px] text-slate-400 truncate">Tabel MT1-MT3 & Komoditas</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('master_data')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-indigo-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-indigo-400 uppercase tracking-wider">Modul 06</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-indigo-300 truncate">Master Data 34 Kolom</div>
-            <div className="text-[10px] text-slate-400 truncate">Tabel e-RDKK Baku</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('transaksi_petani')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-blue-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-blue-400 uppercase tracking-wider">Modul 07</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-blue-300 truncate">Transaksi Petani</div>
-            <div className="text-[10px] text-slate-400 truncate">Kartu Tani & i-Pubers</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('wilayah_kecamatan')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-emerald-400 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-emerald-300 uppercase tracking-wider">Modul 08</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-emerald-200 truncate">Detail Kecamatan</div>
-            <div className="text-[10px] text-slate-400 truncate">Desa, Poktan, & Kios</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('users_management')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-purple-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-purple-400 uppercase tracking-wider">Modul 09</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-purple-300 truncate">Hak Akses & User</div>
-            <div className="text-[10px] text-slate-400 truncate">Role & Otentikasi</div>
-          </button>
-
-          <button
-            onClick={() => onNavigateTab('database_management')}
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border-t-2 border-pink-500 border-x border-b border-slate-700/60 text-left transition cursor-pointer group"
-          >
-            <div className="text-[10px] font-extrabold text-pink-400 uppercase tracking-wider">Modul 10</div>
-            <div className="text-xs font-bold text-slate-100 group-hover:text-pink-300 truncate">Database & Security</div>
-            <div className="text-[10px] text-slate-400 truncate">Backup, Restore & Firestore</div>
-          </button>
-        </div>
+      {/* Export Actions Toolbar */}
+      <div className="flex items-center justify-end gap-2">
+        <button
+          onClick={handleExportExcel}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Export Excel</span>
+        </button>
+        <button
+          onClick={handleExportPDF}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>Export PDF</span>
+        </button>
       </div>
 
       {/* Early Warning Anomaly Banner */}
