@@ -44,6 +44,7 @@ interface DatabaseManagementViewProps {
   showToast: (msg: string) => void;
   isSyncing?: boolean;
   isCloudConnected?: boolean;
+  onOpenGoogleDriveModal?: () => void;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -62,6 +63,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   showToast,
   isSyncing = false,
   isCloudConnected = true,
+  onOpenGoogleDriveModal,
 }) => {
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -247,6 +249,38 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span>Status Storage: Normal & Terenkripsi</span>
         </div>
+      </div>
+
+      {/* Google Drive Central Storage Banner */}
+      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-2xl p-5 sm:p-6 border border-blue-800 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-blue-600/30 text-blue-300 border border-blue-400/30 flex items-center justify-center shrink-0">
+            <HardDrive className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-black tracking-tight text-white">
+                Pusat Penyimpanan Database Google Drive
+              </h3>
+              <span className="px-2 py-0.5 rounded-full bg-blue-500/30 border border-blue-400/40 text-blue-200 text-[10px] font-bold uppercase">
+                OAuth &amp; Drive API
+              </span>
+            </div>
+            <p className="text-xs text-blue-200/90 mt-1 max-w-2xl leading-relaxed">
+              Sinkronisasikan database sistem langsung ke folder Google Drive Anda. Aplikasi di berbagai perangkat dapat membaca/menulis snapshot database JSON secara terpusat dan realtime.
+            </p>
+          </div>
+        </div>
+
+        {onOpenGoogleDriveModal && (
+          <button
+            onClick={onOpenGoogleDriveModal}
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0 self-start md:self-auto"
+          >
+            <HardDrive className="w-4 h-4" />
+            <span>Kelola Google Drive</span>
+          </button>
+        )}
       </div>
 
       {/* Database Storage Metrics Overview */}

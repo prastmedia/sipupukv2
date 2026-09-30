@@ -88,6 +88,7 @@ if (
 // Initialize Firebase with clean in-memory SDK cache + fast WebChannel/HTTP2 multiplexing
 const app = initializeApp(firebaseConfig);
 export const db = (() => {
+  const dbId = (firebaseConfig as any).firestoreDatabaseId;
   try {
     return initializeFirestore(
       app,
@@ -95,10 +96,10 @@ export const db = (() => {
         localCache: memoryLocalCache(),
         experimentalAutoDetectLongPolling: true,
       },
-      firebaseConfig.firestoreDatabaseId
+      dbId
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(app, dbId);
   }
 })();
 export const auth = getAuth(app);

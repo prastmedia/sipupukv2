@@ -1,0 +1,538 @@
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged,
+  User,
+  signOut,
+} from 'firebase/auth';
+import { auth } from './firebaseService';
+import {
+  SingleDatabaseSnapshot,
+  getRawSingleDatabaseSnapshotFromDB,
+} from './dbStorage';
+
+export const GOOGLE_DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive',
+];
+
+const driveProvider = new GoogleAuthProvider();
+GOOGLE_DRIVE_SCOPES.forEach((scope) => driveProvider.addScope(scope));
+
+// In-memory token cache (Do NOT store in localStorage per security guidelines)
+let cachedDriveAccessToken: string | null = null;
+let driveUser: User | null = null;
+let isSigningIn = false;
+
+// Local storage keys for non-sensitive preferences
+const DRIVE_FOLDER_ID_KEY = 'sipupuk_gdrive_active_folder_id';
+const DRIVE_FOLDER_NAME_KEY = 'sipupuk_gdrive_active_folder_name';
+const DRIVE_AUTO_SYNC_ENABLED_KEY = 'sipupuk_gdrive_auto_sync_enabled';
+const DRIVE_LAST_SYNC_TIME_KEY = 'sipupuk_gdrive_last_sync_time';
+
+export interface DriveFolderInfo {
+  id: string;
+  name: string;
+  mimeType?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+}
+
+export interface DriveFileInfo {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  createdTime?: string;
+  webViewLink?: string;
+}
+
+export interface GoogleDriveStatus {
+  isSignedIn: boolean;
+  user: User | null;
+  activeFolder: DriveFolderInfo | null;
+  autoSyncEnabled: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: number | null;
+  error: string | null;
+}
+
+const statusListeners = new Set<(status: GoogleDriveStatus) => void>();
+
+let currentStatus: GoogleDriveStatus = {
+  isSignedIn: false,
+  user: null,
+  activeFolder: (() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const id = localStorage.getItem(DRIVE_FOLDER_ID_KEY);
+        const name = localStorage.getItem(DRIVE_FOLDER_NAME_KEY);
+        if (id && name) return { id, name };
+      }
+    } catch {}
+    return null;
+  })(),
+  autoSyncEnabled: (() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return localStorage.getItem(DRIVE_AUTO_SYNC_ENABLED_KEY) === 'true';
+      }
+    } catch {}
+    return false;
+  })(),
+  isSyncing: false,
+  lastSyncedAt: (() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem(DRIVE_LAST_SYNC_TIME_KEY);
+        return raw ? Number(raw) : null;
+      }
+    } catch {}
+    return null;
+  })(),
+  error: null,
+};
+
+function notifyStatusChange() {
+  const snapshot = { ...currentStatus };
+  statusListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch {}
+  });
+}
+
+export function subscribeGoogleDriveStatus(
+  listener: (status: GoogleDriveStatus) => void
+): () => void {
+  statusListeners.add(listener);
+  listener({ ...currentStatus });
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+export function getGoogleDriveStatus(): GoogleDriveStatus {
+  return { ...currentStatus };
+}
+
+/**
+ * Initialize Google Auth State Listener
+ */
+export function initGoogleDriveAuth(
+  onSuccess?: (user: User, token: string) => void,
+  onSignedOut?: () => void
+): () => void {
+  return onAuthStateChanged(auth, (user: User | null) => {
+    driveUser = user;
+    if (user && cachedDriveAccessToken) {
+      currentStatus = {
+        ...currentStatus,
+        isSignedIn: true,
+        user,
+        error: null,
+      };
+      notifyStatusChange();
+      onSuccess?.(user, cachedDriveAccessToken);
+    } else {
+      if (!isSigningIn) {
+        cachedDriveAccessToken = null;
+        currentStatus = {
+          ...currentStatus,
+          isSignedIn: false,
+          user: null,
+        };
+        notifyStatusChange();
+        onSignedOut?.();
+      }
+    }
+  });
+}
+
+/**
+ * Sign in with Google to get Drive access token
+ */
+export async function signInWithGoogleDrive(): Promise<{
+  user: User;
+  accessToken: string;
+} | null> {
+  try {
+    isSigningIn = true;
+    currentStatus = { ...currentStatus, isSyncing: true, error: null };
+    notifyStatusChange();
+
+    const result = await signInWithPopup(auth, driveProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Gagal mendapatkan token otorisasi dari Google OAuth.');
+    }
+
+    cachedDriveAccessToken = credential.accessToken;
+    driveUser = result.user;
+
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: true,
+      user: result.user,
+      isSyncing: false,
+      error: null,
+    };
+    notifyStatusChange();
+
+    // If no folder chosen yet, auto-locate or initialize the default folder
+    if (!currentStatus.activeFolder) {
+      try {
+        const folder = await getOrCreateDefaultDriveFolder();
+        setActiveDriveFolder(folder);
+      } catch (err) {
+        console.warn('Could not auto-create default folder:', err);
+      }
+    }
+
+    return { user: result.user, accessToken: cachedDriveAccessToken };
+  } catch (err: any) {
+    console.error('Google Sign In Error:', err);
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: false,
+      user: null,
+      isSyncing: false,
+      error: err?.message || 'Gagal masuk dengan akun Google.',
+    };
+    notifyStatusChange();
+    throw err;
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+/**
+ * Sign out from Google Drive
+ */
+export async function signOutGoogleDrive(): Promise<void> {
+  try {
+    await signOut(auth);
+    cachedDriveAccessToken = null;
+    driveUser = null;
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: false,
+      user: null,
+      isSyncing: false,
+      error: null,
+    };
+    notifyStatusChange();
+  } catch (err: any) {
+    console.error('Google Sign Out Error:', err);
+  }
+}
+
+export function getCachedDriveAccessToken(): string | null {
+  return cachedDriveAccessToken;
+}
+
+export function setAutoSyncEnabled(enabled: boolean): void {
+  currentStatus = { ...currentStatus, autoSyncEnabled: enabled };
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(DRIVE_AUTO_SYNC_ENABLED_KEY, String(enabled));
+    }
+  } catch {}
+  notifyStatusChange();
+}
+
+export function setActiveDriveFolder(folder: DriveFolderInfo | null): void {
+  currentStatus = { ...currentStatus, activeFolder: folder };
+  try {
+    if (typeof window !== 'undefined') {
+      if (folder) {
+        localStorage.setItem(DRIVE_FOLDER_ID_KEY, folder.id);
+        localStorage.setItem(DRIVE_FOLDER_NAME_KEY, folder.name);
+      } else {
+        localStorage.removeItem(DRIVE_FOLDER_ID_KEY);
+        localStorage.removeItem(DRIVE_FOLDER_NAME_KEY);
+      }
+    }
+  } catch {}
+  notifyStatusChange();
+}
+
+/**
+ * Drive API Request Wrapper
+ */
+async function driveFetch(endpoint: string, options: RequestInit = {}): Promise<any> {
+  if (!cachedDriveAccessToken) {
+    throw new Error('Sesi Google Drive belum terhubung. Silakan login kembali dengan akun Google.');
+  }
+
+  const url = endpoint.startsWith('https://')
+    ? endpoint
+    : `https://www.googleapis.com/drive/v3/${endpoint}`;
+
+  const headers = new Headers(options.headers || {});
+  headers.set('Authorization', `Bearer ${cachedDriveAccessToken}`);
+
+  const resp = await fetch(url, { ...options, headers });
+
+  if (!resp.ok) {
+    if (resp.status === 401) {
+      cachedDriveAccessToken = null;
+      currentStatus = {
+        ...currentStatus,
+        isSignedIn: false,
+        user: null,
+        error: 'Sesi login Google Drive telah berakhir. Silakan hubungkan ulang.',
+      };
+      notifyStatusChange();
+      throw new Error('Sesi Google Drive telah kedaluwarsa. Silakan login kembali.');
+    }
+    const errText = await resp.text();
+    throw new Error(`Google Drive API Error (${resp.status}): ${errText}`);
+  }
+
+  const contentType = resp.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    return resp.json();
+  }
+  return resp.text();
+}
+
+/**
+ * List folders in user's Google Drive
+ */
+export async function listDriveFolders(): Promise<DriveFolderInfo[]> {
+  const query = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+  const endpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType,modifiedTime,webViewLink)&pageSize=100&orderBy=name`;
+  const data = await driveFetch(endpoint);
+  return (data.files || []).map((f: any) => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    modifiedTime: f.modifiedTime,
+    webViewLink: f.webViewLink,
+  }));
+}
+
+/**
+ * Search or create standard default folder: "SiPupuk_Database_Pusat"
+ */
+export async function getOrCreateDefaultDriveFolder(
+  folderName = 'SiPupuk_Database_Pusat'
+): Promise<DriveFolderInfo> {
+  const query = `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false`;
+  const endpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType,modifiedTime,webViewLink)&pageSize=10`;
+  const data = await driveFetch(endpoint);
+
+  if (data.files && data.files.length > 0) {
+    const folder = data.files[0];
+    return {
+      id: folder.id,
+      name: folder.name,
+      mimeType: folder.mimeType,
+      modifiedTime: folder.modifiedTime,
+      webViewLink: folder.webViewLink,
+    };
+  }
+
+  // Create folder
+  const createResp = await driveFetch('files?fields=id,name,mimeType,webViewLink', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: folderName,
+      mimeType: 'application/vnd.google-apps.folder',
+      description: 'Folder Penyimpanan Pusat Database Si-Pupuk Indonesia',
+    }),
+  });
+
+  return {
+    id: createResp.id,
+    name: createResp.name,
+    mimeType: createResp.mimeType,
+    webViewLink: createResp.webViewLink,
+  };
+}
+
+/**
+ * List JSON files in a specific Google Drive folder
+ */
+export async function listJsonFilesInFolder(folderId: string): Promise<DriveFileInfo[]> {
+  const query = `'${folderId}' in parents and trashed = false and (mimeType = 'application/json' or name contains '.json')`;
+  const endpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType,size,modifiedTime,createdTime,webViewLink)&pageSize=50&orderBy=modifiedTime desc`;
+  const data = await driveFetch(endpoint);
+  return (data.files || []).map((f: any) => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    size: f.size,
+    modifiedTime: f.modifiedTime,
+    createdTime: f.createdTime,
+    webViewLink: f.webViewLink,
+  }));
+}
+
+/**
+ * Upload or Update a JSON file in the designated Google Drive Folder
+ */
+export async function uploadDatabaseJsonToDrive(
+  folderId: string,
+  fileName: string,
+  jsonData: any
+): Promise<DriveFileInfo> {
+  if (!cachedDriveAccessToken) {
+    throw new Error('Belum terhubung ke Google Drive.');
+  }
+
+  const jsonString = typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData, null, 2);
+  const jsonBlob = new Blob([jsonString], { type: 'application/json' });
+
+  // 1. Check if file with exact name already exists in this folder
+  const query = `'${folderId}' in parents and name = '${fileName}' and trashed = false`;
+  const searchEndpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=1`;
+  const searchData = await driveFetch(searchEndpoint);
+  const existingFile = searchData.files && searchData.files.length > 0 ? searchData.files[0] : null;
+
+  if (existingFile?.id) {
+    // Direct PATCH update with upload
+    const uploadUrl = `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=media&fields=id,name,mimeType,size,modifiedTime,webViewLink`;
+    const resp = await fetch(uploadUrl, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${cachedDriveAccessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: jsonBlob,
+    });
+    if (!resp.ok) {
+      throw new Error(`Gagal memperbarui file di Google Drive: ${await resp.text()}`);
+    }
+    const updated = await resp.json();
+    return {
+      id: updated.id,
+      name: updated.name || fileName,
+      mimeType: updated.mimeType || 'application/json',
+      size: updated.size,
+      modifiedTime: updated.modifiedTime,
+      webViewLink: updated.webViewLink,
+    };
+  }
+
+  // Multipart upload for new file
+  const metadata = {
+    name: fileName,
+    parents: [folderId],
+    mimeType: 'application/json',
+    description: 'Backup Database Si-Pupuk Indonesia JSON',
+  };
+
+  const boundary = '-------SiPupukDriveMultipartBoundary' + Math.random().toString(36).substring(2);
+  const delimiter = `\r\n--${boundary}\r\n`;
+  const closeDelimiter = `\r\n--${boundary}--`;
+
+  const multipartBody =
+    delimiter +
+    'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+    JSON.stringify(metadata) +
+    delimiter +
+    'Content-Type: application/json\r\n\r\n' +
+    jsonString +
+    closeDelimiter;
+
+  const uploadUrl = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,webViewLink';
+  const resp = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cachedDriveAccessToken}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body: multipartBody,
+  });
+
+  if (!resp.ok) {
+    throw new Error(`Gagal mengunggah file ke Google Drive: ${await resp.text()}`);
+  }
+
+  const created = await resp.json();
+  return {
+    id: created.id,
+    name: created.name || fileName,
+    mimeType: created.mimeType || 'application/json',
+    size: created.size,
+    modifiedTime: created.modifiedTime,
+    webViewLink: created.webViewLink,
+  };
+}
+
+/**
+ * Read and Parse JSON Database from Google Drive file
+ */
+export async function downloadDatabaseJsonFromDrive(fileId: string): Promise<any> {
+  if (!cachedDriveAccessToken) {
+    throw new Error('Belum terhubung ke Google Drive.');
+  }
+
+  const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+  const resp = await fetch(downloadUrl, {
+    headers: {
+      Authorization: `Bearer ${cachedDriveAccessToken}`,
+    },
+  });
+
+  if (!resp.ok) {
+    throw new Error(`Gagal mengunduh file dari Google Drive (${resp.status}): ${await resp.text()}`);
+  }
+
+  return resp.json();
+}
+
+/**
+ * Trigger quick sync of current local snapshot to Google Drive folder
+ */
+export async function syncCurrentDatabaseToDrive(customFileName?: string): Promise<DriveFileInfo> {
+  const targetFolder = currentStatus.activeFolder;
+  if (!targetFolder) {
+    throw new Error('Belum ada folder Google Drive yang dipilih sebagai pusat penyimpanan.');
+  }
+
+  currentStatus = { ...currentStatus, isSyncing: true, error: null };
+  notifyStatusChange();
+
+  try {
+    const rawSnapshot: SingleDatabaseSnapshot | null = await getRawSingleDatabaseSnapshotFromDB();
+    if (!rawSnapshot) {
+      throw new Error('Database lokal masih kosong.');
+    }
+
+    const fileName = customFileName || 'sipupuk_master_database.json';
+    const uploadedFile = await uploadDatabaseJsonToDrive(
+      targetFolder.id,
+      fileName,
+      rawSnapshot
+    );
+
+    const now = Date.now();
+    currentStatus = {
+      ...currentStatus,
+      isSyncing: false,
+      lastSyncedAt: now,
+      error: null,
+    };
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(DRIVE_LAST_SYNC_TIME_KEY, String(now));
+      }
+    } catch {}
+    notifyStatusChange();
+
+    return uploadedFile;
+  } catch (err: any) {
+    currentStatus = {
+      ...currentStatus,
+      isSyncing: false,
+      error: err?.message || 'Gagal menyinkronkan ke Google Drive.',
+    };
+    notifyStatusChange();
+    throw err;
+  }
+}

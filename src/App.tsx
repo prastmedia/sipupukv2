@@ -95,6 +95,22 @@ import { ModalFarmerForm } from './components/ModalFarmerForm';
 import { ModalImport } from './components/ModalImport';
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
+import { GoogleDriveStorageModal } from './components/GoogleDriveStorageModal';
+import {
+  unpackPetaniCompact,
+  unpackDesaCompact,
+  unpackKartuTaniCompact,
+  unpackIpubersCompact,
+} from './utils/compactCodec';
+import {
+  saveSingleDatabaseToDB,
+  enrichWilayahFromDatasets,
+} from './utils/dbStorage';
+import {
+  initGoogleDriveAuth,
+  getGoogleDriveStatus,
+  syncCurrentDatabaseToDrive,
+} from './utils/googleDriveService';
 import { LogOut } from 'lucide-react';
 
 export default function App() {
@@ -106,6 +122,10 @@ export default function App() {
   // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
   useEffect(() => {
     purgeLegacyLocalCaches();
+    const unsubDrive = initGoogleDriveAuth();
+    return () => {
+      unsubDrive?.();
+    };
   }, []);
 
   // Initial users list sanitize and purge any duplicate accounts
@@ -158,6 +178,7 @@ export default function App() {
   const [isAddKecamatanOpen, setIsAddKecamatanOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isGoogleDriveModalOpen, setIsGoogleDriveModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PetaniRecord | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -929,6 +950,103 @@ export default function App() {
     }
   };
 
+  // Google Drive Snapshot Restore Handler
+  const handleApplyGoogleDriveSnapshot = async (snapshotData: any) => {
+    if (!snapshotData || typeof snapshotData !== 'object') {
+      throw new Error('Format berkas JSON dari Google Drive tidak dikenali.');
+    }
+
+    setDatabaseClearedFlag(false);
+
+    let nextRecords: PetaniRecord[] = [];
+    let nextDesa: RegisteredDesa[] = [];
+    let nextKt: TransaksiKartuTani[] = [];
+    let nextIp: TransaksiIpubers[] = [];
+    let nextWilayah: RegisteredWilayah[] = [];
+    let nextUsers: UserAccount[] = [];
+
+    // Compact v4 format
+    if (snapshotData.v === 4) {
+      nextRecords = unpackPetaniCompact(snapshotData.petani);
+      nextDesa = unpackDesaCompact(snapshotData.desa);
+      nextKt = unpackKartuTaniCompact(snapshotData.kartuTani);
+      nextIp = unpackIpubersCompact(snapshotData.ipubers);
+      nextWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
+      nextUsers = Array.isArray(snapshotData.usersList) ? snapshotData.usersList : [];
+    } else {
+      // Standard / legacy full backup format
+      nextRecords = Array.isArray(snapshotData.records) ? snapshotData.records : [];
+      nextDesa = Array.isArray(snapshotData.desaList) ? snapshotData.desaList : [];
+      nextKt = Array.isArray(snapshotData.kartuTaniRecords) ? snapshotData.kartuTaniRecords : [];
+      nextIp = Array.isArray(snapshotData.ipubersRecords) ? snapshotData.ipubersRecords : [];
+      nextWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
+      nextUsers = Array.isArray(snapshotData.users)
+        ? snapshotData.users
+        : Array.isArray(snapshotData.usersList)
+        ? snapshotData.usersList
+        : [];
+    }
+
+    const cleanWilayah = enrichWilayahFromDatasets(
+      nextWilayah.length > 0 ? nextWilayah : registeredWilayah,
+      nextRecords,
+      nextDesa,
+      nextKt,
+      nextIp
+    );
+
+    const cleanUsers = deduplicateUsers([
+      ...nextUsers,
+      ...users,
+      ...getStoredUsers(),
+    ]);
+
+    // Update state & persistence
+    setRecords(nextRecords);
+    saveStoredMasterRecords(nextRecords);
+
+    setRegisteredDesa(nextDesa);
+    saveStoredDesaList(nextDesa);
+
+    setKartuTaniRecords(nextKt);
+    saveStoredTransaksiKartuTani(nextKt);
+
+    setIpubersRecords(nextIp);
+    saveStoredTransaksiIpubers(nextIp);
+
+    setRegisteredWilayah(cleanWilayah);
+    saveStoredWilayahList(cleanWilayah);
+
+    setUsers(cleanUsers);
+    saveStoredUsers(cleanUsers);
+
+    setSelectedFarmer(null);
+
+    // Save to local single DB
+    await saveSingleDatabaseToDB({
+      records: nextRecords,
+      wilayahList: cleanWilayah,
+      desaList: nextDesa,
+      kartuTaniRecords: nextKt,
+      ipubersRecords: nextIp,
+      usersList: cleanUsers,
+      deletedUsernames: getDeletedUsernames(),
+      isCleared: nextRecords.length === 0,
+    });
+
+    // Broadcast sync to server & Firebase Cloud
+    await syncFullStateToCloud({
+      records: nextRecords,
+      wilayahList: cleanWilayah,
+      desaList: nextDesa,
+      kartuTaniRecords: nextKt,
+      ipubersRecords: nextIp,
+      usersList: cleanUsers,
+      deletedUsernames: getDeletedUsernames(),
+      isCleared: nextRecords.length === 0,
+    });
+  };
+
   // Master Desa handlers
   const handleAddDesa = (entry: RegisteredDesa) => {
     const updatedDesa = addRegisteredDesa(entry);
@@ -1442,6 +1560,7 @@ export default function App() {
           availableKabupatens={isGlobalAdmin ? knownKabupatens : userAllowedKabs}
           isSyncing={isSyncing}
           isCloudConnected={isCloudConnected}
+          onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
         />
 
         {/* Main Content Area */}
@@ -1627,6 +1746,7 @@ export default function App() {
                 showToast={showToast}
                 isSyncing={isSyncing}
                 isCloudConnected={isCloudConnected}
+                onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
               />
             )}
         </main>
@@ -1693,6 +1813,17 @@ export default function App() {
         defaultKabupaten={!isGlobalAdmin ? userActiveKab : selectedKabupaten}
         defaultKecamatan={selectedKecamatan}
         isLockedKabupaten={!isGlobalAdmin && userAllowedKabs.length <= 1}
+      />
+
+      {/* Google Drive Central Storage Modal */}
+      <GoogleDriveStorageModal
+        isOpen={isGoogleDriveModalOpen}
+        onClose={() => setIsGoogleDriveModalOpen(false)}
+        showToast={showToast}
+        onApplyDatabaseSnapshot={handleApplyGoogleDriveSnapshot}
+        records={records}
+        kartuTaniRecords={kartuTaniRecords}
+        ipubersRecords={ipubersRecords}
       />
 
       {/* Delete Kabupaten / Kecamatan Confirmation Modal */}

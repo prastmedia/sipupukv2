@@ -13,6 +13,7 @@ import {
   MapPin,
   ChevronDown,
   Lock,
+  HardDrive,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
@@ -30,6 +31,7 @@ interface HeaderBarProps {
   availableKabupatens?: string[];
   isSyncing?: boolean;
   isCloudConnected?: boolean;
+  onOpenGoogleDriveModal?: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -45,6 +47,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   availableKabupatens = [],
   isSyncing = false,
   isCloudConnected = true,
+  onOpenGoogleDriveModal,
 }) => {
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
@@ -169,6 +172,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             <Database className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Database</span>
+          </button>
+        )}
+
+        {/* Google Drive Storage Center Quick Button */}
+        {onOpenGoogleDriveModal && (
+          <button
+            onClick={onOpenGoogleDriveModal}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-800 text-xs font-bold transition shadow-2xs cursor-pointer"
+            title="Buka Pusat Penyimpanan Database Google Drive (OAuth & Drive API)"
+          >
+            <HardDrive className="w-3.5 h-3.5 text-blue-600" />
+            <span className="hidden sm:inline">Google Drive</span>
           </button>
         )}
 
