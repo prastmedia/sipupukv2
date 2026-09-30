@@ -372,6 +372,7 @@ export function computeKecamatanMonitoringData(
     const candidateKiosKey = getKiosIdentityKey(cleanKode, resolvedNama);
 
     const existingListForNik = bucketsByNik.get(cleanNik) || [];
+    const fallbackBucket = existingListForNik[0];
 
     const effectiveKec =
       meta.kecamatan ||
