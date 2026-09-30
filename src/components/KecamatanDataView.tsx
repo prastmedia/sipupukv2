@@ -33,6 +33,7 @@ import { PetaniRecord, FarmerAggregated, ActiveTab } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa, aggregateFarmers } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
 import { exportMasterDataToExcel, exportRekapWilayahToExcel } from '../utils/excelHandler';
 import {
   normalizeKabupaten,
@@ -153,7 +154,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     return aggregateFarmers(kecamatanRecords);
   }, [kecamatanRecords]);
 
-  // Count of farmers in this kecamatan whose transactions exceed allocation (O(N + M) pre-indexed Map lookup)
+  // Count of farmers in this kecamatan whose transactions exceed allocation (7 fertilizer types + per-Kios check)
   const overQuotaCountInKec = useMemo(() => {
     if (
       kecamatanFarmers.length === 0 ||
@@ -162,116 +163,36 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       return 0;
     }
 
-    const cleanNik = (s?: string) => {
-      if (!s) return '';
-      return s.indexOf(' ') === -1 && /^\d+$/.test(s) ? s : s.replace(/[^\d]/g, '').trim();
-    };
-
-    interface TebusBucket {
-      u1: number;
-      n1: number;
-      z1: number;
-      u2: number;
-      n2: number;
-      z2: number;
-      u3: number;
-      n3: number;
-      z3: number;
-    }
-
-    const byNik = new Map<string, TebusBucket>();
-    const byName = new Map<string, TebusBucket>();
-
-    const addTxToMap = (
-      map: Map<string, TebusBucket>,
-      key: string,
-      tglTebus: string | undefined,
-      urea: number,
-      npk: number,
-      za: number
-    ) => {
-      let b = map.get(key);
-      if (!b) {
-        b = { u1: 0, n1: 0, z1: 0, u2: 0, n2: 0, z2: 0, u3: 0, n3: 0, z3: 0 };
-        map.set(key, b);
-      }
-      const m = parseInt(tglTebus?.split('-')[1] || '1', 10);
-      if (m <= 4) {
-        b.u1 += urea;
-        b.n1 += npk;
-        b.z1 += za;
-      } else if (m <= 8) {
-        b.u2 += urea;
-        b.n2 += npk;
-        b.z2 += za;
-      } else {
-        b.u3 += urea;
-        b.n3 += npk;
-        b.z3 += za;
-      }
-    };
-
-    if (kartuTaniRecords) {
-      for (let i = 0; i < kartuTaniRecords.length; i++) {
-        const tx = kartuTaniRecords[i];
-        const u = +tx.urea || 0;
-        const n = +tx.npk || 0;
-        const z = +tx.za || 0;
-        if (u === 0 && n === 0 && z === 0) continue;
-        const nk = cleanNik(tx.nik);
-        if (nk) {
-          addTxToMap(byNik, nk, tx.tglTebus, u, n, z);
-        } else if (tx.namaPetani) {
-          const nm = tx.namaPetani.trim().toLowerCase();
-          if (nm) addTxToMap(byName, nm, tx.tglTebus, u, n, z);
-        }
-      }
-    }
-
-    if (ipubersRecords) {
-      for (let i = 0; i < ipubersRecords.length; i++) {
-        const tx = ipubersRecords[i];
-        const u = +tx.urea || 0;
-        const n = +tx.npk || 0;
-        const z = +tx.za || 0;
-        if (u === 0 && n === 0 && z === 0) continue;
-        const nk = cleanNik(tx.nik);
-        if (nk) {
-          addTxToMap(byNik, nk, tx.tglTebus, u, n, z);
-        } else if (tx.namaPetani) {
-          const nm = tx.namaPetani.trim().toLowerCase();
-          if (nm) addTxToMap(byName, nm, tx.tglTebus, u, n, z);
-        }
-      }
-    }
+    const rows = computeKecamatanMonitoringData(
+      kecamatanFarmers,
+      kecamatanRecords,
+      kartuTaniRecords || [],
+      ipubersRecords || [],
+      activeKabupaten,
+      activeKecamatan
+    );
 
     let count = 0;
-    for (let i = 0; i < kecamatanFarmers.length; i++) {
-      const farmer = kecamatanFarmers[i];
-      const fNik = cleanNik(farmer.ktp);
-      const bucket =
-        (fNik ? byNik.get(fNik) : undefined) ||
-        byName.get(farmer.namaPetani.trim().toLowerCase());
-
-      if (!bucket) continue;
-
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
       if (
-        bucket.u1 > farmer.ureaMT1 ||
-        bucket.n1 > farmer.npkMT1 ||
-        bucket.z1 > farmer.zaMT1 ||
-        bucket.u2 > farmer.ureaMT2 ||
-        bucket.n2 > farmer.npkMT2 ||
-        bucket.z2 > farmer.zaMT2 ||
-        bucket.u3 > farmer.ureaMT3 ||
-        bucket.n3 > farmer.npkMT3 ||
-        bucket.z3 > farmer.zaMT3
+        r.statusMT1 === 'MELEBIHI' ||
+        r.statusMT2 === 'MELEBIHI' ||
+        r.statusMT3 === 'MELEBIHI' ||
+        r.statusTahunan === 'MELEBIHI'
       ) {
         count++;
       }
     }
-
     return count;
-  }, [kecamatanFarmers, kartuTaniRecords, ipubersRecords]);
+  }, [
+    kecamatanFarmers,
+    kecamatanRecords,
+    kartuTaniRecords,
+    ipubersRecords,
+    activeKabupaten,
+    activeKecamatan,
+  ]);
 
   // Filtered master records for the table (short-circuits when no filters active)
   const filteredMasterRecords = useMemo(() => {
@@ -639,6 +560,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
             farmers={kecamatanFarmers}
             selectedFarmer={selectedFarmer}
             onSelectFarmer={onSelectFarmer}
+            kartuTaniRecords={kartuTaniRecords}
+            ipubersRecords={ipubersRecords}
           />
         </div>
       )}

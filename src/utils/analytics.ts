@@ -1,5 +1,5 @@
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
-import { resolveKiosName } from './kiosUtils';
+import { resolveKiosName, getKiosIdentityKey, cleanKiosCode } from './kiosUtils';
 
 export interface AggregateFarmersResult {
   farmers: FarmerAggregated[];
@@ -69,7 +69,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const kabupatenSet = new Set<string>();
     const kecamatanSet = new Set<string>();
     const poktanSet = new Set<string>();
-    const kiosMap = new Map<string, string>(); // code -> name
+    const kiosMap = new Map<string, { kode: string; nama: string }>(); // identityKey -> { kode, nama }
     const penyuluhSet = new Set<string>();
     const desaSet = new Set<string>();
     const komoditasSet = new Set<string>();
@@ -101,9 +101,15 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
       if (r.namaPoktan) poktanSet.add(r.namaPoktan.trim());
       if (r.kodeKios || r.namaKios) {
-        const kCode = (r.kodeKios || '').trim();
+        const kCode = cleanKiosCode(r.kodeKios);
         const kName = resolveKiosName(kCode, r.namaKios);
-        kiosMap.set(kCode || kName, kName);
+        const kKey = getKiosIdentityKey(kCode, kName);
+        const existing = kiosMap.get(kKey);
+        if (!existing) {
+          kiosMap.set(kKey, { kode: kCode || '-', nama: kName });
+        } else if (existing.kode === '-' && kCode) {
+          existing.kode = kCode;
+        }
       }
       if (r.namaPenyuluh) penyuluhSet.add(r.namaPenyuluh.trim());
       if (r.kodeDesa) desaSet.add(r.kodeDesa.trim());
@@ -161,7 +167,9 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       multiPoktanCount++;
     }
     if (isMultiKios) {
-      const kiosNames = Array.from(kiosMap.values()).join(', ');
+      const kiosNames = Array.from(kiosMap.values())
+        .map((k) => k.nama)
+        .join(', ');
       anomalyReasons.push(`Terdaftar di ${kiosMap.size} Kios Pengecer (${kiosNames})`);
       multiKiosCount++;
     }
@@ -177,7 +185,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       anomalyReasons.push(`Format NIK tidak standar (${ktpKey.length} digit, seharusnya 16 digit angka)`);
     }
 
-    const kiosList = Array.from(kiosMap.entries()).map(([kode, nama]) => ({ kode, nama }));
+    const kiosList = Array.from(kiosMap.values());
 
     const aggregated: FarmerAggregated = {
       ktp: ktpKey,

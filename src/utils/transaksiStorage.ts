@@ -1,8 +1,13 @@
 import * as XLSX from 'xlsx';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { resolveKiosName } from './kiosUtils';
+import { resolveKiosName, getKiosIdentityKey, cleanKiosCode, isSameKios } from './kiosUtils';
 import { resolvePoktanName } from './poktanUtils';
-import { setDatabaseClearedFlag, isSameKabupaten } from './wilayahUtils';
+import {
+  setDatabaseClearedFlag,
+  isSameKabupaten,
+  getStoredMasterRecords,
+  cleanKecamatanKey,
+} from './wilayahUtils';
 import { saveKartuTaniToDB, saveIpubersToDB, LS_COMPACT_KT, LS_COMPACT_IP } from './dbStorage';
 import { unpackKartuTaniCompact, unpackIpubersCompact } from './compactCodec';
 
@@ -24,11 +29,128 @@ export const BULAN_LIST = [
   'Desember',
 ];
 
+const MONTH_ALIASES: Record<string, number> = {
+  januari: 1,
+  jan: 1,
+  februari: 2,
+  feb: 2,
+  pebruari: 2,
+  maret: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  mei: 5,
+  may: 5,
+  juni: 6,
+  jun: 6,
+  juli: 7,
+  jul: 7,
+  agustus: 8,
+  agt: 8,
+  ags: 8,
+  aug: 8,
+  september: 9,
+  sep: 9,
+  sept: 9,
+  oktober: 10,
+  okt: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  nopember: 11,
+  nop: 11,
+  desember: 12,
+  des: 12,
+  dec: 12,
+  mt1: 2,
+  'mt 1': 2,
+  'musim tanam 1': 2,
+  mt2: 6,
+  'mt 2': 6,
+  'musim tanam 2': 6,
+  mt3: 10,
+  'mt 3': 10,
+  'musim tanam 3': 10,
+};
+
+export function parseMonthFromText(text?: string): number {
+  if (!text) return -1;
+  const clean = text.trim().toLowerCase();
+  if (!clean || clean === 'auto') return -1;
+
+  if (MONTH_ALIASES[clean]) return MONTH_ALIASES[clean];
+
+  const asNum = parseInt(clean, 10);
+  if (!isNaN(asNum) && asNum >= 1 && asNum <= 12 && String(asNum) === clean.replace(/^0+/, '')) {
+    return asNum;
+  }
+
+  for (const [alias, mNum] of Object.entries(MONTH_ALIASES)) {
+    if (alias.length >= 3 && clean.includes(alias)) {
+      return mNum;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Extracts 1-indexed month (1..12) from a date string (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, or text date).
+ * Returns -1 if unparseable.
+ */
+export function extractMonthFromDateString(dateStr?: string): number {
+  if (!dateStr) return -1;
+  const s = dateStr.trim();
+  if (!s) return -1;
+
+  // YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (isoMatch) {
+    const m = parseInt(isoMatch[2], 10);
+    if (m >= 1 && m <= 12) return m;
+  }
+
+  // DD-MM-YYYY or DD/MM/YYYY or MM/DD/YYYY
+  const dmyMatch = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if (dmyMatch) {
+    const first = parseInt(dmyMatch[1], 10);
+    const second = parseInt(dmyMatch[2], 10);
+    if (second >= 1 && second <= 12) return second;
+    if (first >= 1 && first <= 12 && second > 12) return first;
+  }
+
+  // Check month name inside string e.g. "12 Mei 2024" or "15-Agt-2024"
+  const mFromText = parseMonthFromText(s);
+  if (mFromText >= 1 && mFromText <= 12) return mFromText;
+
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    return d.getMonth() + 1;
+  }
+
+  return -1;
+}
+
 /**
  * Formats an Excel cell date value (either Excel serial number or string) into YYYY-MM-DD
  */
-export const formatExcelDateValue = (val: any, fallbackIsoDate: string): string => {
-  if (val === undefined || val === null || val === '') return fallbackIsoDate;
+export const formatExcelDateValue = (
+  val: any,
+  fallbackIsoDate: string,
+  hintBulan?: string
+): string => {
+  const resolveFallbackWithBulan = (): string => {
+    const m = parseMonthFromText(hintBulan);
+    if (m >= 1 && m <= 12) {
+      const year = fallbackIsoDate.slice(0, 4) || String(new Date().getFullYear());
+      return `${year}-${String(m).padStart(2, '0')}-15`;
+    }
+    return fallbackIsoDate;
+  };
+
+  if (val === undefined || val === null || val === '') {
+    return resolveFallbackWithBulan();
+  }
+
   if (typeof val === 'number' && val > 20000 && val < 80000) {
     // Excel serial date -> UTC date
     const utcDays = Math.floor(val - 25569);
@@ -38,27 +160,52 @@ export const formatExcelDateValue = (val: any, fallbackIsoDate: string): string 
       return d.toISOString().split('T')[0];
     }
   }
+
   const str = String(val).trim();
-  return str || fallbackIsoDate;
+  if (!str) return resolveFallbackWithBulan();
+
+  // Normalize YYYY-M-D -> YYYY-MM-DD
+  const isoMatch = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = parseInt(isoMatch[2], 10);
+    const d = parseInt(isoMatch[3], 10);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // Normalize DD-MM-YYYY or DD/MM/YYYY -> YYYY-MM-DD
+  const dmyMatch = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (dmyMatch) {
+    const p1 = parseInt(dmyMatch[1], 10);
+    const p2 = parseInt(dmyMatch[2], 10);
+    const y = dmyMatch[3];
+    if (p2 >= 1 && p2 <= 12 && p1 >= 1 && p1 <= 31) {
+      return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+    }
+    if (p1 >= 1 && p1 <= 12 && p2 > 12 && p2 <= 31) {
+      return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+    }
+  }
+
+  // Normalize text date e.g. "12 Mei 2024" or "15-Agt-2024"
+  const textMonth = parseMonthFromText(str);
+  if (textMonth >= 1 && textMonth <= 12) {
+    const yearMatch = str.match(/\b(20\d{2})\b/);
+    const dayMatch = str.match(/^(\d{1,2})\b/);
+    const y = yearMatch ? yearMatch[1] : fallbackIsoDate.slice(0, 4) || String(new Date().getFullYear());
+    const d = dayMatch ? Math.min(31, Math.max(1, parseInt(dayMatch[1], 10))) : 15;
+    return `${y}-${String(textMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  return str;
 };
 
 export const getBulanFromDate = (dateStr?: string): string => {
-  if (!dateStr) return 'Maret';
-  let m = -1;
-  if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(dateStr)) {
-    const parts = dateStr.split(/[-/]/);
-    m = parseInt(parts[1], 10) - 1;
-  } else if (/^\d{1,2}[-/]\d{1,2}[-/]\d{4}/.test(dateStr)) {
-    const parts = dateStr.split(/[-/]/);
-    m = parseInt(parts[1], 10) - 1;
-  } else {
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      m = d.getMonth();
-    }
-  }
-  if (m >= 0 && m < 12) {
-    return BULAN_LIST[m];
+  const m = extractMonthFromDateString(dateStr);
+  if (m >= 1 && m <= 12) {
+    return BULAN_LIST[m - 1];
   }
   return 'Maret';
 };
@@ -66,22 +213,53 @@ export const getBulanFromDate = (dateStr?: string): string => {
 export const normalizeBulan = (val: any, fallbackDate?: string): string => {
   if (val !== undefined && val !== null && String(val).trim() !== '') {
     const str = String(val).trim();
-    const num = parseInt(str, 10);
-    if (!isNaN(num) && num >= 1 && num <= 12 && String(num) === str.replace(/^0+/, '')) {
-      return BULAN_LIST[num - 1];
+    if (str.toUpperCase() !== 'AUTO') {
+      const m = parseMonthFromText(str);
+      if (m >= 1 && m <= 12) {
+        return BULAN_LIST[m - 1];
+      }
     }
-    const lower = str.toLowerCase();
-    const found = BULAN_LIST.find(
-      (b) => b.toLowerCase() === lower || lower.startsWith(b.toLowerCase().substring(0, 3))
-    );
-    if (found) return found;
-    return str.charAt(0).toUpperCase() + str.slice(1);
   }
   if (fallbackDate) {
     return getBulanFromDate(fallbackDate);
   }
   return 'Maret';
 };
+
+/**
+ * Determines the planting season (Musim Tanam: MT1, MT2, or MT3) from a transaction's
+ * tglTebus and/or bulan period:
+ * - MT1: Januari - April (Bulan 1 - 4)
+ * - MT2: Mei - Agustus (Bulan 5 - 8)
+ * - MT3: September - Desember (Bulan 9 - 12)
+ */
+export function getMusimTanamFromDate(tglTebus?: string, bulan?: string): 'MT1' | 'MT2' | 'MT3' {
+  // 1. Check explicit MT1 / MT2 / MT3 string in bulan or tglTebus
+  if (bulan) {
+    const bLow = bulan.trim().toLowerCase();
+    if (bLow === 'mt1' || bLow === 'mt 1' || bLow.includes('musim tanam 1')) return 'MT1';
+    if (bLow === 'mt2' || bLow === 'mt 2' || bLow.includes('musim tanam 2')) return 'MT2';
+    if (bLow === 'mt3' || bLow === 'mt 3' || bLow.includes('musim tanam 3')) return 'MT3';
+  }
+
+  const mDate = extractMonthFromDateString(tglTebus);
+  const mBulan = parseMonthFromText(bulan);
+
+  let month = 1;
+  if (mDate >= 1 && mDate <= 12 && mBulan >= 1 && mBulan <= 12) {
+    // If both exist, prefer mBulan if tglTebus was auto-generated today's date, otherwise mDate
+    const todayIso = new Date().toISOString().split('T')[0];
+    month = tglTebus === todayIso && mBulan !== mDate ? mBulan : mDate;
+  } else if (mDate >= 1 && mDate <= 12) {
+    month = mDate;
+  } else if (mBulan >= 1 && mBulan <= 12) {
+    month = mBulan;
+  }
+
+  if (month >= 1 && month <= 4) return 'MT1';
+  if (month >= 5 && month <= 8) return 'MT2';
+  return 'MT3';
+}
 
 export const INITIAL_SAMPLE_KARTU_TANI: TransaksiKartuTani[] = [];
 export const INITIAL_SAMPLE_IPUBERS: TransaksiIpubers[] = [];
@@ -377,28 +555,68 @@ export const parseExcelTransaksiKartuTani = async (
       .toLowerCase()
       .replace(/\s+/g, ' ')
   );
-  const findIdx = (keywords: string[]) => {
-    const exact = rawHeaders.findIndex((h) => keywords.some((k) => h === k));
+  const findIdx = (keywords: string[], excludeKeywords: string[] = []) => {
+    const isExcluded = (h: string) => excludeKeywords.some((ex) => h.includes(ex));
+    const exact = rawHeaders.findIndex((h) => !isExcluded(h) && keywords.some((k) => h === k));
     if (exact !== -1) return exact;
-    return rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+    return rawHeaders.findIndex((h) => !isExcluded(h) && keywords.some((k) => h.includes(k)));
   };
 
-  const idxKab = findIdx(['kabupaten', 'kab']);
-  const idxKec = findIdx(['kecamatan', 'kec']);
-  const idxKodeKios = findIdx(['kode kios', 'kode_kios']);
-  const idxNamaKios = findIdx(['nama kios', 'nama kios pengecer resmi (ppts)', 'nama_kios', 'kios']);
-  const idxPoktan = findIdx(['nama poktan', 'poktan', 'kelompok tani', 'nama kelompok tani']);
-  const idxNik = findIdx(['nik', 'ktp', 'no ktp']);
-  const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani']);
-  const idxBulan = findIdx(['bulan', 'bln', 'month']);
-  const idxUrea = findIdx(['urea']);
-  const idxNpk = findIdx(['npk']);
-  const idxSp36 = findIdx(['sp36', 'sp-36', 'sp 36']);
-  const idxZa = findIdx(['za']);
-  const idxNpkFormula = findIdx(['npk formula', 'formula']);
-  const idxOrganik = findIdx(['organik', 'pupuk organik']);
-  const idxOrganikCair = findIdx(['organik cair', 'poc', 'cair']);
-  const idxTglTebus = findIdx(['tgl tebus', 'tanggal tebus', 'tebus']);
+  const idxKab = findIdx(['kabupaten', 'nama kabupaten', 'kab']);
+  const idxKec = findIdx(['kecamatan', 'nama kecamatan', 'kec']);
+  const idxKodeKios = findIdx([
+    'kode kios',
+    'kode pengecer',
+    'kode ppts',
+    'kode_kios',
+    'id kios',
+    'id pengecer',
+  ]);
+  const idxNamaKios = findIdx(
+    [
+      'nama kios',
+      'nama pengecer',
+      'nama ppts',
+      'nama kios pengecer resmi (ppts)',
+      'nama kios pengecer',
+      'kios pengecer',
+      'pengecer / ppts',
+      'pengecer',
+      'ppts',
+      'nama_kios',
+      'kios',
+    ],
+    ['kode', 'id ']
+  );
+  const idxPoktan = findIdx(
+    ['nama poktan', 'poktan', 'kelompok tani', 'nama kelompok tani'],
+    ['gapoktan']
+  );
+  const idxNik = findIdx(['nik petani', 'nik', 'ktp', 'no ktp', 'nomor ktp', 'no. ktp']);
+  const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani'], ['kelompok', 'poktan', 'kios']);
+  const idxBulan = findIdx(['bulan', 'bln', 'month', 'periode', 'musim tanam', 'mt']);
+  const idxUrea = findIdx(['urea', 'pupuk urea']);
+  const idxNpk = findIdx(
+    ['npk', 'pupuk npk', 'npk phonska', 'phonska'],
+    ['formula', 'khusus', 'kakao']
+  );
+  const idxSp36 = findIdx(['sp36', 'sp-36', 'sp 36', 'pupuk sp36']);
+  const idxZa = findIdx(['za', 'pupuk za']);
+  const idxNpkFormula = findIdx([
+    'npk formula khusus',
+    'npk formula',
+    'pupuk npk formula',
+    'formula khusus',
+    'npk khusus',
+    'npk kakao',
+    'formula',
+  ]);
+  const idxOrganik = findIdx(
+    ['organik', 'pupuk organik', 'organik granul', 'petroganik'],
+    ['cair', 'poc', 'liter']
+  );
+  const idxOrganikCair = findIdx(['organik cair', 'pupuk organik cair', 'poc', 'cair']);
+  const idxTglTebus = findIdx(['tgl tebus', 'tanggal tebus', 'tgl transaksi', 'tanggal transaksi', 'tebus']);
   const idxTglInput = findIdx(['tgl input', 'tanggal input', 'input']);
   const idxStatus = findIdx(['status']);
 
@@ -407,7 +625,21 @@ export const parseExcelTransaksiKartuTani = async (
   const todayIso = new Date().toISOString().split('T')[0];
   const baseTs = Date.now();
   const cleanDefKab = (defaultKabupaten || '').trim();
-  const cleanDefBulan = (defaultBulan || '').trim();
+  const rawDefBulan = (defaultBulan || '').trim();
+  const cleanDefBulan = rawDefBulan.toUpperCase() === 'AUTO' ? '' : rawDefBulan;
+
+  // Build O(1) Master e-RDKK lookup by NIK to enrich missing Kecamatan, Kode Kios, Nama Kios, and Poktan
+  const masterRecords = getStoredMasterRecords() || [];
+  const masterByNik = new Map<string, typeof masterRecords>();
+  for (let m = 0; m < masterRecords.length; m++) {
+    const mr = masterRecords[m];
+    const mNik = (mr.ktp || '').replace(/[^\d]/g, '').trim();
+    if (mNik) {
+      const arr = masterByNik.get(mNik);
+      if (arr) arr.push(mr);
+      else masterByNik.set(mNik, [mr]);
+    }
+  }
 
   // Cache Kios name lookups by kode+nama pair for instant O(1) resolution across 100k rows
   const kiosCache = new Map<string, string>();
@@ -419,29 +651,55 @@ export const parseExcelTransaksiKartuTani = async (
       const row = rawData[i];
       if (!row || row.length === 0) continue;
 
-      const nik = idxNik !== -1 && row[idxNik] !== undefined ? String(row[idxNik]).trim() : '';
+      const rawNik = idxNik !== -1 && row[idxNik] !== undefined ? String(row[idxNik]).trim() : '';
+      const nik = rawNik.replace(/^'+/, '').trim();
+      const cleanNikDigits = nik.replace(/[^\d]/g, '');
       const nama = idxNama !== -1 && row[idxNama] !== undefined ? String(row[idxNama]).trim() : '';
       if (!nik && !nama) continue;
 
-      const tglTebus = formatExcelDateValue(idxTglTebus !== -1 ? row[idxTglTebus] : '', todayIso);
-      const tglInput = formatExcelDateValue(idxTglInput !== -1 ? row[idxTglInput] : '', todayIso);
+      const rawCellBulan = idxBulan !== -1 && row[idxBulan] !== undefined ? String(row[idxBulan]).trim() : '';
+      const hintBulan = rawCellBulan || cleanDefBulan;
+      const tglTebus = formatExcelDateValue(
+        idxTglTebus !== -1 ? row[idxTglTebus] : '',
+        todayIso,
+        hintBulan
+      );
+      const tglInput = formatExcelDateValue(
+        idxTglInput !== -1 ? row[idxTglInput] : '',
+        tglTebus,
+        hintBulan
+      );
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(idxBulan !== -1 ? row[idxBulan] : undefined, tglTebus);
+        normalizeBulan(rawCellBulan || undefined, tglTebus);
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
+      const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
-      const kodeKios =
-        (idxKodeKios !== -1 && row[idxKodeKios] !== undefined
-          ? String(row[idxKodeKios]).trim()
-          : '') || 'KS-RWM-01';
+      const rawKodeKios =
+        idxKodeKios !== -1 && row[idxKodeKios] !== undefined
+          ? cleanKiosCode(String(row[idxKodeKios]))
+          : '';
       const rawNamaKios =
         idxNamaKios !== -1 && row[idxNamaKios] !== undefined
           ? String(row[idxNamaKios]).trim()
           : '';
-      const kiosKey = `${kodeKios}|${rawNamaKios}`;
+
+      // Match against Master e-RDKK for this NIK (considering Kios / Pengecer if farmer has multiple e-RDKK rows)
+      const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
+      let matchedMaster = farmerMasters?.[0];
+      if (farmerMasters && farmerMasters.length > 1 && (rawKodeKios || rawNamaKios)) {
+        const byKios = farmerMasters.find((mr) =>
+          isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+        );
+        if (byKios) matchedMaster = byKios;
+      }
+
+      const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
+      const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
+      const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
-        namaKios = resolveKiosName(kodeKios, rawNamaKios);
+        namaKios = resolveKiosName(kodeKios, effectiveRawNamaKios);
         kiosCache.set(kiosKey, namaKios);
       }
 
@@ -450,15 +708,13 @@ export const parseExcelTransaksiKartuTani = async (
 
       results.push({
         id: `tkt-${baseTs}-${i}`,
-        kabupaten: cleanDefKab || rowKab || 'Kabupaten Karawang',
-        kecamatan:
-          (idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '') ||
-          'Rawamerta',
+        kabupaten: cleanDefKab || rowKab || matchedMaster?.kabupaten || 'Kabupaten Karawang',
+        kecamatan: rowKec || matchedMaster?.kecamatan || 'Rawamerta',
         kodeKios,
         namaKios,
-        poktan: rawPoktan || resolvePoktanName(nik, nama, ''),
-        nik,
-        namaPetani: nama || 'Petani',
+        poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
+        nik: cleanNikDigits || nik,
+        namaPetani: nama || matchedMaster?.namaPetani || 'Petani',
         bulan,
         urea: idxUrea !== -1 ? parseNumericCell(row[idxUrea]) : 0,
         npk: idxNpk !== -1 ? parseNumericCell(row[idxNpk]) : 0,
@@ -527,41 +783,83 @@ export const parseExcelTransaksiIpubers = async (
       .toLowerCase()
       .replace(/\s+/g, ' ')
   );
-  const findIdx = (keywords: string[]) => {
-    const exact = rawHeaders.findIndex((h) => keywords.some((k) => h === k));
+  const findIdx = (keywords: string[], excludeKeywords: string[] = []) => {
+    const isExcluded = (h: string) => excludeKeywords.some((ex) => h.includes(ex));
+    const exact = rawHeaders.findIndex((h) => !isExcluded(h) && keywords.some((k) => h === k));
     if (exact !== -1) return exact;
-    return rawHeaders.findIndex((h) => keywords.some((k) => h.includes(k)));
+    return rawHeaders.findIndex((h) => !isExcluded(h) && keywords.some((k) => h.includes(k)));
   };
 
-  const idxKab = findIdx(['kabupaten', 'kab']);
-  const idxKec = findIdx(['kecamatan', 'kec']);
+  const idxKab = findIdx(['kabupaten', 'nama kabupaten', 'kab']);
+  const idxKec = findIdx(['kecamatan', 'nama kecamatan', 'kec']);
   const idxNoTrx = findIdx([
     'no transaksi',
     'no_transaksi',
     'notransaksi',
     'nomor transaksi',
     'kode transaksi',
+    'id transaksi',
   ]);
-  const idxKodeKios = findIdx(['kode kios', 'kode_kios']);
-  const idxNamaKios = findIdx(['nama kios', 'nama kios pengecer resmi (ppts)', 'nama_kios', 'kios']);
-  const idxPoktan = findIdx([
-    'poktan',
-    'nama poktan',
-    'kelompok tani',
-    'nama kelompok tani (poktan)',
+  const idxKodeKios = findIdx([
+    'kode kios',
+    'kode pengecer',
+    'kode ppts',
+    'kode_kios',
+    'id kios',
+    'id pengecer',
   ]);
-  const idxNik = findIdx(['nik', 'ktp', 'no ktp']);
-  const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani']);
-  const idxKomoditas = findIdx(['komoditas', 'komoditi']);
-  const idxBulan = findIdx(['bulan', 'bln', 'month']);
-  const idxUrea = findIdx(['urea']);
-  const idxNpk = findIdx(['npk']);
-  const idxSp36 = findIdx(['sp36', 'sp-36', 'sp 36']);
-  const idxZa = findIdx(['za']);
-  const idxNpkFormula = findIdx(['npk formula', 'formula']);
-  const idxOrganik = findIdx(['organik', 'pupuk organik']);
-  const idxOrganikCair = findIdx(['organik cair', 'poc', 'cair']);
-  const idxTglTebus = findIdx(['tgl tebus', 'tanggal tebus', 'tebus']);
+  const idxNamaKios = findIdx(
+    [
+      'nama kios',
+      'nama pengecer',
+      'nama ppts',
+      'nama kios pengecer resmi (ppts)',
+      'nama kios pengecer',
+      'kios pengecer',
+      'pengecer / ppts',
+      'pengecer',
+      'ppts',
+      'nama_kios',
+      'kios',
+    ],
+    ['kode', 'id ']
+  );
+  const idxPoktan = findIdx(
+    [
+      'poktan',
+      'nama poktan',
+      'kelompok tani',
+      'nama kelompok tani (poktan)',
+      'nama kelompok tani',
+    ],
+    ['gapoktan']
+  );
+  const idxNik = findIdx(['nik petani', 'nik', 'ktp', 'no ktp', 'nomor ktp', 'no. ktp']);
+  const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani'], ['kelompok', 'poktan', 'kios']);
+  const idxKomoditas = findIdx(['komoditas', 'komoditi', 'subsektor']);
+  const idxBulan = findIdx(['bulan', 'bln', 'month', 'periode', 'musim tanam', 'mt']);
+  const idxUrea = findIdx(['urea', 'pupuk urea']);
+  const idxNpk = findIdx(
+    ['npk', 'pupuk npk', 'npk phonska', 'phonska'],
+    ['formula', 'khusus', 'kakao']
+  );
+  const idxSp36 = findIdx(['sp36', 'sp-36', 'sp 36', 'pupuk sp36']);
+  const idxZa = findIdx(['za', 'pupuk za']);
+  const idxNpkFormula = findIdx([
+    'npk formula khusus',
+    'npk formula',
+    'pupuk npk formula',
+    'formula khusus',
+    'npk khusus',
+    'npk kakao',
+    'formula',
+  ]);
+  const idxOrganik = findIdx(
+    ['organik', 'pupuk organik', 'organik granul', 'petroganik'],
+    ['cair', 'poc', 'liter']
+  );
+  const idxOrganikCair = findIdx(['organik cair', 'pupuk organik cair', 'poc', 'cair']);
+  const idxTglTebus = findIdx(['tgl tebus', 'tanggal tebus', 'tgl transaksi', 'tanggal transaksi', 'tebus']);
   const idxTglInput = findIdx(['tgl input', 'tanggal input', 'input']);
   const idxStatus = findIdx(['status']);
 
@@ -571,7 +869,21 @@ export const parseExcelTransaksiIpubers = async (
   const currentYear = new Date().getFullYear();
   const baseTs = Date.now();
   const cleanDefKab = (defaultKabupaten || '').trim();
-  const cleanDefBulan = (defaultBulan || '').trim();
+  const rawDefBulan = (defaultBulan || '').trim();
+  const cleanDefBulan = rawDefBulan.toUpperCase() === 'AUTO' ? '' : rawDefBulan;
+
+  // Build O(1) Master e-RDKK lookup by NIK to enrich missing Kecamatan, Kode Kios, Nama Kios, and Poktan
+  const masterRecords = getStoredMasterRecords() || [];
+  const masterByNik = new Map<string, typeof masterRecords>();
+  for (let m = 0; m < masterRecords.length; m++) {
+    const mr = masterRecords[m];
+    const mNik = (mr.ktp || '').replace(/[^\d]/g, '').trim();
+    if (mNik) {
+      const arr = masterByNik.get(mNik);
+      if (arr) arr.push(mr);
+      else masterByNik.set(mNik, [mr]);
+    }
+  }
 
   const kiosCache = new Map<string, string>();
 
@@ -582,7 +894,9 @@ export const parseExcelTransaksiIpubers = async (
       const row = rawData[i];
       if (!row || row.length === 0) continue;
 
-      const nik = idxNik !== -1 && row[idxNik] !== undefined ? String(row[idxNik]).trim() : '';
+      const rawNik = idxNik !== -1 && row[idxNik] !== undefined ? String(row[idxNik]).trim() : '';
+      const nik = rawNik.replace(/^'+/, '').trim();
+      const cleanNikDigits = nik.replace(/[^\d]/g, '');
       const nama = idxNama !== -1 && row[idxNama] !== undefined ? String(row[idxNama]).trim() : '';
       if (!nik && !nama) continue;
 
@@ -591,25 +905,49 @@ export const parseExcelTransaksiIpubers = async (
       const noTransaksi =
         rawNoTrx || `TRX-IPUB-${currentYear}-${String(i).padStart(6, '0')}`;
 
-      const tglTebus = formatExcelDateValue(idxTglTebus !== -1 ? row[idxTglTebus] : '', todayIso);
-      const tglInput = formatExcelDateValue(idxTglInput !== -1 ? row[idxTglInput] : '', todayIso);
+      const rawCellBulan = idxBulan !== -1 && row[idxBulan] !== undefined ? String(row[idxBulan]).trim() : '';
+      const hintBulan = rawCellBulan || cleanDefBulan;
+      const tglTebus = formatExcelDateValue(
+        idxTglTebus !== -1 ? row[idxTglTebus] : '',
+        todayIso,
+        hintBulan
+      );
+      const tglInput = formatExcelDateValue(
+        idxTglInput !== -1 ? row[idxTglInput] : '',
+        tglTebus,
+        hintBulan
+      );
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(idxBulan !== -1 ? row[idxBulan] : undefined, tglTebus);
+        normalizeBulan(rawCellBulan || undefined, tglTebus);
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
+      const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
-      const kodeKios =
-        (idxKodeKios !== -1 && row[idxKodeKios] !== undefined
-          ? String(row[idxKodeKios]).trim()
-          : '') || 'KS-RWM-01';
+      const rawKodeKios =
+        idxKodeKios !== -1 && row[idxKodeKios] !== undefined
+          ? cleanKiosCode(String(row[idxKodeKios]))
+          : '';
       const rawNamaKios =
         idxNamaKios !== -1 && row[idxNamaKios] !== undefined
           ? String(row[idxNamaKios]).trim()
           : '';
-      const kiosKey = `${kodeKios}|${rawNamaKios}`;
+
+      // Match against Master e-RDKK for this NIK (considering Kios / Pengecer if farmer has multiple e-RDKK rows)
+      const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
+      let matchedMaster = farmerMasters?.[0];
+      if (farmerMasters && farmerMasters.length > 1 && (rawKodeKios || rawNamaKios)) {
+        const byKios = farmerMasters.find((mr) =>
+          isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+        );
+        if (byKios) matchedMaster = byKios;
+      }
+
+      const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
+      const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
+      const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
-        namaKios = resolveKiosName(kodeKios, rawNamaKios);
+        namaKios = resolveKiosName(kodeKios, effectiveRawNamaKios);
         kiosCache.set(kiosKey, namaKios);
       }
 
@@ -618,20 +956,20 @@ export const parseExcelTransaksiIpubers = async (
 
       results.push({
         id: `tip-${baseTs}-${i}`,
-        kabupaten: cleanDefKab || rowKab || 'Kabupaten Karawang',
-        kecamatan:
-          (idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '') ||
-          'Rawamerta',
+        kabupaten: cleanDefKab || rowKab || matchedMaster?.kabupaten || 'Kabupaten Karawang',
+        kecamatan: rowKec || matchedMaster?.kecamatan || 'Rawamerta',
         noTransaksi,
         kodeKios,
         namaKios,
-        poktan: rawPoktan || resolvePoktanName(nik, nama, ''),
-        nik,
-        namaPetani: nama || 'Petani',
+        poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
+        nik: cleanNikDigits || nik,
+        namaPetani: nama || matchedMaster?.namaPetani || 'Petani',
         komoditas:
           (idxKomoditas !== -1 && row[idxKomoditas] !== undefined
             ? String(row[idxKomoditas]).trim()
-            : '') || 'Padi',
+            : '') ||
+          matchedMaster?.komoditasMT1 ||
+          'Padi',
         bulan,
         urea: idxUrea !== -1 ? parseNumericCell(row[idxUrea]) : 0,
         npk: idxNpk !== -1 ? parseNumericCell(row[idxNpk]) : 0,
@@ -666,8 +1004,7 @@ export const parseExcelTransaksiIpubers = async (
 
 interface KartuTaniLookupIndex {
   byId: Map<string, number[]>;
-  byNikTgl: Map<string, number[]>;
-  byNikBulan: Map<string, number[]>;
+  byComposite: Map<string, number[]>;
 }
 
 function pushIdx(map: Map<string, number[]>, key: string, idx: number): void {
@@ -695,24 +1032,28 @@ function takeUnclaimedIdx(
   return -1;
 }
 
+function makeKtCompositeKey(r: TransaksiKartuTani): string {
+  const nik = (r.nik || '').replace(/[^\d]/g, '').trim();
+  if (!nik) return '';
+  const kec = cleanKecamatanKey(r.kecamatan);
+  const kios = getKiosIdentityKey(r.kodeKios, r.namaKios);
+  const tgl = (r.tglTebus || '').trim();
+  const mt = getMusimTanamFromDate(r.tglTebus, r.bulan);
+  return `${nik}|${kec}|${kios}|${mt}|${tgl}`;
+}
+
 function buildKartuTaniLookup(list: TransaksiKartuTani[]): KartuTaniLookupIndex {
   const byId = new Map<string, number[]>();
-  const byNikTgl = new Map<string, number[]>();
-  const byNikBulan = new Map<string, number[]>();
+  const byComposite = new Map<string, number[]>();
 
   for (let i = 0; i < list.length; i++) {
     const ex = list[i];
     if (ex.id) pushIdx(byId, ex.id, i);
-    const nik = (ex.nik || '').trim();
-    if (nik) {
-      const tgl = (ex.tglTebus || '').trim();
-      if (tgl) pushIdx(byNikTgl, `${nik}|${tgl}`, i);
-      const bln = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-      if (bln) pushIdx(byNikBulan, `${nik}|${bln}`, i);
-    }
+    const compKey = makeKtCompositeKey(ex);
+    if (compKey) pushIdx(byComposite, compKey, i);
   }
 
-  return { byId, byNikTgl, byNikBulan };
+  return { byId, byComposite };
 }
 
 function findMatchingKartuTaniIndex(
@@ -724,18 +1065,10 @@ function findMatchingKartuTaniIndex(
     const m = takeUnclaimedIdx(lookup.byId, newRec.id, claimed);
     if (m !== -1) return m;
   }
-  const nik = (newRec.nik || '').trim();
-  if (nik) {
-    const tgl = (newRec.tglTebus || '').trim();
-    if (tgl) {
-      const m = takeUnclaimedIdx(lookup.byNikTgl, `${nik}|${tgl}`, claimed);
-      if (m !== -1) return m;
-    }
-    const bln = (newRec.bulan || getBulanFromDate(newRec.tglTebus)).toLowerCase();
-    if (bln) {
-      const m = takeUnclaimedIdx(lookup.byNikBulan, `${nik}|${bln}`, claimed);
-      if (m !== -1) return m;
-    }
+  const compKey = makeKtCompositeKey(newRec);
+  if (compKey) {
+    const m = takeUnclaimedIdx(lookup.byComposite, compKey, claimed);
+    if (m !== -1) return m;
   }
   return -1;
 }
@@ -743,31 +1076,37 @@ function findMatchingKartuTaniIndex(
 interface IpubersLookupIndex {
   byId: Map<string, number[]>;
   byNoTrx: Map<string, number[]>;
-  byNikTgl: Map<string, number[]>;
-  byNikBulan: Map<string, number[]>;
+  byComposite: Map<string, number[]>;
+}
+
+function makeIpCompositeKey(r: TransaksiIpubers): string {
+  const nik = (r.nik || '').replace(/[^\d]/g, '').trim();
+  if (!nik) return '';
+  const kec = cleanKecamatanKey(r.kecamatan);
+  const kios = getKiosIdentityKey(r.kodeKios, r.namaKios);
+  const tgl = (r.tglTebus || '').trim();
+  const mt = getMusimTanamFromDate(r.tglTebus, r.bulan);
+  return `${nik}|${kec}|${kios}|${mt}|${tgl}`;
 }
 
 function buildIpubersLookup(list: TransaksiIpubers[]): IpubersLookupIndex {
   const byId = new Map<string, number[]>();
   const byNoTrx = new Map<string, number[]>();
-  const byNikTgl = new Map<string, number[]>();
-  const byNikBulan = new Map<string, number[]>();
+  const byComposite = new Map<string, number[]>();
 
   for (let i = 0; i < list.length; i++) {
     const ex = list[i];
     if (ex.id) pushIdx(byId, ex.id, i);
     const trx = (ex.noTransaksi || '').trim().toLowerCase();
-    if (trx) pushIdx(byNoTrx, trx, i);
-    const nik = (ex.nik || '').trim();
-    if (nik) {
-      const tgl = (ex.tglTebus || '').trim();
-      if (tgl) pushIdx(byNikTgl, `${nik}|${tgl}`, i);
-      const bln = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-      if (bln) pushIdx(byNikBulan, `${nik}|${bln}`, i);
+    // Only index by noTransaksi if it is not an auto-generated sequential placeholder
+    if (trx && !trx.startsWith('trx-ipub-')) {
+      pushIdx(byNoTrx, `${trx}|${getKiosIdentityKey(ex.kodeKios, ex.namaKios)}`, i);
     }
+    const compKey = makeIpCompositeKey(ex);
+    if (compKey) pushIdx(byComposite, compKey, i);
   }
 
-  return { byId, byNoTrx, byNikTgl, byNikBulan };
+  return { byId, byNoTrx, byComposite };
 }
 
 function findMatchingIpubersIndex(
@@ -780,22 +1119,18 @@ function findMatchingIpubersIndex(
     if (m !== -1) return m;
   }
   const trx = (newRec.noTransaksi || '').trim().toLowerCase();
-  if (trx) {
-    const m = takeUnclaimedIdx(lookup.byNoTrx, trx, claimed);
+  if (trx && !trx.startsWith('trx-ipub-')) {
+    const m = takeUnclaimedIdx(
+      lookup.byNoTrx,
+      `${trx}|${getKiosIdentityKey(newRec.kodeKios, newRec.namaKios)}`,
+      claimed
+    );
     if (m !== -1) return m;
   }
-  const nik = (newRec.nik || '').trim();
-  if (nik) {
-    const tgl = (newRec.tglTebus || '').trim();
-    if (tgl) {
-      const m = takeUnclaimedIdx(lookup.byNikTgl, `${nik}|${tgl}`, claimed);
-      if (m !== -1) return m;
-    }
-    const bln = (newRec.bulan || getBulanFromDate(newRec.tglTebus)).toLowerCase();
-    if (bln) {
-      const m = takeUnclaimedIdx(lookup.byNikBulan, `${nik}|${bln}`, claimed);
-      if (m !== -1) return m;
-    }
+  const compKey = makeIpCompositeKey(newRec);
+  if (compKey) {
+    const m = takeUnclaimedIdx(lookup.byComposite, compKey, claimed);
+    if (m !== -1) return m;
   }
   return -1;
 }

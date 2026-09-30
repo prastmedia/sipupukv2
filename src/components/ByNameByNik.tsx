@@ -12,26 +12,37 @@ import {
   Download,
   Users,
   FileText,
+  CreditCard,
+  QrCode,
+  Eye,
 } from 'lucide-react';
 import { FarmerAggregated } from '../types/fertilizer';
+import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { exportRekap1TahunToExcel } from '../utils/excelHandler';
 import { exportHtmlReportToPDF } from '../utils/pdfHandler';
+import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
+import { ModalDetailMonitoringKios } from './ModalDetailMonitoringKios';
 
 interface ByNameByNikProps {
   farmers: FarmerAggregated[];
   selectedFarmer: FarmerAggregated | null;
   onSelectFarmer: (farmer: FarmerAggregated) => void;
+  kartuTaniRecords?: TransaksiKartuTani[];
+  ipubersRecords?: TransaksiIpubers[];
 }
 
 export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   farmers,
   selectedFarmer,
   onSelectFarmer,
+  kartuTaniRecords = [],
+  ipubersRecords = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAnomalyOnly, setFilterAnomalyOnly] = useState(false);
+  const [showKiosDetailModal, setShowKiosDetailModal] = useState<string | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
 
   // Filtered farmers list
@@ -542,6 +553,122 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                   </table>
                 </div>
               </div>
+
+              {/* Riwayat Transaksi Penebusan Per Kios Pengecer (PPTS) */}
+              {(() => {
+                const monRows = computeKecamatanMonitoringData(
+                  [activeFarmer],
+                  activeFarmer.records,
+                  kartuTaniRecords,
+                  ipubersRecords,
+                  activeFarmer.kabupatenList[0] || '',
+                  activeFarmer.kecamatanList[0] || ''
+                );
+                const monRow = monRows[0];
+                if (!monRow) return null;
+
+                return (
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div className="p-4 border-b border-slate-100 bg-purple-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-xs flex items-center gap-2">
+                          <Store className="w-4 h-4 text-purple-600" />
+                          <span>
+                            Monitoring Realisasi &amp; Riwayat Transaksi Per Kios Pengecer (PPTS)
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Cek detail transaksi Kartu Tani &amp; i-Pubers di setiap kios tempat
+                          petani terdaftar maupun bertransaksi.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowKiosDetailModal('ALL')}
+                        className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Buka Kartu Kendali Per Kios</span>
+                      </button>
+                    </div>
+
+                    <div className="p-4 space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {monRow.kiosBreakdowns.map((kb, idx) => (
+                          <div
+                            key={kb.kiosKey}
+                            className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                  <Store className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                  <span>
+                                    Kios #{idx + 1}: {kb.namaKios}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] font-mono text-purple-700">
+                                  Kode Kios: {kb.kodeKios} &bull; Poktan:{' '}
+                                  {kb.poktanList.join(', ') || '-'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setShowKiosDetailModal(kb.kiosKey)}
+                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-purple-50 border border-purple-300 text-purple-800 text-[10px] font-bold cursor-pointer transition shrink-0"
+                              >
+                                Cek Riwayat ({kb.ktTransactions.length + kb.ipTransactions.length}x)
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/80 text-[11px]">
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">
+                                  Alokasi 1 Thn
+                                </span>
+                                <span className="font-bold text-emerald-800 font-mono">
+                                  {formatKg(kb.alokasiTahunan.total)} Kg
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">
+                                  Tebus KT / i-Pubers
+                                </span>
+                                <span className="font-bold text-blue-700 font-mono">
+                                  {formatKg(kb.ktTahunan.total)}
+                                </span>{' '}
+                                /{' '}
+                                <span className="font-bold text-teal-700 font-mono">
+                                  {formatKg(kb.ipTahunan.total)} Kg
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block text-[10px]">Sisa Kuota</span>
+                                <span
+                                  className={`font-bold font-mono ${
+                                    kb.sisaTahunan.total < 0 ? 'text-rose-600' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {formatKg(kb.sisaTahunan.total)} Kg
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {showKiosDetailModal !== null && (
+                      <ModalDetailMonitoringKios
+                        farmer={monRow}
+                        initialKiosKey={showKiosDetailModal}
+                        records={activeFarmer.records}
+                        onClose={() => setShowKiosDetailModal(null)}
+                      />
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="bg-white rounded-xl p-10 text-center border border-slate-200 text-xs text-slate-500">

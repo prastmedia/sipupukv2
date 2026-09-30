@@ -24,6 +24,8 @@ export interface PetaniRecord {
   pupukNpkFormulaMT1: number; // Kg
   pupukOrganikMT1: number; // Kg
   pupukZaMT1: number; // Kg
+  pupukSp36MT1?: number; // Kg
+  pupukOrganikCairMT1?: number; // L / Kg
 
   // MT2
   komoditasMT2: string;
@@ -33,6 +35,8 @@ export interface PetaniRecord {
   pupukNpkFormulaMT2: number;
   pupukOrganikMT2: number;
   pupukZaMT2: number;
+  pupukSp36MT2?: number;
+  pupukOrganikCairMT2?: number;
 
   // MT3
   komoditasMT3: string;
@@ -42,6 +46,8 @@ export interface PetaniRecord {
   pupukNpkFormulaMT3: number;
   pupukOrganikMT3: number;
   pupukZaMT3: number;
+  pupukSp36MT3?: number;
+  pupukOrganikCairMT3?: number;
 
   catatan?: string;
   statusVerifikasi?: 'valid' | 'perlu_tinjauan' | 'ditolak';

@@ -780,8 +780,11 @@ export interface MonitoringExportRow {
   namaPetani: string;
   namaKios: string;
   kodeKios: string;
+  jumlahRegistrasiErdkk?: number;
+  jumlahKios?: number;
   namaPoktan: string;
   desa: string;
+  kecamatan?: string;
   musimTanam: string;
   // Alokasi e-RDKK
   alokasiUrea: number;
@@ -795,10 +798,20 @@ export interface MonitoringExportRow {
   // Tebus Kartu Tani
   ktUrea: number;
   ktNpk: number;
+  ktZa?: number;
+  ktSp36?: number;
+  ktOrganik?: number;
+  ktOrganikCair?: number;
+  ktNpkFormula?: number;
   ktTotal: number;
   // Tebus i-Pubers
   ipUrea: number;
   ipNpk: number;
+  ipZa?: number;
+  ipSp36?: number;
+  ipOrganik?: number;
+  ipOrganikCair?: number;
+  ipNpkFormula?: number;
   ipTotal: number;
   // Total Tebus
   totalTebusUrea: number;
@@ -812,54 +825,106 @@ export interface MonitoringExportRow {
   // Sisa Kuota
   sisaUrea: number;
   sisaNpk: number;
+  sisaZa?: number;
+  sisaSp36?: number;
+  sisaOrganik?: number;
+  sisaOrganikCair?: number;
+  sisaNpkFormula?: number;
   sisaTotal: number;
   // Status
   status: string;
   keterangan: string;
 }
 
+export interface MonitoringKiosExportRow {
+  nik: string;
+  namaPetani: string;
+  kecamatan: string;
+  kodeKios: string;
+  namaKios: string;
+  statusKios: string;
+  namaPoktan: string;
+  desa: string;
+  musimTanam: string;
+  alokasiUrea: number;
+  alokasiNpk: number;
+  alokasiZa: number;
+  alokasiSp36: number;
+  alokasiOrganik: number;
+  alokasiOrganikCair: number;
+  alokasiNpkFormula: number;
+  totalAlokasi: number;
+  ktTotal: number;
+  ipTotal: number;
+  tebusUrea: number;
+  tebusNpk: number;
+  tebusZa: number;
+  tebusSp36: number;
+  tebusOrganik: number;
+  tebusOrganikCair: number;
+  tebusNpkFormula: number;
+  totalTebus: number;
+  sisaTotal: number;
+  jumlahTrxKt: number;
+  jumlahTrxIp: number;
+  status: string;
+  keterangan: string;
+}
+
 export function exportMonitoringTransaksiToExcel(
   items: MonitoringExportRow[],
-  fileName = 'Monitoring_Transaksi_Petani_vs_eRDKK.xlsx'
+  fileName = 'Monitoring_Transaksi_Petani_vs_eRDKK.xlsx',
+  kiosDetailItems: MonitoringKiosExportRow[] = []
 ) {
   const headers = [
     'No',
     'NIK Petani',
     'Nama Petani',
+    'Kecamatan',
+    'Jml Reg e-RDKK',
+    'Jml Kios PPTS',
     'Kode Kios PPTS',
-    'Nama Kios Pengecer',
+    'Nama Pengecer / PPTS',
     'Kelompok Tani (Poktan)',
     'Desa',
-    'Musim Tanam',
+    'Periode / Musim Tanam',
     'Alokasi Urea (Kg)',
     'Alokasi NPK (Kg)',
     'Alokasi ZA (Kg)',
     'Alokasi SP36 (Kg)',
     'Alokasi Organik (Kg)',
-    'Alokasi Organik Cair (L/Kg)',
-    'Alokasi NPK Formula (Kg)',
+    'Alokasi Organik Cair (L)',
+    'Alokasi NPK Formula Khusus (Kg)',
     'TOTAL ALOKASI e-RDKK (Kg)',
     'Tebus Kartu Tani (Kg)',
     'Tebus i-Pubers (Kg)',
-    'Total Tebus Urea (Kg)',
-    'Total Tebus NPK (Kg)',
-    'Total Tebus ZA (Kg)',
-    'Total Tebus SP36 (Kg)',
-    'Total Tebus Organik (Kg)',
-    'Total Tebus Organik Cair (L/Kg)',
-    'Total Tebus NPK Formula (Kg)',
+    'Realisasi Tebus Urea (Kg)',
+    'Realisasi Tebus NPK (Kg)',
+    'Realisasi Tebus ZA (Kg)',
+    'Realisasi Tebus SP36 (Kg)',
+    'Realisasi Tebus Organik (Kg)',
+    'Realisasi Tebus Organik Cair (L)',
+    'Realisasi Tebus NPK Formula Khusus (Kg)',
     'GRAND TOTAL REALISASI TEBUS (Kg)',
     'Sisa Kuota Urea (Kg)',
     'Sisa Kuota NPK (Kg)',
+    'Sisa Kuota ZA (Kg)',
+    'Sisa Kuota SP36 (Kg)',
+    'Sisa Kuota Organik (Kg)',
+    'Sisa Kuota Organik Cair (L)',
+    'Sisa Kuota NPK Formula Khusus (Kg)',
     'SISA TOTAL ALOKASI (Kg)',
     'Status Penebusan',
-    'Keterangan Over-quota',
+    'Keterangan Detail & Multi-Kios',
   ];
 
   const rows = items.map((r, idx) => [
     idx + 1,
     r.nik,
     r.namaPetani,
+    r.kecamatan || '-',
+    r.jumlahRegistrasiErdkk ?? 1,
+    r.jumlahKios ?? 1,
     r.kodeKios || '-',
     r.namaKios || '-',
     r.namaPoktan || '-',
@@ -885,6 +950,11 @@ export function exportMonitoringTransaksiToExcel(
     r.grandTotalTebus,
     r.sisaUrea,
     r.sisaNpk,
+    r.sisaZa ?? r.alokasiZa - r.totalTebusZa,
+    r.sisaSp36 ?? r.alokasiSp36 - r.totalTebusSp36,
+    r.sisaOrganik ?? r.alokasiOrganik - r.totalTebusOrganik,
+    r.sisaOrganikCair ?? r.alokasiOrganikCair - r.totalTebusOrganikCair,
+    r.sisaNpkFormula ?? r.alokasiNpkFormula - r.totalTebusNpkFormula,
     r.sisaTotal,
     r.status,
     r.keterangan || '-',
@@ -893,6 +963,82 @@ export function exportMonitoringTransaksiToExcel(
   const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Monitoring Transaksi eRDKK');
+
+  if (kiosDetailItems.length > 0) {
+    const kiosHeaders = [
+      'No',
+      'NIK Petani',
+      'Nama Petani',
+      'Kecamatan',
+      'Kode Kios',
+      'Nama Pengecer / PPTS (Kios)',
+      'Status Registrasi Kios',
+      'Kelompok Tani (Poktan)',
+      'Desa',
+      'Musim Tanam',
+      'Alokasi Urea (Kg)',
+      'Alokasi NPK (Kg)',
+      'Alokasi ZA (Kg)',
+      'Alokasi SP36 (Kg)',
+      'Alokasi Organik (Kg)',
+      'Alokasi Organik Cair (L)',
+      'Alokasi NPK Formula Khusus (Kg)',
+      'Total Alokasi Kios (Kg)',
+      'Tebus Kartu Tani Kios (Kg)',
+      'Tebus i-Pubers Kios (Kg)',
+      'Tebus Urea (Kg)',
+      'Tebus NPK (Kg)',
+      'Tebus ZA (Kg)',
+      'Tebus SP36 (Kg)',
+      'Tebus Organik (Kg)',
+      'Tebus Organik Cair (L)',
+      'Tebus NPK Formula Khusus (Kg)',
+      'Total Tebus di Kios Ini (Kg)',
+      'Sisa Kuota di Kios Ini (Kg)',
+      'Jml Transaksi KT',
+      'Jml Transaksi i-Pubers',
+      'Status di Kios Ini',
+      'Keterangan',
+    ];
+    const kiosRows = kiosDetailItems.map((k, idx) => [
+      idx + 1,
+      k.nik,
+      k.namaPetani,
+      k.kecamatan,
+      k.kodeKios || '-',
+      k.namaKios || '-',
+      k.statusKios,
+      k.namaPoktan || '-',
+      k.desa || '-',
+      k.musimTanam,
+      k.alokasiUrea,
+      k.alokasiNpk,
+      k.alokasiZa,
+      k.alokasiSp36,
+      k.alokasiOrganik,
+      k.alokasiOrganikCair,
+      k.alokasiNpkFormula,
+      k.totalAlokasi,
+      k.ktTotal,
+      k.ipTotal,
+      k.tebusUrea,
+      k.tebusNpk,
+      k.tebusZa,
+      k.tebusSp36,
+      k.tebusOrganik,
+      k.tebusOrganikCair,
+      k.tebusNpkFormula,
+      k.totalTebus,
+      k.sisaTotal,
+      k.jumlahTrxKt,
+      k.jumlahTrxIp,
+      k.status,
+      k.keterangan || '-',
+    ]);
+    const wsKios = XLSX.utils.aoa_to_sheet([kiosHeaders, ...kiosRows]);
+    XLSX.utils.book_append_sheet(workbook, wsKios, 'Detail Per Kios PPTS');
+  }
+
   XLSX.writeFile(workbook, fileName);
 }
 

@@ -1509,6 +1509,8 @@ export default function App() {
               farmers={farmers}
               selectedFarmer={selectedFarmer}
               onSelectFarmer={setSelectedFarmer}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
             />
           )}
 

@@ -73,7 +73,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   );
   const [isCustomKabupaten, setIsCustomKabupaten] = useState<boolean>(false);
   const [selectedBulan, setSelectedBulan] = useState<string>(
-    () => defaultBulan || BULAN_LIST[new Date().getMonth()] || 'Januari'
+    () => defaultBulan || 'AUTO'
   );
 
   const [currentFileName, setCurrentFileName] = useState<string>(initialFileName);
@@ -116,32 +116,42 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     kabupatenList,
   ]);
 
-  // Apply selected Kabupaten & Bulan to all parsed records (O(1) fast-path if already stamped during parse)
+  // Apply selected Kabupaten & Bulan to all parsed records (preserves per-row Bulan when AUTO is selected)
   const effectiveKartuTani = useMemo(() => {
     if (rawKartuTani.length === 0) return rawKartuTani;
     const cleanKab = selectedKabupaten.trim() || 'Kabupaten Karawang';
-    const cleanBulan = selectedBulan.trim() || 'Januari';
-    if (rawKartuTani[0].kabupaten === cleanKab && rawKartuTani[0].bulan === cleanBulan) {
+    const cleanBulan = selectedBulan.trim() || 'AUTO';
+    const isAutoBulan = cleanBulan.toUpperCase() === 'AUTO';
+
+    if (
+      rawKartuTani[0].kabupaten === cleanKab &&
+      (isAutoBulan || rawKartuTani[0].bulan === cleanBulan)
+    ) {
       return rawKartuTani;
     }
     return rawKartuTani.map((r) => ({
       ...r,
       kabupaten: cleanKab,
-      bulan: cleanBulan,
+      bulan: isAutoBulan ? r.bulan || getBulanFromDate(r.tglTebus) : cleanBulan,
     }));
   }, [rawKartuTani, selectedKabupaten, selectedBulan]);
 
   const effectiveIpubers = useMemo(() => {
     if (rawIpubers.length === 0) return rawIpubers;
     const cleanKab = selectedKabupaten.trim() || 'Kabupaten Karawang';
-    const cleanBulan = selectedBulan.trim() || 'Januari';
-    if (rawIpubers[0].kabupaten === cleanKab && rawIpubers[0].bulan === cleanBulan) {
+    const cleanBulan = selectedBulan.trim() || 'AUTO';
+    const isAutoBulan = cleanBulan.toUpperCase() === 'AUTO';
+
+    if (
+      rawIpubers[0].kabupaten === cleanKab &&
+      (isAutoBulan || rawIpubers[0].bulan === cleanBulan)
+    ) {
       return rawIpubers;
     }
     return rawIpubers.map((r) => ({
       ...r,
       kabupaten: cleanKab,
-      bulan: cleanBulan,
+      bulan: isAutoBulan ? r.bulan || getBulanFromDate(r.tglTebus) : cleanBulan,
     }));
   }, [rawIpubers, selectedKabupaten, selectedBulan]);
 
@@ -332,18 +342,35 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
               {/* Field Bulan */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Bulan <span className="text-rose-500">*</span>
+                  Periode Bulan / Musim Tanam <span className="text-rose-500">*</span>
                 </label>
                 <select
                   value={selectedBulan}
                   onChange={(e) => setSelectedBulan(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
-                  {BULAN_LIST.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
+                  <option value="AUTO">Otomatis (Sesuai Tgl Tebus / Kolom Bulan Excel)</option>
+                  <optgroup label="Musim Tanam 1 (MT1: Januari - April)">
+                    {BULAN_LIST.slice(0, 4).map((b) => (
+                      <option key={b} value={b}>
+                        {b} (MT1)
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Musim Tanam 2 (MT2: Mei - Agustus)">
+                    {BULAN_LIST.slice(4, 8).map((b) => (
+                      <option key={b} value={b}>
+                        {b} (MT2)
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Musim Tanam 3 (MT3: September - Desember)">
+                    {BULAN_LIST.slice(8, 12).map((b) => (
+                      <option key={b} value={b}>
+                        {b} (MT3)
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
             </div>
