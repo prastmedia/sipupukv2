@@ -496,14 +496,14 @@ export async function uploadDatabaseJsonToDrive(
   const jsonString = typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData, null, 2);
   const jsonBlob = new Blob([jsonString], { type: 'application/json' });
 
-  // 1. Check if file with exact name already exists in this folder
-  const query = `'${folderId}' in parents and name = '${fileName}' and trashed = false`;
-  const searchEndpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=1`;
+  // 1. Check if ANY existing JSON file exists in this folder to OVERWRITE / UPDATE
+  const query = `'${folderId}' in parents and trashed = false and (name = '${fileName}' or mimeType = 'application/json' or name contains '.json')`;
+  const searchEndpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=10&orderBy=modifiedTime desc`;
   const searchData = await driveFetch(searchEndpoint);
   const existingFile = searchData.files && searchData.files.length > 0 ? searchData.files[0] : null;
 
   if (existingFile?.id) {
-    // Direct PATCH update with upload
+    // Direct PATCH update with upload (Overwrites existing file)
     const uploadUrl = `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=media&fields=id,name,mimeType,size,modifiedTime,webViewLink`;
     const resp = await fetch(uploadUrl, {
       method: 'PATCH',
@@ -730,8 +730,7 @@ export async function autoLoadLatestFromPublicDrive(
  * Manual Push Current Database to Google Drive Primary Folder / Cloud Hub
  */
 export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Promise<DriveFileInfo> {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const fileName = customName || `sipupuk_master_database_${timestamp}.json`;
+  const fileName = customName || 'sipupuk_master_database.json';
 
   // Always commit snapshot to Server Cloud Hub first so all devices and browser sessions sync
   const rawSnap = await getRawSingleDatabaseSnapshotFromDB();
@@ -761,25 +760,28 @@ export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Pro
 }
 
 /**
- * Manual Pull Latest Database from Google Drive Primary Folder
+ * Manual Pull Latest Database from Google Drive Primary Folder / Server Cloud Repository
  */
 export async function pullLatestDatabaseFromGoogleDrive(
   folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
 ): Promise<{ file: { id: string; name: string }; snapshot: any }> {
-  const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
-  if (!result || !result.snapshot) {
-    // If no remote file found yet, load from server db
-    const sResp = await fetch('/api/single-db');
-    if (sResp.ok) {
-      const snap = await sResp.json();
+  // 1. First priority: Pull latest snapshot from Server Cloud Hub
+  const sResp = await fetch('/api/single-db').catch(() => null);
+  if (sResp && sResp.ok) {
+    const snap = await sResp.json();
+    if (snap && (snap.petani?.rows?.length > 0 || snap.isCleared || snap.records?.length > 0)) {
       return {
         file: { id: 'server_hub', name: 'sipupuk_master_database_cloud_hub.json' },
         snapshot: snap,
       };
     }
-    throw new Error(
-      'Tidak ditemukan berkas database (.json) di folder Google Drive yang dituju.'
-    );
   }
-  return result;
+
+  // 2. Second priority: auto-scan public Google Drive folder
+  const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
+  if (result && result.snapshot) {
+    return result;
+  }
+
+  throw new Error('Tidak dapat mengunduh berkas database dari Google Drive. Pastikan folder/file diatur ke "Siapa saja yang memiliki link".');
 }
