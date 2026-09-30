@@ -20,7 +20,7 @@ export const DEFAULT_KIOS_DIRECTORY: Record<string, string> = {
 const PLACEHOLDER_CODES = new Set(['', '-', '--', '0', 'null', 'undefined', 'n/a', 'na']);
 
 export function cleanKiosCode(kodeKios?: string): string {
-  const raw = (kodeKios || '').trim();
+  const raw = (kodeKios || '').replace(/^'+/, '').trim();
   if (!raw || PLACEHOLDER_CODES.has(raw.toLowerCase())) return '';
   return raw.toUpperCase();
 }
@@ -28,8 +28,8 @@ export function cleanKiosCode(kodeKios?: string): string {
 const kiosNameKeyCache = new Map<string, string>();
 
 /**
- * Normalizes a Kios / Pengecer / PPTS name for reliable cross-dataset comparison
- * (strips entity prefixes like UD, CV, Kios, PPTS, Pengecer, Pupuk, Resmi, etc.).
+ * Normalizes a Nama Pengecer / Kios name (preserves all words in the name,
+ * normalizing only case, punctuation, and whitespace so different Kios names are never merged).
  */
 export function cleanKiosNameKey(namaKios?: string): string {
   if (!namaKios) return '';
@@ -38,48 +38,51 @@ export function cleanKiosNameKey(namaKios?: string): string {
 
   const cleaned = namaKios
     .toLowerCase()
-    .replace(/\b(ud|cv|pt|tb|koperasi|kop|kios|pupuk|pengecer|resmi|ppts|toko)\b/gi, ' ')
     .replace(/[^a-z0-9]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  const result = cleaned || namaKios.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+  const result =
+    !cleaned ||
+    cleaned === '-' ||
+    cleaned === 'kios pengecer resmi ppts' ||
+    cleaned === 'kios pengecer resmi'
+      ? ''
+      : cleaned;
+
   if (kiosNameKeyCache.size > 20000) kiosNameKeyCache.clear();
   kiosNameKeyCache.set(namaKios, result);
   return result;
 }
 
 /**
- * Resolves the full descriptive Nama Kios Pengecer Resmi (PPTS)
+ * Resolves the descriptive Nama Kios Pengecer Resmi (PPTS)
  * given a kode and/or existing nama.
- * Prevents displaying only a raw code (e.g., 'KS-001') when a user expects the Kios name.
  */
 export function resolveKiosName(kodeKios?: string, namaKios?: string): string {
   const cleanKode = cleanKiosCode(kodeKios);
   const cleanNama = (namaKios || '').trim();
 
-  // If nama is provided, is not just the exact same code, and has meaningful length
   if (
     cleanNama &&
+    cleanNama !== '-' &&
     cleanNama.toUpperCase() !== cleanKode &&
-    cleanNama.length > 2 &&
     !cleanNama.toUpperCase().startsWith('KS-')
   ) {
     return cleanNama;
   }
 
-  // Lookup in known directory
   if (cleanKode) {
     if (DEFAULT_KIOS_DIRECTORY[cleanKode]) {
       return DEFAULT_KIOS_DIRECTORY[cleanKode];
     }
-    if (cleanNama && cleanNama.length > 2) {
+    if (cleanNama && cleanNama !== '-') {
       return cleanNama;
     }
     return `Kios ${cleanKode}`;
   }
 
-  if (cleanNama) {
+  if (cleanNama && cleanNama !== '-') {
     return cleanNama;
   }
 
@@ -87,27 +90,26 @@ export function resolveKiosName(kodeKios?: string, namaKios?: string): string {
 }
 
 /**
- * Generates a canonical identity key for a Kios Pengecer / PPTS.
- * Prioritizes normalized descriptive Kios name so two different Kios with missing/placeholder codes
- * are never merged into one.
+ * Generates a canonical composite identity key for a Kios Pengecer / PPTS
+ * combining BOTH Nama Pengecer AND Kode Kios Pengecer:
+ * `NAME:<normalized_nama_pengecer>|CODE:<normalized_kode_kios>`
  */
 export function getKiosIdentityKey(kodeKios?: string, namaKios?: string): string {
-  const resolvedName = resolveKiosName(kodeKios, namaKios);
-  const nameKey = cleanKiosNameKey(resolvedName);
   const codeKey = cleanKiosCode(kodeKios);
+  const rawNameKey = cleanKiosNameKey(namaKios);
+  const resolvedName = rawNameKey ? namaKios! : resolveKiosName(codeKey, namaKios);
+  const nameKey = rawNameKey || cleanKiosNameKey(resolvedName);
 
-  if (nameKey && nameKey !== 'kios pengecer resmi ppts') {
-    return `NAME:${nameKey}`;
+  if (!nameKey && !codeKey) {
+    return 'DEFAULT_KIOS';
   }
-  if (codeKey) {
-    return `CODE:${codeKey}`;
-  }
-  return 'DEFAULT_KIOS';
+  return `NAME:${nameKey || '-'}|CODE:${codeKey || '-'}`;
 }
 
 /**
  * Checks whether two Kios references (from e-RDKK vs Kartu Tani / i-Pubers)
- * refer to the same Kios Pengecer / PPTS.
+ * refer to the exact same Kios Pengecer based on BOTH Nama Pengecer AND Kode Kios Pengecer.
+ * If either Nama Pengecer differs or Kode Kios Pengecer differs, returns false.
  */
 export function isSameKios(
   kodeA?: string,
@@ -115,24 +117,36 @@ export function isSameKios(
   kodeB?: string,
   namaB?: string
 ): boolean {
-  const resolvedA = resolveKiosName(kodeA, namaA);
-  const resolvedB = resolveKiosName(kodeB, namaB);
-  const nameKeyA = cleanKiosNameKey(resolvedA);
-  const nameKeyB = cleanKiosNameKey(resolvedB);
-
-  const hasValidNameA = Boolean(nameKeyA && nameKeyA !== 'kios pengecer resmi ppts' && !nameKeyA.startsWith('ks '));
-  const hasValidNameB = Boolean(nameKeyB && nameKeyB !== 'kios pengecer resmi ppts' && !nameKeyB.startsWith('ks '));
-
-  if (hasValidNameA && hasValidNameB) {
-    return nameKeyA === nameKeyB;
-  }
-
   const codeA = cleanKiosCode(kodeA);
   const codeB = cleanKiosCode(kodeB);
+
+  const nameKeyA = cleanKiosNameKey(namaA) || cleanKiosNameKey(resolveKiosName(codeA, namaA));
+  const nameKeyB = cleanKiosNameKey(namaB) || cleanKiosNameKey(resolveKiosName(codeB, namaB));
+
+  // If both have Kode Kios Pengecer and they differ -> NOT the same Kios
+  if (codeA && codeB && codeA !== codeB) {
+    return false;
+  }
+
+  // If both have Nama Pengecer and they differ -> NOT the same Kios
+  if (nameKeyA && nameKeyB && nameKeyA !== nameKeyB) {
+    return false;
+  }
+
+  // If both have Nama Pengecer and Kode Kios Pengecer, both matched above
+  if (nameKeyA && nameKeyB && codeA && codeB) {
+    return true;
+  }
+
+  // If both have Nama Pengecer (and one side had no Kode Kios), match on Nama Pengecer
+  if (nameKeyA && nameKeyB && nameKeyA === nameKeyB) {
+    return true;
+  }
+
+  // If both have Kode Kios Pengecer (and one side had no Nama Pengecer), match on Kode Kios
   if (codeA && codeB && codeA === codeB) {
     return true;
   }
 
-  return getKiosIdentityKey(kodeA, namaA) === getKiosIdentityKey(kodeB, namaB);
+  return false;
 }
-

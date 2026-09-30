@@ -109,19 +109,19 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           if (cleanP) poktanSet.add(cleanP);
         });
       }
-      if (r.namaKios && r.namaKios !== '-') {
+      if (r.kiosKey && (r.namaKios !== '-' || r.kodeKios !== '-')) {
         const label =
           r.kodeKios && r.kodeKios !== '-'
-            ? `${r.namaKios} (${r.kodeKios})`
-            : r.namaKios;
-        if (!kiosMap.has(r.namaKios)) {
-          kiosMap.set(r.namaKios, label);
+            ? `${r.namaKios} — Kode: ${r.kodeKios}`
+            : `${r.namaKios} (Tanpa Kode)`;
+        if (!kiosMap.has(r.kiosKey)) {
+          kiosMap.set(r.kiosKey, label);
         }
       }
     }
 
     return {
-      kiosOptions: Array.from(kiosMap.entries()).sort((a, b) => a[0].localeCompare(b[0])),
+      kiosOptions: Array.from(kiosMap.entries()).sort((a, b) => a[1].localeCompare(b[1])),
       poktanOptions: Array.from(poktanSet).sort((a, b) => a.localeCompare(b)),
     };
   }, [monitoringData]);
@@ -331,8 +331,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Filtered monitoring rows
   const filteredRows = useMemo(() => {
     return monitoringData.filter((row) => {
-      // Kios filter check (strict match on this row's Nama Pengecer)
-      if (filterKios && !isSameKios(row.kodeKios, row.namaKios, undefined, filterKios)) {
+      // Kios filter check (strict match on this row's Nama Pengecer + Kode Kios Pengecer)
+      if (filterKios && row.kiosKey !== filterKios) {
         return false;
       }
 
@@ -579,8 +579,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             : 'BELUM TEBUS',
         keterangan: [
           r.isMultiKios
-            ? `Multi-Kios (${r.kiosIndexForThisNik}/${r.totalKiosForThisNik}: ${r.namaKios})`
-            : `Kios: ${r.namaKios}`,
+            ? `Multi-Kios (${r.kiosIndexForThisNik}/${r.totalKiosForThisNik}: ${r.namaKios} [${r.kodeKios}])`
+            : `Kios: ${r.namaKios} (${r.kodeKios})`,
           ...exceededList,
         ].join(' | '),
       });
@@ -923,16 +923,17 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
               <Activity className="w-5 h-5 text-emerald-600" />
               <span>
-                Monitoring Alokasi e-RDKK vs Transaksi Petani (Acuan Identitas: NIK/KTP + Nama
-                Pengecer)
+                Monitoring Alokasi e-RDKK vs Transaksi Petani (Acuan: NIK/KTP + Nama Pengecer + Kode
+                Kios Pengecer)
               </span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Identitas monitoring adalah gabungan{' '}
-              <span className="font-bold text-slate-800">NIK/KTP</span> dan{' '}
-              <span className="font-bold text-purple-700">Nama Pengecer / Kios (PPTS)</span>{' '}
-              (mengabaikan nama petani). Jika satu NIK bertransaksi di lebih dari 1 kios pengecer,
-              perhitungannya dipisahkan ke baris masing-masing kios pengecer dan tidak digabungkan.
+              Identitas petani adalah gabungan{' '}
+              <span className="font-bold text-slate-800">NIK/KTP</span> +{' '}
+              <span className="font-bold text-purple-700">Nama Pengecer</span> +{' '}
+              <span className="font-bold text-purple-900">Kode Kios Pengecer</span> (mengabaikan
+              nama petani). Jika satu NIK bertransaksi di lebih dari 1 kios pengecer, perhitungannya
+              dikelompokkan terpisah sesuai nama &amp; kode kios pengecer dan tidak digabungkan.
             </p>
           </div>
 
@@ -1084,7 +1085,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari NIK/KTP atau Nama Pengecer..."
+              placeholder="Cari NIK/KTP, Nama Pengecer, atau Kode Kios..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500"
             />
           </div>
@@ -1116,7 +1117,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }}
               className="w-full p-2 bg-purple-50/70 border border-purple-300 rounded-xl text-xs font-bold text-purple-950"
             >
-              <option value="all">Semua Identitas (NIK + Pengecer)</option>
+              <option value="all">Semua Identitas (NIK + Nama + Kode Kios)</option>
               <option value="multi_kios">
                 🟣 NIK di &gt;1 Kios Pengecer [{overallStats.multiKiosNiksCount} NIK /{' '}
                 {overallStats.multiKiosRowsCount} Baris]
@@ -1136,9 +1137,9 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }}
               className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
             >
-              <option value="">Semua Nama Pengecer / PPTS ({kiosOptions.length})</option>
-              {kiosOptions.map(([nama, label]) => (
-                <option key={nama} value={nama}>
+              <option value="">Semua Nama &amp; Kode Kios Pengecer ({kiosOptions.length})</option>
+              {kiosOptions.map(([kKey, label]) => (
+                <option key={kKey} value={kKey}>
                   {label}
                 </option>
               ))}
@@ -1169,9 +1170,9 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 pt-1 gap-2">
           <div>
             Menampilkan <span className="font-bold text-slate-800">{filteredRows.length}</span>{' '}
-            baris identitas <strong>(NIK + Nama Pengecer)</strong> dari total{' '}
-            <span className="font-bold text-slate-800">{monitoringData.length}</span> pasangan di
-            Kec. {selectedKecamatan}
+            baris identitas <strong>(NIK/KTP + Nama Pengecer + Kode Kios Pengecer)</strong> dari
+            total <span className="font-bold text-slate-800">{monitoringData.length}</span> pasangan
+            di Kec. {selectedKecamatan}
             {selectedBulan && (
               <span className="ml-2 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold">
                 Periode Bulan: {selectedBulan}
@@ -1179,7 +1180,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             )}
             {filterKios && (
               <span className="ml-2 px-2 py-0.5 rounded-lg bg-purple-100 text-purple-900 font-bold">
-                Pengecer: {filterKios}
+                Kios Terpilih: {kiosOptions.find(([k]) => k === filterKios)?.[1] || filterKios}
               </span>
             )}
           </div>
@@ -1224,7 +1225,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                   onClick={() => handleSort('namaKios')}
                   className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
                 >
-                  Identitas Nama Pengecer / PPTS {renderSortIcon('namaKios')}
+                  Nama &amp; Kode Kios Pengecer {renderSortIcon('namaKios')}
                 </th>
                 <th className="p-3">Kelompok Tani &amp; Desa</th>
                 <th
@@ -1321,22 +1322,22 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                         </div>
                       </td>
 
-                      {/* Identitas Nama Pengecer / PPTS (Kios) */}
+                      {/* Identitas Nama Pengecer & Kode Kios Pengecer */}
                       <td className="p-3">
                         <div className="font-extrabold text-purple-950 flex items-center gap-1">
                           <Store className="w-3.5 h-3.5 text-purple-600 shrink-0" />
                           <span>{row.namaKios}</span>
                         </div>
-                        <div className="text-[10px] font-mono font-bold text-purple-700 mt-0.5">
-                          {row.kodeKios !== '-' ? `Kode Kios: ${row.kodeKios}` : 'Pengecer / PPTS'}
-                        </div>
-                        <div className="mt-1">
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-mono text-[10px] font-black">
+                            Kode Kios: {row.kodeKios !== '-' ? row.kodeKios : 'Belum Ada Kode'}
+                          </span>
                           {row.isRegisteredInErdkk ? (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">
                               Terdaftar e-RDKK
                             </span>
                           ) : (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-900">
                               Transaksi Lintas Kios (Non e-RDKK)
                             </span>
                           )}

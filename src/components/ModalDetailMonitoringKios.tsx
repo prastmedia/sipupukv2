@@ -175,14 +175,14 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800">
-                Kartu Kendali Identitas (NIK + Nama Pengecer)
+                Kartu Kendali Identitas (NIK/KTP + Nama Pengecer + Kode Kios Pengecer)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-100 text-purple-900 border border-purple-300">
-                Pengecer Aktif: {activeNamaKios} ({activeKodeKios})
+                Pengecer Aktif: {activeNamaKios} (Kode: {activeKodeKios})
               </span>
               {farmer.isMultiKios && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-700 text-white">
-                  Terdeteksi di {farmer.kiosBreakdowns.length} Kios Pengecer (Dipisah Per Kios)
+                  Terdeteksi di {farmer.kiosBreakdowns.length} Kios Pengecer (Dipisah Per Nama &amp; Kode Kios)
                 </span>
               )}
               {(statusMT1 === 'MELEBIHI' ||
@@ -196,7 +196,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
             </div>
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
               NIK: <span className="font-mono text-emerald-800">{farmer.ktp}</span> &mdash;{' '}
-              <span className="text-purple-800">{activeNamaKios}</span>
+              <span className="text-purple-800">{activeNamaKios}</span>{' '}
+              <span className="font-mono text-sm text-purple-700">(Kode Kios: {activeKodeKios})</span>
             </h3>
             <p className="text-xs text-slate-600">
               Nama Petani (Display): <strong className="text-slate-900">{farmer.namaPetani}</strong>{' '}
@@ -225,13 +226,14 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
                 <Store className="w-4 h-4 text-purple-600" />
                 <span>
-                  Pengelompokan Identitas (NIK/KTP + Nama Pengecer) — Terpisah Per Kios Pengecer
+                  Pengelompokan Identitas (NIK/KTP + Nama Pengecer + Kode Kios Pengecer) — Terpisah
+                  Per Kios Pengecer
                 </span>
               </h4>
               <p className="text-[11px] text-slate-500">
                 Sesuai aturan monitoring, alokasi e-RDKK dan transaksi petani dihitung terpisah
-                berdasarkan <strong>NIK/KTP + Nama Pengecer</strong> dan tidak digabungkan antar
-                kios pengecer.
+                berdasarkan <strong>NIK/KTP + Nama Pengecer + Kode Kios Pengecer</strong> dan tidak
+                digabungkan antar kios pengecer.
               </p>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-purple-100 text-purple-900 shrink-0 self-start sm:self-auto">
@@ -401,7 +403,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               </span>
             </h4>
             <span className="text-xs font-bold text-purple-800 bg-purple-50 px-3 py-1 rounded-xl border border-purple-200">
-              Identitas Aktif: NIK {farmer.ktp} + {activeNamaKios}
+              Identitas Aktif: NIK {farmer.ktp} + {activeNamaKios} (Kode: {activeKodeKios})
             </span>
           </div>
 
@@ -679,8 +681,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               </span>
             </h4>
             <span className="text-[11px] font-semibold text-slate-600">
-              Acuan: NIK <strong>{farmer.ktp}</strong> &amp; Nama Pengecer{' '}
-              <strong>{activeNamaKios}</strong>
+              Acuan: NIK <strong>{farmer.ktp}</strong> &bull; Pengecer{' '}
+              <strong>{activeNamaKios}</strong> &bull; Kode Kios <strong>{activeKodeKios}</strong>
             </span>
           </div>
 

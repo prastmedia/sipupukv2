@@ -684,14 +684,24 @@ export const parseExcelTransaksiKartuTani = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer + Kode Kios Pengecer
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
         if (rawKodeKios || rawNamaKios) {
-          matchedMaster = farmerMasters.find((mr) =>
+          const candidates = farmerMasters.filter((mr) =>
             isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
           );
+          if (candidates.length === 1) {
+            matchedMaster = candidates[0];
+          } else if (candidates.length > 1) {
+            matchedMaster =
+              candidates.find(
+                (mr) =>
+                  cleanKiosCode(mr.kodeKios) === rawKodeKios &&
+                  mr.namaKios.trim().toLowerCase() === rawNamaKios.toLowerCase()
+              ) || candidates[0];
+          }
         } else if (farmerMasters.length === 1) {
           matchedMaster = farmerMasters[0];
         }
@@ -936,14 +946,24 @@ export const parseExcelTransaksiIpubers = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer + Kode Kios Pengecer
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
         if (rawKodeKios || rawNamaKios) {
-          matchedMaster = farmerMasters.find((mr) =>
+          const candidates = farmerMasters.filter((mr) =>
             isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
           );
+          if (candidates.length === 1) {
+            matchedMaster = candidates[0];
+          } else if (candidates.length > 1) {
+            matchedMaster =
+              candidates.find(
+                (mr) =>
+                  cleanKiosCode(mr.kodeKios) === rawKodeKios &&
+                  mr.namaKios.trim().toLowerCase() === rawNamaKios.toLowerCase()
+              ) || candidates[0];
+          }
         } else if (farmerMasters.length === 1) {
           matchedMaster = farmerMasters[0];
         }

@@ -373,7 +373,7 @@ export function computeKecamatanMonitoringData(
 
     const existingListForNik = bucketsByNik.get(cleanNik) || [];
 
-    // 1. Check exact composite key match ("NIK::KiosKey")
+    // 1. Check exact 3-part composite key match ("NIK::NAME:nama_pengecer|CODE:kode_kios")
     const directRowKey = `${cleanNik}::${candidateKiosKey}`;
     const directMatch = identityMap.get(directRowKey);
     if (directMatch) {
@@ -382,14 +382,16 @@ export function computeKecamatanMonitoringData(
       return directMatch;
     }
 
-    // 2. Check existing buckets for this same NIK using strict isSameKios (Nama Pengecer / Kode Kios)
-    for (let i = 0; i < existingListForNik.length; i++) {
-      const b = existingListForNik[i];
-      if (isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)) {
-        if (b.kodeKios === '-' && cleanKode) b.kodeKios = cleanKode;
-        if (isErdkk) b.isRegisteredInErdkk = true;
-        return b;
-      }
+    // 2. If one of Kode Kios or Nama Pengecer was empty on one side, check if there is
+    //    a SINGLE unambiguous existing bucket for this NIK that matches via strict isSameKios
+    const matchingBuckets = existingListForNik.filter((b) =>
+      isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)
+    );
+    if (matchingBuckets.length === 1) {
+      const b = matchingBuckets[0];
+      if (b.kodeKios === '-' && cleanKode) b.kodeKios = cleanKode;
+      if (isErdkk) b.isRegisteredInErdkk = true;
+      return b;
     }
 
     // 3. Only if incoming transaction has NO Kios Name and NO Kios Code at all ('DEFAULT_KIOS')
@@ -398,8 +400,8 @@ export function computeKecamatanMonitoringData(
       return existingListForNik[0];
     }
 
-    // 4. Otherwise create a NEW distinct (NIK + Nama Pengecer) identity bucket!
-    //    (Ensures a farmer transacting at >1 Kios Pengecer is NEVER mixed into 1 bucket)
+    // 4. Otherwise create a NEW distinct (NIK/KTP + Nama Pengecer + Kode Kios Pengecer) identity bucket!
+    //    (Ensures any difference in Nama Pengecer OR Kode Kios Pengecer is NEVER mixed into 1 bucket)
     const fallbackBucket = existingListForNik[0];
     const newBucket: CompositeIdentityBucket = {
       rowKey: directRowKey,
