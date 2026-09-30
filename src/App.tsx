@@ -1805,6 +1805,7 @@ export default function App() {
                 kartuTaniRecords={isGlobalAdmin ? kartuTaniRecords : scopedKartuTaniRecords}
                 ipubersRecords={isGlobalAdmin ? ipubersRecords : scopedIpubersRecords}
                 onRestoreRecords={handleRestoreRecords}
+                onRestoreSnapshot={handleApplyGoogleDriveSnapshot}
                 onClearDatabase={handleClearDatabase}
                 onResetSampleData={handleResetSample}
                 showToast={showToast}

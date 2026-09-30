@@ -45,6 +45,7 @@ interface DatabaseManagementViewProps {
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
   onRestoreRecords: (records: PetaniRecord[], replaceMode: boolean) => void;
+  onRestoreSnapshot?: (snapshot: any) => Promise<void>;
   onClearDatabase: (options?: {
     master?: boolean;
     kartuTani?: boolean;
@@ -71,6 +72,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   kartuTaniRecords = [],
   ipubersRecords = [],
   onRestoreRecords,
+  onRestoreSnapshot,
   onClearDatabase,
   onResetSampleData,
   showToast,
@@ -161,28 +163,35 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
       Math.ceil(registeredDesaCount / 5000)
   );
 
-  // Trigger Backup JSON download
+  // Trigger Single Unified Database JSON Backup Download (contains ALL 6 datasets)
   const handleDownloadBackup = () => {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const dateFormatted = new Date().toLocaleDateString('id-ID');
 
-    const payload: FullBackupPayload = {
-      version: '2.5.0',
+    const singleDbBackup = {
+      appName: 'SI-PUPUK Master Unified Database',
+      version: '4.0.0',
       exportedAt: new Date().toISOString(),
-      exportedBy: currentUser?.username || 'pihc_klt',
+      exportedBy: currentUser?.username || 'admin',
       meta: {
         recordCount: records.length,
+        kartuTaniCount: kartuTaniRecords.length,
+        ipubersCount: ipubersRecords.length,
+        wilayahCount: registeredWilayah.length,
         userCount: users.length,
       },
-      records: records,
-      users: users,
+      records,
+      kartuTaniRecords,
+      ipubersRecords,
+      wilayahList: registeredWilayah,
+      usersList: users,
     };
 
-    const jsonString = JSON.stringify(payload, null, 2);
+    const jsonString = JSON.stringify(singleDbBackup, null, 2);
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const fileName = `Backup_SI_PUPUK_${timestamp}.json`;
+    const fileName = `sipupuk_master_database_${timestamp}.json`;
     a.href = url;
     a.download = fileName;
     document.body.appendChild(a);
@@ -200,7 +209,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     const updatedLogs = [newLog, ...backupLogs.slice(0, 9)];
     setBackupLogs(updatedLogs);
 
-    showToast(`File cadangan database "${fileName}" berhasil diunduh!`);
+    showToast(`File Single Database "${fileName}" berhasil diunduh (${records.length.toLocaleString('id-ID')} Petani)!`);
   };
 
   // Trigger Excel Backup download
@@ -222,23 +231,11 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
 
-        // Validation: verify if it contains records array
-        if (Array.isArray(parsed)) {
-          // Direct array of records
-          setRestorePayload({
-            version: '1.0.0',
-            exportedAt: new Date().toISOString(),
-            exportedBy: 'Imported File',
-            meta: { recordCount: parsed.length, userCount: 0 },
-            records: parsed,
-          });
-          setIsRestoreModalOpen(true);
-        } else if (parsed && Array.isArray(parsed.records)) {
-          // Structured backup payload
+        if (parsed && (parsed.v === 4 || Array.isArray(parsed.records) || Array.isArray(parsed))) {
           setRestorePayload(parsed);
           setIsRestoreModalOpen(true);
         } else {
-          throw new Error('Format file backup tidak valid. Harus memuat array data petani.');
+          throw new Error('Format file backup tidak valid. Harus memuat struktur Single Database atau array data petani.');
         }
       } catch (err: any) {
         setRestoreError(err?.message || 'Gagal membaca file JSON backup.');
@@ -249,15 +246,23 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   };
 
   // Execute restore
-  const handleExecuteRestore = () => {
-    if (!restorePayload || !restorePayload.records) return;
+  const handleExecuteRestore = async () => {
+    if (!restorePayload) return;
 
-    onRestoreRecords(restorePayload.records, restoreReplaceMode);
-    setIsRestoreModalOpen(false);
-    setRestorePayload(null);
-    showToast(
-      `Pemulihan berhasil! ${restorePayload.records.length} baris data dipulihkan ke dalam sistem.`
-    );
+    try {
+      if (onRestoreSnapshot) {
+        await onRestoreSnapshot(restorePayload);
+        showToast('Pemulihan Single Database berhasil! Seluruh data petani, transaksi, dan wilayah dipulihkan.');
+      } else if (Array.isArray(restorePayload.records)) {
+        onRestoreRecords(restorePayload.records, restoreReplaceMode);
+        showToast(`Pemulihan berhasil! ${restorePayload.records.length} baris data dipulihkan ke dalam sistem.`);
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal memulihkan database.');
+    } finally {
+      setIsRestoreModalOpen(false);
+      setRestorePayload(null);
+    }
   };
 
   // Execute Wipe / Clear Database
