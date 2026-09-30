@@ -226,14 +226,12 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
                 <Store className="w-4 h-4 text-purple-600" />
                 <span>
-                  Pengelompokan Identitas (NIK/KTP + Nama Pengecer + Kode Kios Pengecer) — Terpisah
-                  Per Kios Pengecer
+                  Pemantauan Transaksi Petani Per Kios Pengecer (1 Kios dalam 1 Kecamatan)
                 </span>
               </h4>
               <p className="text-[11px] text-slate-500">
-                Sesuai aturan monitoring, alokasi e-RDKK dan transaksi petani dihitung terpisah
-                berdasarkan <strong>NIK/KTP + Nama Pengecer + Kode Kios Pengecer</strong> dan tidak
-                digabungkan antar kios pengecer.
+                Perhitungan alokasi, transaksi tebus, dan sisa kuota murni dipisahkan per kios per NIK/KTP (tanpa akumulasi lintas kios).
+                Anda dapat memilih tab masing-masing kios di bawah ini untuk melihat riwayat transaksi petani di kios mana saja secara detail.
               </p>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-purple-100 text-purple-900 shrink-0 self-start sm:self-auto">

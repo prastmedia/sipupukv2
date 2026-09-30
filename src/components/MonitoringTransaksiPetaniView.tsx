@@ -923,17 +923,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
               <Activity className="w-5 h-5 text-emerald-600" />
               <span>
-                Monitoring Alokasi e-RDKK vs Transaksi Petani (Acuan: NIK/KTP + Nama Pengecer + Kode
-                Kios Pengecer)
+                Monitoring Alokasi e-RDKK vs Transaksi Petani (Acuan: NIK/KTP + Nama Kios Per Kecamatan)
               </span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Identitas petani adalah gabungan{' '}
-              <span className="font-bold text-slate-800">NIK/KTP</span> +{' '}
-              <span className="font-bold text-purple-700">Nama Pengecer</span> +{' '}
-              <span className="font-bold text-purple-900">Kode Kios Pengecer</span> (mengabaikan
-              nama petani). Jika satu NIK bertransaksi di lebih dari 1 kios pengecer, perhitungannya
-              dikelompokkan terpisah sesuai nama &amp; kode kios pengecer dan tidak digabungkan.
+              Perhitungan alokasi, transaksi penebusan, dan sisa kuota petani murni dihitung dalam{' '}
+              <strong className="text-slate-800">1 Kios dalam 1 Kecamatan</strong> per{' '}
+              <strong className="text-purple-800">NIK/KTP + Nama Kios</strong> (tanpa akumulasi lintas kios).
+              Riwayat transaksi di kios lain dapat dipantau secara rinci terpisah per masing-masing kios.
             </p>
           </div>
 
