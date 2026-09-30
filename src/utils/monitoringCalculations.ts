@@ -461,6 +461,10 @@ export function computeKecamatanMonitoringData(
   // ============================================================================
   for (let i = 0; i < sourceRecords.length; i++) {
     const r = sourceRecords[i];
+    if (targetKecKey) {
+      const rKecKey = cleanKecamatanKey(r.kecamatan);
+      if (rKecKey && rKecKey !== targetKecKey) continue;
+    }
     const fNik = cleanNikFast(r.ktp);
     if (!fNik) continue;
 
