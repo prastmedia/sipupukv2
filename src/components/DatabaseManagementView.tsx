@@ -87,25 +87,25 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     },
   ]);
 
-  // Calculate approximate compressed partition database size in O(1) without blocking main thread on 100k+ rows
+  // Calculate approximate Compact Tabular v3 database size in O(1) without blocking main thread on 100k+ rows
   const totalAllRows = records.length + kartuTaniCount + ipubersCount + registeredDesaCount;
   const dataSizeKb = Math.max(
     1,
     Math.round(
-      (records.length * 115 +
-        kartuTaniCount * 85 +
-        ipubersCount * 95 +
-        registeredDesaCount * 45 +
-        users.length * 250) /
+      (records.length * 85 +
+        kartuTaniCount * 58 +
+        ipubersCount * 65 +
+        registeredDesaCount * 36 +
+        users.length * 220) /
         1024
     )
   );
   const estimatedPartitions = Math.max(
     1,
-    Math.ceil(records.length / 1500) +
-      Math.ceil(kartuTaniCount / 2500) +
-      Math.ceil(ipubersCount / 2500) +
-      Math.ceil(registeredDesaCount / 3000)
+    Math.ceil(records.length / 3500) +
+      Math.ceil(kartuTaniCount / 5000) +
+      Math.ceil(ipubersCount / 5000) +
+      Math.ceil(registeredDesaCount / 5000)
   );
 
   // Trigger Backup JSON download

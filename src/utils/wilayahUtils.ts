@@ -1,5 +1,6 @@
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { resolveKiosName } from './kiosUtils';
+import { unpackPetaniCompact } from './compactCodec';
 
 export interface KecamatanSummary {
   namaKecamatan: string;
@@ -32,13 +33,51 @@ export interface RegisteredWilayah {
 }
 
 export const LOCAL_STORAGE_RECORDS_KEY = 'si_pupuk_master_records_v1';
-export const LOCAL_STORAGE_WILAYAH_KEY = 'si_pupuk_registered_wilayah_v1';
-export const LOCAL_STORAGE_DB_CLEARED_KEY = 'si_pupuk_database_cleared_v1';
+export const LOCAL_STORAGE_WILAYAH_KEY = 'si_pupuk_core_v3_wilayah';
+export const LOCAL_STORAGE_DB_CLEARED_KEY = 'si_pupuk_core_v3_cleared';
 
-// Pure in-memory state mirrors (Primary database is Firebase Firestore; localStorage is disabled)
-let memoryRecords: PetaniRecord[] = [];
-let memoryWilayahList: RegisteredWilayah[] = [];
-let memoryDbCleared = false;
+// In-memory state mirrors backed by Compact v3 LocalStorage & IndexedDB + Firebase Firestore
+let memoryRecords: PetaniRecord[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const rawV3 = localStorage.getItem('si_pupuk_compact_v3_petani');
+      if (rawV3) {
+        const parsed = JSON.parse(rawV3);
+        if (parsed && parsed.v === 3) {
+          return unpackPetaniCompact(parsed);
+        }
+      }
+      const rawV1 = localStorage.getItem('si_pupuk_master_records_v1');
+      if (rawV1) {
+        const parsedV1 = JSON.parse(rawV1);
+        if (Array.isArray(parsedV1) && parsedV1.length > 0) return parsedV1;
+      }
+    }
+  } catch {}
+  return [];
+})();
+let memoryWilayahList: RegisteredWilayah[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw =
+        localStorage.getItem(LOCAL_STORAGE_WILAYAH_KEY) ||
+        localStorage.getItem('si_pupuk_registered_wilayah_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch {}
+  return [];
+})();
+let memoryDbCleared: boolean = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(LOCAL_STORAGE_DB_CLEARED_KEY) === 'true';
+    }
+  } catch {}
+  return false;
+})();
 
 /**
  * Checks whether the user has explicitly cleared / reset the database.
@@ -52,6 +91,11 @@ export function isDatabaseCleared(): boolean {
  */
 export function setDatabaseClearedFlag(cleared: boolean): void {
   memoryDbCleared = Boolean(cleared);
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_STORAGE_DB_CLEARED_KEY, memoryDbCleared ? 'true' : 'false');
+    }
+  } catch {}
 }
 
 export const DEFAULT_WILAYAH_LIST: RegisteredWilayah[] = [];
@@ -140,6 +184,11 @@ export function getStoredWilayahList(): RegisteredWilayah[] {
  */
 export function saveStoredWilayahList(list: RegisteredWilayah[]): void {
   memoryWilayahList = Array.isArray(list) ? [...list] : [];
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_STORAGE_WILAYAH_KEY, JSON.stringify(memoryWilayahList));
+    }
+  } catch {}
 }
 
 /**
@@ -206,6 +255,7 @@ export function addRegisteredKecamatanBulk(
   }
 
   memoryWilayahList = currentList;
+  saveStoredWilayahList(currentList);
   return currentList;
 }
 
@@ -228,6 +278,7 @@ export function removeRegisteredKecamatan(
   );
 
   memoryWilayahList = updated;
+  saveStoredWilayahList(updated);
   return updated;
 }
 
@@ -245,6 +296,7 @@ export function removeRegisteredKabupaten(
   );
 
   memoryWilayahList = updated;
+  saveStoredWilayahList(updated);
   return updated;
 }
 

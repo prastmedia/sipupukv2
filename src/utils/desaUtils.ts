@@ -3,6 +3,8 @@
  * Manages official village codes (kodeDesa) and names (namaDesa) for e-RDKK lookup.
  */
 
+import { packDesaCompact, unpackDesaCompact } from './compactCodec';
+
 export interface RegisteredDesa {
   id?: string;
   namaKabupaten: string;
@@ -11,23 +13,49 @@ export interface RegisteredDesa {
   namaDesa: string;
 }
 
-export const LOCAL_STORAGE_DESA_KEY = 'si_pupuk_registered_desa_v1';
+export const LOCAL_STORAGE_DESA_KEY = 'si_pupuk_compact_v3_desa';
 
-// Pure in-memory mirror backed by Firebase Firestore
-let memoryDesaList: RegisteredDesa[] = [];
+// In-memory mirror backed by Compact v3 LocalStorage, IndexedDB, and Firebase Firestore
+let memoryDesaList: RegisteredDesa[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw =
+        localStorage.getItem(LOCAL_STORAGE_DESA_KEY) ||
+        localStorage.getItem('si_pupuk_registered_desa_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.v === 3) {
+          return unpackDesaCompact(parsed);
+        }
+        if (Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch {}
+  return [];
+})();
 
 /**
- * Loads stored master desa list from in-memory Firebase mirror.
+ * Loads stored master desa list from in-memory mirror.
  */
 export function getStoredDesaList(): RegisteredDesa[] {
   return [...memoryDesaList];
 }
 
 /**
- * Updates in-memory master desa list mirror.
+ * Updates in-memory and compact localStorage master desa list mirror.
  */
 export function saveStoredDesaList(list: RegisteredDesa[]): void {
   memoryDesaList = Array.isArray(list) ? [...list] : [];
+  try {
+    if (typeof window !== 'undefined') {
+      if (memoryDesaList.length === 0) {
+        localStorage.removeItem(LOCAL_STORAGE_DESA_KEY);
+      } else {
+        const compact = packDesaCompact(memoryDesaList);
+        localStorage.setItem(LOCAL_STORAGE_DESA_KEY, JSON.stringify(compact));
+      }
+    }
+  } catch {}
 }
 
 /**
@@ -68,6 +96,7 @@ export function addRegisteredDesa(
   }
 
   memoryDesaList = updatedList;
+  saveStoredDesaList(updatedList);
   return updatedList;
 }
 
@@ -90,6 +119,7 @@ export function removeRegisteredDesa(
   });
 
   memoryDesaList = updated;
+  saveStoredDesaList(updated);
   return updated;
 }
 

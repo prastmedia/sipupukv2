@@ -3,7 +3,8 @@ import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { resolveKiosName } from './kiosUtils';
 import { resolvePoktanName } from './poktanUtils';
 import { setDatabaseClearedFlag, isSameKabupaten } from './wilayahUtils';
-import { saveKartuTaniToDB, saveIpubersToDB } from './dbStorage';
+import { saveKartuTaniToDB, saveIpubersToDB, LS_COMPACT_KT, LS_COMPACT_IP } from './dbStorage';
+import { unpackKartuTaniCompact, unpackIpubersCompact } from './compactCodec';
 
 export const STORAGE_KEY_KARTU_TANI = 'si_pupuk_transaksi_kartu_tani_v1';
 export const STORAGE_KEY_IPUBERS = 'si_pupuk_transaksi_ipubers_v1';
@@ -85,9 +86,41 @@ export const normalizeBulan = (val: any, fallbackDate?: string): string => {
 export const INITIAL_SAMPLE_KARTU_TANI: TransaksiKartuTani[] = [];
 export const INITIAL_SAMPLE_IPUBERS: TransaksiIpubers[] = [];
 
-// High-capacity in-memory mirror + IndexedDB background persistence
-let memoryKartuTani: TransaksiKartuTani[] = [];
-let memoryIpubers: TransaksiIpubers[] = [];
+// High-capacity in-memory mirror + Compact v3 LocalStorage & IndexedDB persistence
+let memoryKartuTani: TransaksiKartuTani[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem(LS_COMPACT_KT);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.v === 3) return unpackKartuTaniCompact(parsed);
+      }
+      const rawV1 = localStorage.getItem(STORAGE_KEY_KARTU_TANI);
+      if (rawV1) {
+        const parsedV1 = JSON.parse(rawV1);
+        if (Array.isArray(parsedV1) && parsedV1.length > 0) return parsedV1;
+      }
+    }
+  } catch {}
+  return [];
+})();
+let memoryIpubers: TransaksiIpubers[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem(LS_COMPACT_IP);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.v === 3) return unpackIpubersCompact(parsed);
+      }
+      const rawV1 = localStorage.getItem(STORAGE_KEY_IPUBERS);
+      if (rawV1) {
+        const parsedV1 = JSON.parse(rawV1);
+        if (Array.isArray(parsedV1) && parsedV1.length > 0) return parsedV1;
+      }
+    }
+  } catch {}
+  return [];
+})();
 
 export const getStoredTransaksiKartuTani = (): TransaksiKartuTani[] => {
   return memoryKartuTani;

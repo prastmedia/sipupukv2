@@ -18,20 +18,52 @@ import {
   RegisteredWilayah,
   isSameKabupaten,
   isSameKecamatan,
-  cleanKabupatenKey,
+  getStoredWilayahList,
+  getStoredMasterRecords,
+  isDatabaseCleared,
 } from './wilayahUtils';
-import { RegisteredDesa } from './desaUtils';
+import { RegisteredDesa, getStoredDesaList } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { getDeletedUsernames, DEFAULT_USERS, deduplicateUsers } from './auth';
+import {
+  getStoredTransaksiKartuTani,
+  getStoredTransaksiIpubers,
+} from './transaksiStorage';
+import {
+  getDeletedUsernames,
+  getStoredUsers,
+  DEFAULT_USERS,
+  deduplicateUsers,
+} from './auth';
+import {
+  CompactTablePayload,
+  packPetaniCompact,
+  unpackPetaniCompact,
+  packDesaCompact,
+  unpackDesaCompact,
+  packKartuTaniCompact,
+  unpackKartuTaniCompact,
+  packIpubersCompact,
+  unpackIpubersCompact,
+} from './compactCodec';
+import {
+  idbGet,
+  idbSet,
+  computeCompactTableChecksum,
+  computeUnifiedDbChecksum,
+  getLocalDatabaseChecksum,
+  enrichWilayahFromDatasets,
+  saveSingleDatabaseToDB,
+  loadSingleDatabaseFromDB,
+} from './dbStorage';
 
-// Initialize Firebase with forced long-polling for instant, zero-delay real-time streaming across all browsers/iframes/ISPs
+// Initialize Firebase with fast auto-detected WebChannel/HTTP2 multiplexing
 const app = initializeApp(firebaseConfig);
 export const db = (() => {
   try {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -42,6 +74,8 @@ export const db = (() => {
 export const auth = getAuth(app);
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+const PENDING_CLOUD_SYNC_KEY = 'sipupuk_pending_cloud_sync_v4';
+const CLOUD_PACK_CACHE_IDB_KEY = 'single_db_cloud_packs_v4';
 
 export enum OperationType {
   CREATE = 'create',
@@ -79,13 +113,38 @@ export function isQuotaExceededError(error: unknown): boolean {
   );
 }
 
+function markPendingCloudSync(pending: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      if (pending) {
+        localStorage.setItem(PENDING_CLOUD_SYNC_KEY, 'true');
+      } else {
+        localStorage.removeItem(PENDING_CLOUD_SYNC_KEY);
+      }
+    }
+  } catch {}
+}
+
+export function hasPendingCloudSync(): boolean {
+  try {
+    if (typeof window !== 'undefined') {
+      return (
+        localStorage.getItem(PENDING_CLOUD_SYNC_KEY) === 'true' ||
+        localStorage.getItem('sipupuk_pending_cloud_sync_v3') === 'true'
+      );
+    }
+  } catch {}
+  return false;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): void {
   if (isQuotaExceededError(error)) {
-    notifySyncStatus(false, false);
+    markPendingCloudSync(true);
+    notifySyncStatus(false, true, 'Database Lokal Aktif (Sinkron Cepat)');
     return;
   }
   const errInfo: FirestoreErrorInfo = {
@@ -109,48 +168,20 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-function sanitizeSlug(val?: string): string {
-  const s = (val || 'umum')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return s.slice(0, 36) || 'umum';
-}
-
-// Fast 32-bit FNV-1a hash for O(N) partition change detection without JSON.stringify overhead
-function fnv1aHash(str: string, seed = 0x811c9dc5): number {
-  let h = seed >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
-
-// ==================== REAL-TIME MODULAR FIRESTORE COLLECTIONS ====================
+// ==================== SINGLE UNIFIED DATABASE COLLECTION ====================
+// All Single Database documents (`state` and any overflow `pack_*`) live in `sipupuk_meta`
 export const COL_META = 'sipupuk_meta';
 export const DOC_META_STATE = 'state';
 
+// Previous collections used only for 1-time automatic consolidation into Single Database
 export const COL_WILAYAH = 'sipupuk_wilayah';
 export const DOC_WILAYAH_REGISTRY = 'registry';
-
 export const COL_USERS = 'sipupuk_users';
 export const DOC_USERS_ACCOUNTS = 'accounts';
-
 export const COL_PETANI = 'sipupuk_petani';
 export const COL_DESA = 'sipupuk_desa';
 export const COL_KARTU_TANI = 'sipupuk_kartu_tani';
 export const COL_IPUBERS = 'sipupuk_ipubers';
-
-// Legacy collections for automatic one-time migration
-const LEGACY_CENTRAL_STORE = 'app_central_store';
-const LEGACY_MANIFEST_DOC = 'manifest';
-const LEGACY_PETANI_COL = 'petani_records';
-const LEGACY_WILAYAH_COL = 'registered_wilayah';
-const LEGACY_DESA_COL = 'registered_desa';
-const LEGACY_KARTU_TANI_COL = 'transaksi_kartu_tani';
-const LEGACY_IPUBERS_COL = 'transaksi_ipubers';
-const LEGACY_USERS_COL = 'users';
 
 export interface CloudSyncStatus {
   isSyncing: boolean;
@@ -178,7 +209,7 @@ function notifySyncStatus(
 
 function enqueueCloudWrite(task: () => Promise<void>): Promise<void> {
   activeWriteCount++;
-  notifySyncStatus(true, true);
+  notifySyncStatus(true, true, 'Menyinkronkan Single Database...');
   const next = writeQueue
     .catch(() => {})
     .then(async () => {
@@ -214,609 +245,332 @@ export async function testDatabaseConnection(): Promise<boolean> {
   }
 }
 
-// ==================== NATIVE DICTIONARY + 1-CHAR KEY COMPACT PACKERS ====================
-// Uses native Firestore Lists (dict: string[]) and Maps (items: Record<string, string|number>[])
-// Reduces document count by 12x-25x (2,000-3,000 rows per doc) & shrinks payload size by ~75%!
+// ==================== SINGLE UNIFIED DATABASE PACK ENGINE (v4) ====================
 
-class StringDictBuilder {
-  public dict: string[] = [];
-  private map = new Map<string, number>();
-
-  public add(val?: string): number {
-    const s = (val || '').trim();
-    const existing = this.map.get(s);
-    if (existing !== undefined) return existing;
-    const idx = this.dict.length;
-    this.dict.push(s);
-    this.map.set(s, idx);
-    return idx;
-  }
-}
-
-function getDictStr(dict: string[], val: any, fallback = ''): string {
-  if (typeof val === 'number' && val >= 0 && val < dict.length) {
-    return dict[val] ?? fallback;
-  }
-  if (typeof val === 'string') return val;
-  return fallback;
-}
-
-// 1. Transaksi Kartu Tani Compact Codec (2,500 rows per partition doc)
-function packKartuTaniChunk(items: TransaksiKartuTani[]): {
-  dict: string[];
-  packed: Record<string, string | number>[];
-} {
-  const sb = new StringDictBuilder();
-  const packed: Record<string, string | number>[] = new Array(items.length);
-
-  for (let idx = 0; idx < items.length; idx++) {
-    const r = items[idx];
-    const row: Record<string, string | number> = {
-      i: r.id || `tkt-${idx}`,
-      k: sb.add(r.kabupaten),
-      c: sb.add(r.kecamatan),
-      o: sb.add(r.kodeKios),
-      m: sb.add(r.namaKios),
-      p: sb.add(r.poktan),
-      n: r.nik || '',
-      a: r.namaPetani || '',
-      b: sb.add(r.bulan),
-      e: sb.add(r.tglTebus),
-      g: sb.add(r.tglInput),
-      s: sb.add(r.status),
-    };
-    if (r.urea) row.u = r.urea;
-    if (r.npk) row.v = r.npk;
-    if (r.sp36) row.w = r.sp36;
-    if (r.za) row.z = r.za;
-    if (r.npkFormula) row.f = r.npkFormula;
-    if (r.organik) row.r = r.organik;
-    if (r.organikCair) row.l = r.organikCair;
-    packed[idx] = row;
-  }
-
-  return { dict: sb.dict, packed };
-}
-
-function unpackKartuTaniDoc(data: Record<string, any>): TransaksiKartuTani[] {
-  const rawItems = Array.isArray(data?.items) ? data.items : [];
-  if (data?.v !== 2 || !Array.isArray(data?.dict)) {
-    return rawItems as TransaksiKartuTani[];
-  }
-  const dict: string[] = data.dict;
-  const out: TransaksiKartuTani[] = new Array(rawItems.length);
-  for (let idx = 0; idx < rawItems.length; idx++) {
-    const p = rawItems[idx];
-    out[idx] = {
-      id: String(p.i || `tkt-${idx}`),
-      kabupaten: getDictStr(dict, p.k, 'Kabupaten Karawang'),
-      kecamatan: getDictStr(dict, p.c, 'Rawamerta'),
-      kodeKios: getDictStr(dict, p.o, ''),
-      namaKios: getDictStr(dict, p.m, ''),
-      poktan: getDictStr(dict, p.p, '-'),
-      nik: String(p.n || ''),
-      namaPetani: String(p.a || ''),
-      bulan: getDictStr(dict, p.b, 'Maret'),
-      urea: Number(p.u) || 0,
-      npk: Number(p.v) || 0,
-      sp36: Number(p.w) || 0,
-      za: Number(p.z) || 0,
-      npkFormula: Number(p.f) || 0,
-      organik: Number(p.r) || 0,
-      organikCair: Number(p.l) || 0,
-      tglTebus: getDictStr(dict, p.e, ''),
-      tglInput: getDictStr(dict, p.g, ''),
-      status: getDictStr(dict, p.s, 'Berhasil'),
-    };
-  }
-  return out;
-}
-
-// 2. Transaksi i-Pubers Compact Codec (2,500 rows per partition doc)
-function packIpubersChunk(items: TransaksiIpubers[]): {
-  dict: string[];
-  packed: Record<string, string | number>[];
-} {
-  const sb = new StringDictBuilder();
-  const packed: Record<string, string | number>[] = new Array(items.length);
-
-  for (let idx = 0; idx < items.length; idx++) {
-    const r = items[idx];
-    const row: Record<string, string | number> = {
-      i: r.id || `tip-${idx}`,
-      k: sb.add(r.kabupaten),
-      c: sb.add(r.kecamatan),
-      t: r.noTransaksi || '',
-      o: sb.add(r.kodeKios),
-      m: sb.add(r.namaKios),
-      p: sb.add(r.poktan),
-      n: r.nik || '',
-      a: r.namaPetani || '',
-      d: sb.add(r.komoditas),
-      b: sb.add(r.bulan),
-      e: sb.add(r.tglTebus),
-      g: sb.add(r.tglInput),
-      s: sb.add(r.status),
-    };
-    if (r.urea) row.u = r.urea;
-    if (r.npk) row.v = r.npk;
-    if (r.sp36) row.w = r.sp36;
-    if (r.za) row.z = r.za;
-    if (r.npkFormula) row.f = r.npkFormula;
-    if (r.organik) row.r = r.organik;
-    if (r.organikCair) row.l = r.organikCair;
-    packed[idx] = row;
-  }
-
-  return { dict: sb.dict, packed };
-}
-
-function unpackIpubersDoc(data: Record<string, any>): TransaksiIpubers[] {
-  const rawItems = Array.isArray(data?.items) ? data.items : [];
-  if (data?.v !== 2 || !Array.isArray(data?.dict)) {
-    return rawItems as TransaksiIpubers[];
-  }
-  const dict: string[] = data.dict;
-  const out: TransaksiIpubers[] = new Array(rawItems.length);
-  for (let idx = 0; idx < rawItems.length; idx++) {
-    const p = rawItems[idx];
-    out[idx] = {
-      id: String(p.i || `tip-${idx}`),
-      kabupaten: getDictStr(dict, p.k, 'Kabupaten Karawang'),
-      kecamatan: getDictStr(dict, p.c, 'Rawamerta'),
-      noTransaksi: String(p.t || ''),
-      kodeKios: getDictStr(dict, p.o, ''),
-      namaKios: getDictStr(dict, p.m, ''),
-      poktan: getDictStr(dict, p.p, '-'),
-      nik: String(p.n || ''),
-      namaPetani: String(p.a || ''),
-      komoditas: getDictStr(dict, p.d, 'Padi'),
-      bulan: getDictStr(dict, p.b, 'Maret'),
-      urea: Number(p.u) || 0,
-      npk: Number(p.v) || 0,
-      sp36: Number(p.w) || 0,
-      za: Number(p.z) || 0,
-      npkFormula: Number(p.f) || 0,
-      organik: Number(p.r) || 0,
-      organikCair: Number(p.l) || 0,
-      tglTebus: getDictStr(dict, p.e, ''),
-      tglInput: getDictStr(dict, p.g, ''),
-      status: getDictStr(dict, p.s, 'Tersalurkan'),
-    };
-  }
-  return out;
-}
-
-// 3. Master Petani e-RDKK Compact Codec (1,500 rows per partition doc)
-function packPetaniChunk(items: PetaniRecord[]): {
-  dict: string[];
-  packed: Record<string, string | number>[];
-} {
-  const sb = new StringDictBuilder();
-  const packed: Record<string, string | number>[] = new Array(items.length);
-
-  for (let idx = 0; idx < items.length; idx++) {
-    const r = items[idx];
-    const row: Record<string, string | number> = {
-      i: r.id || `p-${idx}`,
-      k: sb.add(r.kabupaten),
-      c: sb.add(r.kecamatan),
-      y: sb.add(r.namaPenyuluh),
-      d: sb.add(r.kodeDesa),
-      o: sb.add(r.kodeKios),
-      m: sb.add(r.namaKios),
-      g: sb.add(r.gapoktan),
-      p: sb.add(r.namaPoktan),
-      a: r.namaPetani || '',
-      n: r.ktp || '',
-      s: sb.add(r.subsektor),
-      k1: sb.add(r.komoditasMT1),
-      k2: sb.add(r.komoditasMT2),
-      k3: sb.add(r.komoditasMT3),
-    };
-    if (r.tempatLahir) row.tl = sb.add(r.tempatLahir);
-    if (r.tanggalLahir) row.tg = r.tanggalLahir;
-    if (r.namaIbuKandung) row.ib = r.namaIbuKandung;
-    if (r.alamat) row.al = r.alamat;
-    if (r.statusVerifikasi && r.statusVerifikasi !== 'valid') row.sv = sb.add(r.statusVerifikasi);
-
-    if (r.luasLahanMT1) row.l1 = r.luasLahanMT1;
-    if (r.pupukUreaMT1) row.u1 = r.pupukUreaMT1;
-    if (r.pupukNpkMT1) row.n1 = r.pupukNpkMT1;
-    if (r.pupukNpkFormulaMT1) row.f1 = r.pupukNpkFormulaMT1;
-    if (r.pupukOrganikMT1) row.r1 = r.pupukOrganikMT1;
-    if (r.pupukZaMT1) row.z1 = r.pupukZaMT1;
-
-    if (r.luasLahanMT2) row.l2 = r.luasLahanMT2;
-    if (r.pupukUreaMT2) row.u2 = r.pupukUreaMT2;
-    if (r.pupukNpkMT2) row.n2 = r.pupukNpkMT2;
-    if (r.pupukNpkFormulaMT2) row.f2 = r.pupukNpkFormulaMT2;
-    if (r.pupukOrganikMT2) row.r2 = r.pupukOrganikMT2;
-    if (r.pupukZaMT2) row.z2 = r.pupukZaMT2;
-
-    if (r.luasLahanMT3) row.l3 = r.luasLahanMT3;
-    if (r.pupukUreaMT3) row.u3 = r.pupukUreaMT3;
-    if (r.pupukNpkMT3) row.n3 = r.pupukNpkMT3;
-    if (r.pupukNpkFormulaMT3) row.f3 = r.pupukNpkFormulaMT3;
-    if (r.pupukOrganikMT3) row.r3 = r.pupukOrganikMT3;
-    if (r.pupukZaMT3) row.z3 = r.pupukZaMT3;
-
-    packed[idx] = row;
-  }
-
-  return { dict: sb.dict, packed };
-}
-
-function unpackPetaniDoc(data: Record<string, any>): PetaniRecord[] {
-  const rawItems = Array.isArray(data?.items) ? data.items : [];
-  if (data?.v !== 2 || !Array.isArray(data?.dict)) {
-    return rawItems as PetaniRecord[];
-  }
-  const dict: string[] = data.dict;
-  const out: PetaniRecord[] = new Array(rawItems.length);
-  for (let idx = 0; idx < rawItems.length; idx++) {
-    const p = rawItems[idx];
-    out[idx] = {
-      id: String(p.i || `p-${idx}`),
-      kabupaten: getDictStr(dict, p.k, ''),
-      kecamatan: getDictStr(dict, p.c, ''),
-      namaPenyuluh: getDictStr(dict, p.y, 'Penyuluh Wilayah'),
-      kodeDesa: getDictStr(dict, p.d, ''),
-      kodeKios: getDictStr(dict, p.o, ''),
-      namaKios: getDictStr(dict, p.m, ''),
-      gapoktan: getDictStr(dict, p.g, ''),
-      namaPoktan: getDictStr(dict, p.p, 'Poktan Umum'),
-      namaPetani: String(p.a || ''),
-      ktp: String(p.n || ''),
-      tempatLahir: p.tl !== undefined ? getDictStr(dict, p.tl, '') : '',
-      tanggalLahir: String(p.tg || ''),
-      namaIbuKandung: String(p.ib || ''),
-      alamat: String(p.al || ''),
-      subsektor: getDictStr(dict, p.s, 'Tanaman Pangan'),
-
-      komoditasMT1: getDictStr(dict, p.k1, 'Padi'),
-      luasLahanMT1: Number(p.l1) || 0,
-      pupukUreaMT1: Number(p.u1) || 0,
-      pupukNpkMT1: Number(p.n1) || 0,
-      pupukNpkFormulaMT1: Number(p.f1) || 0,
-      pupukOrganikMT1: Number(p.r1) || 0,
-      pupukZaMT1: Number(p.z1) || 0,
-
-      komoditasMT2: getDictStr(dict, p.k2, 'Padi'),
-      luasLahanMT2: Number(p.l2) || 0,
-      pupukUreaMT2: Number(p.u2) || 0,
-      pupukNpkMT2: Number(p.n2) || 0,
-      pupukNpkFormulaMT2: Number(p.f2) || 0,
-      pupukOrganikMT2: Number(p.r2) || 0,
-      pupukZaMT2: Number(p.z2) || 0,
-
-      komoditasMT3: getDictStr(dict, p.k3, ''),
-      luasLahanMT3: Number(p.l3) || 0,
-      pupukUreaMT3: Number(p.u3) || 0,
-      pupukNpkMT3: Number(p.n3) || 0,
-      pupukNpkFormulaMT3: Number(p.f3) || 0,
-      pupukOrganikMT3: Number(p.r3) || 0,
-      pupukZaMT3: Number(p.z3) || 0,
-
-      statusVerifikasi: (p.sv !== undefined ? getDictStr(dict, p.sv, 'valid') : 'valid') as
-        | 'valid'
-        | 'warning'
-        | 'duplicate',
-    };
-  }
-  return out;
-}
-
-// 4. Master Desa Compact Codec (3,000 rows per partition doc)
-function packDesaChunk(items: RegisteredDesa[]): {
-  dict: string[];
-  packed: Record<string, string | number>[];
-} {
-  const sb = new StringDictBuilder();
-  const packed: Record<string, string | number>[] = new Array(items.length);
-  for (let idx = 0; idx < items.length; idx++) {
-    const d = items[idx];
-    packed[idx] = {
-      i: d.id || `desa_${idx}`,
-      k: sb.add(d.namaKabupaten),
-      c: sb.add(d.namaKecamatan),
-      o: d.kodeDesa || '',
-      n: d.namaDesa || '',
-    };
-  }
-  return { dict: sb.dict, packed };
-}
-
-function unpackDesaDoc(data: Record<string, any>): RegisteredDesa[] {
-  const rawItems = Array.isArray(data?.items) ? data.items : [];
-  if (data?.v !== 2 || !Array.isArray(data?.dict)) {
-    return rawItems as RegisteredDesa[];
-  }
-  const dict: string[] = data.dict;
-  return rawItems.map((p: any, idx: number) => ({
-    id: String(p.i || `desa_${idx}`),
-    namaKabupaten: getDictStr(dict, p.k, ''),
-    namaKecamatan: getDictStr(dict, p.c, ''),
-    kodeDesa: String(p.o || ''),
-    namaDesa: String(p.n || ''),
-  }));
-}
-
-// ==================== PARTITIONED DIFFERENTIAL CLOUD ENGINE ====================
-
-interface PartitionSnapshotEntry<T> {
-  docId: string;
-  partitionKey: string;
-  shardIndex: number;
+interface PackCacheEntry {
+  packId: string;
   checksum: string;
-  items: T[];
+  compact: CompactTablePayload;
 }
 
-class PartitionedCloudCollection<T> {
-  private collectionName: string;
-  private maxItemsPerDoc: number;
-  private getPartitionKey: (item: T) => string;
-  private getItemFingerprint: (item: T) => string;
-  private packChunk: (items: T[]) => { dict: string[]; packed: Record<string, string | number>[] };
-  private unpackDoc: (data: Record<string, any>) => T[];
-  private serverDocs = new Map<string, PartitionSnapshotEntry<T>>();
+let memoryPackCache = new Map<string, PackCacheEntry>();
+let packCacheLoaded = false;
 
-  constructor(options: {
-    collectionName: string;
-    maxItemsPerDoc: number;
-    getPartitionKey: (item: T) => string;
-    getItemFingerprint: (item: T) => string;
-    packChunk: (items: T[]) => { dict: string[]; packed: Record<string, string | number>[] };
-    unpackDoc: (data: Record<string, any>) => T[];
-  }) {
-    this.collectionName = options.collectionName;
-    this.maxItemsPerDoc = options.maxItemsPerDoc;
-    this.getPartitionKey = options.getPartitionKey;
-    this.getItemFingerprint = options.getItemFingerprint;
-    this.packChunk = options.packChunk;
-    this.unpackDoc = options.unpackDoc;
-  }
-
-  private computeChunkChecksum(items: T[]): string {
-    let h = 0x811c9dc5;
-    for (let i = 0; i < items.length; i++) {
-      h = fnv1aHash(this.getItemFingerprint(items[i]), h);
+async function ensurePackCacheLoaded(): Promise<void> {
+  if (packCacheLoaded) return;
+  try {
+    const saved = await idbGet<PackCacheEntry[]>(CLOUD_PACK_CACHE_IDB_KEY);
+    if (Array.isArray(saved)) {
+      for (const entry of saved) {
+        if (entry && entry.packId && entry.checksum && entry.compact) {
+          memoryPackCache.set(entry.packId, entry);
+        }
+      }
     }
-    return `${items.length}_${h.toString(16)}`;
+  } catch {}
+  packCacheLoaded = true;
+}
+
+function persistPackCache(): void {
+  const arr = Array.from(memoryPackCache.values());
+  idbSet(CLOUD_PACK_CACHE_IDB_KEY, arr).catch(() => {});
+}
+
+// Inline thresholds for embedding directly inside the single master document `sipupuk_meta/state`
+const INLINE_MAX_DESA = 4000;
+const INLINE_MAX_PETANI = 2000;
+const INLINE_MAX_KT = 2000;
+const INLINE_MAX_IP = 2000;
+
+// Dense pack sizes when a table exceeds inline capacity
+const PACK_ROWS_DESA = 5000;
+const PACK_ROWS_PETANI = 3500;
+const PACK_ROWS_KT = 4500;
+const PACK_ROWS_IP = 4500;
+
+interface TablePackPlan {
+  inlineCompact: CompactTablePayload | null;
+  packChecksums: Record<string, string>;
+  packsToWrite: PackCacheEntry[];
+  tableChecksum: string;
+}
+
+function buildTablePackPlan<T>(
+  tablePrefix: string,
+  items: T[],
+  inlineMax: number,
+  packMaxRows: number,
+  packer: (slice: T[]) => CompactTablePayload
+): TablePackPlan {
+  const fullCompact = packer(items);
+  const tableChecksum = computeCompactTableChecksum(fullCompact);
+
+  // If table fits inline inside `sipupuk_meta/state`, 0 extra pack docs needed!
+  if (items.length <= inlineMax) {
+    return {
+      inlineCompact: fullCompact,
+      packChecksums: {},
+      packsToWrite: [],
+      tableChecksum,
+    };
   }
 
-  public subscribe(
-    onUpdate: (items: T[]) => void,
-    onReady?: () => void,
-    onError?: (err: unknown) => void
-  ): () => void {
-    const colRef = collection(db, this.collectionName);
-    let firstSnapshot = true;
+  // Otherwise split into ultra-dense contiguous packs (`pack_<prefix>_000`, `pack_<prefix>_001`, ...)
+  const packChecksums: Record<string, string> = {};
+  const packsToWrite: PackCacheEntry[] = [];
+  const totalPacks = Math.ceil(items.length / packMaxRows);
 
-    return onSnapshot(
-      colRef,
-      (querySnap) => {
-        const sortedDocs = [...querySnap.docs].sort((a, b) => a.id.localeCompare(b.id));
-        const nextDocs = new Map<string, PartitionSnapshotEntry<T>>();
-        const allItems: T[] = [];
+  for (let pIdx = 0; pIdx < totalPacks; pIdx++) {
+    const slice = items.slice(pIdx * packMaxRows, (pIdx + 1) * packMaxRows);
+    const packId = `pack_${tablePrefix}_${String(pIdx).padStart(3, '0')}`;
+    const compact = packer(slice);
+    const checksum = computeCompactTableChecksum(compact);
+    packChecksums[packId] = checksum;
 
-        sortedDocs.forEach((docSnap, idx) => {
-          const data = docSnap.data();
-          const items = this.unpackDoc(data);
-          const shardIndex = typeof data?.shardIndex === 'number' ? data.shardIndex : idx;
-          const partitionKey = String(data?.partitionKey || docSnap.id);
-          const checksum =
-            typeof data?.checksum === 'string'
-              ? data.checksum
-              : this.computeChunkChecksum(items);
+    const cached = memoryPackCache.get(packId);
+    if (!cached || cached.checksum !== checksum) {
+      const entry: PackCacheEntry = { packId, checksum, compact };
+      memoryPackCache.set(packId, entry);
+      packsToWrite.push(entry);
+    }
+  }
 
-          nextDocs.set(docSnap.id, {
-            docId: docSnap.id,
-            partitionKey,
-            shardIndex,
-            checksum,
-            items,
-          });
-          for (let i = 0; i < items.length; i++) {
-            allItems.push(items[i]);
+  return {
+    inlineCompact: null,
+    packChecksums,
+    packsToWrite,
+    tableChecksum,
+  };
+}
+
+async function resolveTableFromSingleDbDoc<T>(
+  inlineCompact: CompactTablePayload | null | undefined,
+  packChecksums: Record<string, string> | undefined,
+  unpacker: (data: Record<string, any> | null | undefined) => T[]
+): Promise<T[]> {
+  if (inlineCompact && inlineCompact.v === 3 && Array.isArray(inlineCompact.rows)) {
+    return unpacker(inlineCompact);
+  }
+
+  if (!packChecksums || typeof packChecksums !== 'object') {
+    return [];
+  }
+
+  await ensurePackCacheLoaded();
+  const packIds = Object.keys(packChecksums).sort();
+  if (packIds.length === 0) return [];
+
+  const missingPackIds = packIds.filter((packId) => {
+    const cached = memoryPackCache.get(packId);
+    return !cached || cached.checksum !== packChecksums[packId];
+  });
+
+  // Fetch any missing/changed packs in clean batches of 5 documents
+  if (missingPackIds.length > 0) {
+    const step = 5;
+    for (let i = 0; i < missingPackIds.length; i += step) {
+      const batchIds = missingPackIds.slice(i, i + step);
+      const snaps = await Promise.all(
+        batchIds.map((id) => getDoc(doc(db, COL_META, id)).catch(() => null))
+      );
+      for (let j = 0; j < snaps.length; j++) {
+        const snap = snaps[j];
+        const packId = batchIds[j];
+        if (snap && snap.exists()) {
+          const d = snap.data();
+          if (d && Array.isArray(d.dict) && Array.isArray(d.rows)) {
+            const compact: CompactTablePayload = { v: 3, dict: d.dict, rows: d.rows };
+            const checksum = String(d.checksum || packChecksums[packId] || '');
+            memoryPackCache.set(packId, { packId, checksum, compact });
           }
-        });
-
-        this.serverDocs = nextDocs;
-
-        if (firstSnapshot || !querySnap.metadata.hasPendingWrites) {
-          firstSnapshot = false;
-          onUpdate(allItems);
-          onReady?.();
         }
-      },
-      (err) => {
-        onError?.(err);
       }
-    );
+    }
+    persistPackCache();
   }
 
-  /**
-   * Partitioned Differential Sync:
-   * 1. Groups records by Partition Key (e.g., Kabupaten + Bulan for transactions, Kabupaten for master data).
-   * 2. Splits each partition into high-density chunks (1,500 - 3,000 rows per doc) with FNV-1a checksums.
-   * 3. Only writes partition documents whose checksum changed!
-   *    Importing 50,000 rows for 1 Kabupaten + Bulan never touches any other Kabupaten or Bulan!
-   */
-  public async syncItems(rawItems: T[]): Promise<void> {
-    const items = Array.isArray(rawItems) ? rawItems : [];
-
-    // 1. Group items by partitionKey
-    const partitions = new Map<string, T[]>();
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const pKey = this.getPartitionKey(item);
-      let bucket = partitions.get(pKey);
-      if (!bucket) {
-        bucket = [];
-        partitions.set(pKey, bucket);
-      }
-      bucket.push(item);
-    }
-
-    // 2. Build target partition documents and compare checksums with serverDocs
-    const ops: {
-      type: 'set' | 'delete';
-      docId: string;
-      partitionKey: string;
-      shardIndex: number;
-      checksum?: string;
-      items?: T[];
-    }[] = [];
-
-    const targetDocIds = new Set<string>();
-    const sortedPartitionKeys = Array.from(partitions.keys()).sort();
-
-    for (const pKey of sortedPartitionKeys) {
-      const pItems = partitions.get(pKey)!;
-      const totalChunks = Math.ceil(pItems.length / this.maxItemsPerDoc);
-
-      for (let cIdx = 0; cIdx < totalChunks; cIdx++) {
-        const chunkItems = pItems.slice(
-          cIdx * this.maxItemsPerDoc,
-          (cIdx + 1) * this.maxItemsPerDoc
-        );
-        const docId = `part_${pKey}_${String(cIdx).padStart(3, '0')}`;
-        targetDocIds.add(docId);
-
-        const checksum = this.computeChunkChecksum(chunkItems);
-        const existing = this.serverDocs.get(docId);
-
-        if (!existing || existing.checksum !== checksum) {
-          ops.push({
-            type: 'set',
-            docId,
-            partitionKey: pKey,
-            shardIndex: cIdx,
-            checksum,
-            items: chunkItems,
-          });
-        }
+  const allItems: T[] = [];
+  for (const packId of packIds) {
+    const cached = memoryPackCache.get(packId);
+    if (cached && cached.compact) {
+      const unpacked = unpacker(cached.compact);
+      for (let i = 0; i < unpacked.length; i++) {
+        allItems.push(unpacked[i]);
       }
     }
+  }
+  return allItems;
+}
 
-    // Delete any obsolete partition docs or legacy shard_ docs
-    for (const existingDocId of this.serverDocs.keys()) {
-      if (!targetDocIds.has(existingDocId)) {
-        ops.push({
-          type: 'delete',
-          docId: existingDocId,
-          partitionKey: '',
-          shardIndex: -1,
+/**
+ * Core Single Unified Database Cloud Writer:
+ * Writes the entire application state to `sipupuk_meta/state` (plus any changed overflow `pack_*` in `sipupuk_meta`).
+ * Never calls deleteDoc so it never triggers permission errors on legacy documents.
+ */
+async function commitSingleDatabaseToCloud(payload: {
+  records: PetaniRecord[];
+  wilayahList: RegisteredWilayah[];
+  desaList: RegisteredDesa[];
+  kartuTaniRecords: TransaksiKartuTani[];
+  ipubersRecords: TransaksiIpubers[];
+  usersList: UserAccount[];
+  deletedUsernames: string[];
+  isCleared: boolean;
+}): Promise<void> {
+  await ensurePackCacheLoaded();
+
+  const cleanWilayah = payload.isCleared
+    ? payload.wilayahList
+    : enrichWilayahFromDatasets(
+        payload.wilayahList,
+        payload.records,
+        payload.desaList,
+        payload.kartuTaniRecords,
+        payload.ipubersRecords
+      );
+
+  const delUsers = payload.deletedUsernames || getDeletedUsernames();
+  const cleanUsers = deduplicateUsers(payload.usersList).filter(
+    (u) => !delUsers.includes(u.username.trim().toLowerCase())
+  );
+
+  // Also ensure local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`) is saved first
+  await saveSingleDatabaseToDB({
+    records: payload.records,
+    wilayahList: cleanWilayah,
+    desaList: payload.desaList,
+    kartuTaniRecords: payload.kartuTaniRecords,
+    ipubersRecords: payload.ipubersRecords,
+    usersList: cleanUsers,
+    deletedUsernames: delUsers,
+    isCleared: payload.isCleared,
+  });
+
+  const desaPlan = buildTablePackPlan(
+    'desa',
+    payload.desaList,
+    INLINE_MAX_DESA,
+    PACK_ROWS_DESA,
+    packDesaCompact
+  );
+  const petaniPlan = buildTablePackPlan(
+    'petani',
+    payload.records,
+    INLINE_MAX_PETANI,
+    PACK_ROWS_PETANI,
+    packPetaniCompact
+  );
+  const ktPlan = buildTablePackPlan(
+    'kt',
+    payload.kartuTaniRecords,
+    INLINE_MAX_KT,
+    PACK_ROWS_KT,
+    packKartuTaniCompact
+  );
+  const ipPlan = buildTablePackPlan(
+    'ip',
+    payload.ipubersRecords,
+    INLINE_MAX_IP,
+    PACK_ROWS_IP,
+    packIpubersCompact
+  );
+
+  const dbChecksum = computeUnifiedDbChecksum({
+    isCleared: payload.isCleared,
+    wilayahList: cleanWilayah,
+    usersList: cleanUsers,
+    deletedUsernames: delUsers,
+    desaChecksum: desaPlan.tableChecksum,
+    petaniChecksum: petaniPlan.tableChecksum,
+    kartuTaniChecksum: ktPlan.tableChecksum,
+    ipubersChecksum: ipPlan.tableChecksum,
+  });
+
+  const allPacksToWrite = [
+    ...desaPlan.packsToWrite,
+    ...petaniPlan.packsToWrite,
+    ...ktPlan.packsToWrite,
+    ...ipPlan.packsToWrite,
+  ];
+
+  const now = Date.now();
+
+  // Commit any changed overflow packs in atomic batches of 20 docs inside `sipupuk_meta`
+  if (allPacksToWrite.length > 0) {
+    const batchLimit = 20;
+    for (let i = 0; i < allPacksToWrite.length; i += batchLimit) {
+      const slice = allPacksToWrite.slice(i, i + batchLimit);
+      const batch = writeBatch(db);
+      for (const p of slice) {
+        batch.set(doc(db, COL_META, p.packId), {
+          v: 4,
+          initialized: true,
+          updatedAt: now,
+          deviceId: CLIENT_DEVICE_ID,
+          packId: p.packId,
+          checksum: p.checksum,
+          dict: p.compact.dict,
+          rows: p.compact.rows,
         });
       }
-    }
-
-    if (ops.length === 0) return;
-
-    // 3. Commit in atomic batches (up to 25 partition docs = ~50,000 rows per batch)
-    const now = Date.now();
-    const batchDocLimit = 25;
-    for (let i = 0; i < ops.length; i += batchDocLimit) {
-      const slice = ops.slice(i, i + batchDocLimit);
-      const batch = writeBatch(db);
-
-      for (const op of slice) {
-        const ref = doc(db, this.collectionName, op.docId);
-        if (op.type === 'set' && op.items && op.checksum) {
-          const { dict, packed } = this.packChunk(op.items);
-          batch.set(ref, {
-            v: 2,
-            partitionKey: op.partitionKey,
-            shardIndex: op.shardIndex,
-            count: op.items.length,
-            checksum: op.checksum,
-            dict,
-            items: packed,
-            updatedAt: now,
-            deviceId: CLIENT_DEVICE_ID,
-          });
-          this.serverDocs.set(op.docId, {
-            docId: op.docId,
-            partitionKey: op.partitionKey,
-            shardIndex: op.shardIndex,
-            checksum: op.checksum,
-            items: op.items,
-          });
-        } else if (op.type === 'delete') {
-          batch.delete(ref);
-          this.serverDocs.delete(op.docId);
-        }
-      }
-
       notifySyncStatus(
         true,
         true,
-        `Menyinkronkan partisi database (${Math.min(i + slice.length, ops.length)}/${ops.length})...`
+        `Menyinkronkan Single Database (${Math.min(i + slice.length, allPacksToWrite.length)}/${allPacksToWrite.length})...`
       );
       await batch.commit();
     }
+    persistPackCache();
   }
+
+  // Commit the Single Unified Database master document (`sipupuk_meta/state`)
+  const masterDocPayload = {
+    v: 4,
+    singleDb: true,
+    initialized: true,
+    updatedAt: now,
+    deviceId: CLIENT_DEVICE_ID,
+    isCleared: Boolean(payload.isCleared),
+    dbChecksum,
+    wilayahList: cleanWilayah.map((w) => ({
+      namaKabupaten: String(w.namaKabupaten || '').trim(),
+      namaKecamatan: String(w.namaKecamatan || '').trim(),
+    })),
+    usersList: cleanUsers,
+    deletedUsernames: delUsers,
+    desaInline: desaPlan.inlineCompact,
+    petaniInline: petaniPlan.inlineCompact,
+    kartuTaniInline: ktPlan.inlineCompact,
+    ipubersInline: ipPlan.inlineCompact,
+    packChecksums: {
+      desa: desaPlan.packChecksums,
+      petani: petaniPlan.packChecksums,
+      kartuTani: ktPlan.packChecksums,
+      ipubers: ipPlan.packChecksums,
+    },
+  };
+
+  await setDoc(doc(db, COL_META, DOC_META_STATE), masterDocPayload);
+  markPendingCloudSync(false);
 }
 
-const petaniShardEngine = new PartitionedCloudCollection<PetaniRecord>({
-  collectionName: COL_PETANI,
-  maxItemsPerDoc: 1500,
-  getPartitionKey: (r) => sanitizeSlug(cleanKabupatenKey(r.kabupaten) || 'umum'),
-  getItemFingerprint: (r) =>
-    `${r.id}|${r.ktp}|${r.namaPetani}|${r.kabupaten}|${r.kecamatan}|${r.namaPoktan}|${r.kodeKios}|${r.pupukUreaMT1}|${r.pupukNpkMT1}|${r.pupukUreaMT2}|${r.pupukNpkMT2}|${r.pupukUreaMT3}|${r.pupukNpkMT3}`,
-  packChunk: packPetaniChunk,
-  unpackDoc: unpackPetaniDoc,
-});
-
-const desaShardEngine = new PartitionedCloudCollection<RegisteredDesa>({
-  collectionName: COL_DESA,
-  maxItemsPerDoc: 3000,
-  getPartitionKey: (d) => sanitizeSlug(cleanKabupatenKey(d.namaKabupaten) || 'umum'),
-  getItemFingerprint: (d) => `${d.id}|${d.namaKabupaten}|${d.namaKecamatan}|${d.kodeDesa}|${d.namaDesa}`,
-  packChunk: packDesaChunk,
-  unpackDoc: unpackDesaDoc,
-});
-
-const kartuTaniShardEngine = new PartitionedCloudCollection<TransaksiKartuTani>({
-  collectionName: COL_KARTU_TANI,
-  maxItemsPerDoc: 2500,
-  getPartitionKey: (r) =>
-    `${sanitizeSlug(cleanKabupatenKey(r.kabupaten))}_${sanitizeSlug(r.bulan || 'maret')}`,
-  getItemFingerprint: (r) =>
-    `${r.id}|${r.nik}|${r.bulan}|${r.tglTebus}|${r.urea}|${r.npk}|${r.sp36}|${r.za}|${r.npkFormula}|${r.organik}|${r.organikCair}|${r.status}`,
-  packChunk: packKartuTaniChunk,
-  unpackDoc: unpackKartuTaniDoc,
-});
-
-const ipubersShardEngine = new PartitionedCloudCollection<TransaksiIpubers>({
-  collectionName: COL_IPUBERS,
-  maxItemsPerDoc: 2500,
-  getPartitionKey: (r) =>
-    `${sanitizeSlug(cleanKabupatenKey(r.kabupaten))}_${sanitizeSlug(r.bulan || 'maret')}`,
-  getItemFingerprint: (r) =>
-    `${r.id}|${r.noTransaksi}|${r.nik}|${r.bulan}|${r.tglTebus}|${r.urea}|${r.npk}|${r.sp36}|${r.za}|${r.npkFormula}|${r.organik}|${r.organikCair}|${r.status}`,
-  packChunk: packIpubersChunk,
-  unpackDoc: unpackIpubersDoc,
-});
-
-// ==================== ATOMIC CLOUD WRITE FUNCTIONS ====================
+// ==================== ATOMIC SINGLE-DATABASE SYNC API ====================
 
 export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Promise<void> {
   return enqueueCloudWrite(async () => {
-    const path = `${COL_WILAYAH}/${DOC_WILAYAH_REGISTRY}`;
     try {
-      const cleanWilayah = (wilayahList || []).map((w) => ({
-        namaKabupaten: String(w.namaKabupaten || '').trim(),
-        namaKecamatan: String(w.namaKecamatan || '').trim(),
-      }));
-      await setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-        wilayahList: cleanWilayah,
-        updatedAt: Date.now(),
-        deviceId: CLIENT_DEVICE_ID,
+      await commitSingleDatabaseToCloud({
+        records: getStoredMasterRecords() || [],
+        wilayahList,
+        desaList: getStoredDesaList(),
+        kartuTaniRecords: getStoredTransaksiKartuTani(),
+        ipubersRecords: getStoredTransaksiIpubers(),
+        usersList: getStoredUsers(),
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isDatabaseCleared(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -826,19 +580,19 @@ export async function syncUsersToCloud(
   deletedUsernames: string[] = getDeletedUsernames()
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
-    const path = `${COL_USERS}/${DOC_USERS_ACCOUNTS}`;
     try {
-      const cleanUsers = deduplicateUsers(usersList).filter(
-        (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
-      );
-      await setDoc(doc(db, COL_USERS, DOC_USERS_ACCOUNTS), {
-        usersList: cleanUsers,
+      await commitSingleDatabaseToCloud({
+        records: getStoredMasterRecords() || [],
+        wilayahList: getStoredWilayahList(),
+        desaList: getStoredDesaList(),
+        kartuTaniRecords: getStoredTransaksiKartuTani(),
+        ipubersRecords: getStoredTransaksiIpubers(),
+        usersList,
         deletedUsernames,
-        updatedAt: Date.now(),
-        deviceId: CLIENT_DEVICE_ID,
+        isCleared: isDatabaseCleared(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -850,37 +604,18 @@ export async function syncPetaniToCloud(
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      const tasks: Promise<any>[] = [petaniShardEngine.syncItems(records)];
-
-      if (updatedWilayah) {
-        tasks.push(
-          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-            wilayahList: updatedWilayah.map((w) => ({
-              namaKabupaten: String(w.namaKabupaten || '').trim(),
-              namaKecamatan: String(w.namaKecamatan || '').trim(),
-            })),
-            updatedAt: Date.now(),
-            deviceId: CLIENT_DEVICE_ID,
-          })
-        );
-      }
-
-      tasks.push(
-        setDoc(
-          doc(db, COL_META, DOC_META_STATE),
-          {
-            initialized: true,
-            isCleared: isCleared && records.length === 0,
-            updatedAt: Date.now(),
-            deviceId: CLIENT_DEVICE_ID,
-          },
-          { merge: true }
-        )
-      );
-
-      await Promise.all(tasks);
+      await commitSingleDatabaseToCloud({
+        records,
+        wilayahList: updatedWilayah || getStoredWilayahList(),
+        desaList: getStoredDesaList(),
+        kartuTaniRecords: getStoredTransaksiKartuTani(),
+        ipubersRecords: getStoredTransaksiIpubers(),
+        usersList: getStoredUsers(),
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isCleared && records.length === 0,
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, COL_PETANI);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -891,22 +626,18 @@ export async function syncDesaToCloud(
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      const tasks: Promise<any>[] = [desaShardEngine.syncItems(desaList)];
-      if (updatedWilayah) {
-        tasks.push(
-          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-            wilayahList: updatedWilayah.map((w) => ({
-              namaKabupaten: String(w.namaKabupaten || '').trim(),
-              namaKecamatan: String(w.namaKecamatan || '').trim(),
-            })),
-            updatedAt: Date.now(),
-            deviceId: CLIENT_DEVICE_ID,
-          })
-        );
-      }
-      await Promise.all(tasks);
+      await commitSingleDatabaseToCloud({
+        records: getStoredMasterRecords() || [],
+        wilayahList: updatedWilayah || getStoredWilayahList(),
+        desaList,
+        kartuTaniRecords: getStoredTransaksiKartuTani(),
+        ipubersRecords: getStoredTransaksiIpubers(),
+        usersList: getStoredUsers(),
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isDatabaseCleared(),
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, COL_DESA);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -917,22 +648,18 @@ export async function syncKartuTaniToCloud(
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      const tasks: Promise<any>[] = [kartuTaniShardEngine.syncItems(records)];
-      if (updatedWilayah) {
-        tasks.push(
-          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-            wilayahList: updatedWilayah.map((w) => ({
-              namaKabupaten: String(w.namaKabupaten || '').trim(),
-              namaKecamatan: String(w.namaKecamatan || '').trim(),
-            })),
-            updatedAt: Date.now(),
-            deviceId: CLIENT_DEVICE_ID,
-          })
-        );
-      }
-      await Promise.all(tasks);
+      await commitSingleDatabaseToCloud({
+        records: getStoredMasterRecords() || [],
+        wilayahList: updatedWilayah || getStoredWilayahList(),
+        desaList: getStoredDesaList(),
+        kartuTaniRecords: records,
+        ipubersRecords: getStoredTransaksiIpubers(),
+        usersList: getStoredUsers(),
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isDatabaseCleared(),
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, COL_KARTU_TANI);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -943,22 +670,18 @@ export async function syncIpubersToCloud(
 ): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      const tasks: Promise<any>[] = [ipubersShardEngine.syncItems(records)];
-      if (updatedWilayah) {
-        tasks.push(
-          setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-            wilayahList: updatedWilayah.map((w) => ({
-              namaKabupaten: String(w.namaKabupaten || '').trim(),
-              namaKecamatan: String(w.namaKecamatan || '').trim(),
-            })),
-            updatedAt: Date.now(),
-            deviceId: CLIENT_DEVICE_ID,
-          })
-        );
-      }
-      await Promise.all(tasks);
+      await commitSingleDatabaseToCloud({
+        records: getStoredMasterRecords() || [],
+        wilayahList: updatedWilayah || getStoredWilayahList(),
+        desaList: getStoredDesaList(),
+        kartuTaniRecords: getStoredTransaksiKartuTani(),
+        ipubersRecords: records,
+        usersList: getStoredUsers(),
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isDatabaseCleared(),
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, COL_IPUBERS);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
@@ -975,210 +698,180 @@ export async function syncFullStateToCloud(payload: {
 }): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      const delUsers = payload.deletedUsernames || getDeletedUsernames();
-      const cleanUsers = deduplicateUsers(payload.usersList).filter(
-        (u) => !delUsers.includes(u.username.trim().toLowerCase())
-      );
-
-      await Promise.all([
-        petaniShardEngine.syncItems(payload.records),
-        desaShardEngine.syncItems(payload.desaList),
-        kartuTaniShardEngine.syncItems(payload.kartuTaniRecords),
-        ipubersShardEngine.syncItems(payload.ipubersRecords),
-        setDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY), {
-          wilayahList: (payload.wilayahList || []).map((w) => ({
-            namaKabupaten: String(w.namaKabupaten || '').trim(),
-            namaKecamatan: String(w.namaKecamatan || '').trim(),
-          })),
-          updatedAt: Date.now(),
-          deviceId: CLIENT_DEVICE_ID,
-        }),
-        setDoc(doc(db, COL_USERS, DOC_USERS_ACCOUNTS), {
-          usersList: cleanUsers,
-          deletedUsernames: delUsers,
-          updatedAt: Date.now(),
-          deviceId: CLIENT_DEVICE_ID,
-        }),
-        setDoc(doc(db, COL_META, DOC_META_STATE), {
-          initialized: true,
-          isCleared: Boolean(payload.isCleared),
-          updatedAt: Date.now(),
-          deviceId: CLIENT_DEVICE_ID,
-        }),
-      ]);
+      await commitSingleDatabaseToCloud({
+        records: payload.records,
+        wilayahList: payload.wilayahList,
+        desaList: payload.desaList,
+        kartuTaniRecords: payload.kartuTaniRecords,
+        ipubersRecords: payload.ipubersRecords,
+        usersList: payload.usersList,
+        deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
+        isCleared: Boolean(payload.isCleared),
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, COL_META);
+      handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
 }
 
-// ==================== AUTOMATIC MIGRATION FROM LEGACY / CENTRAL STORE ====================
+// ==================== 1-TIME FAST CONSOLIDATION FROM V2/V3 COLLECTIONS ====================
 
-const MIGRATION_DONE_KEY = 'sipupuk_legacy_migrated_v2';
-
-function extractLegacyChunksFromDocs<T>(
-  docs: { id: string; data: () => Record<string, any> }[],
-  prefix: string
-): T[] {
-  const matching = docs
-    .filter((d) => d.id.startsWith(`${prefix}_chunk_`))
-    .sort((a, b) => {
-      const idxA = parseInt(a.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
-      const idxB = parseInt(b.id.replace(`${prefix}_chunk_`, ''), 10) || 0;
-      return idxA - idxB;
-    });
-  return matching.flatMap((d) => {
-    const data = d.data();
-    return Array.isArray(data?.items) ? (data.items as T[]) : [];
-  });
+function deduplicateById<T extends { id?: string }>(items: T[]): T[] {
+  const map = new Map<string, T>();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!item) continue;
+    const key = item.id || `idx_${i}`;
+    map.set(key, item);
+  }
+  return Array.from(map.values());
 }
 
-async function migrateFromLegacyIfNeeded(): Promise<void> {
+function deduplicateDesaList(items: RegisteredDesa[]): RegisteredDesa[] {
+  const map = new Map<string, RegisteredDesa>();
+  for (let i = 0; i < items.length; i++) {
+    const d = items[i];
+    if (!d || !d.kodeDesa || !d.namaDesa) continue;
+    const key = `${(d.namaKabupaten || '').trim().toLowerCase()}__${d.kodeDesa.trim().toLowerCase()}`;
+    map.set(key, d);
+  }
+  return Array.from(map.values());
+}
+
+async function fetchAndUnpackCollection<T>(
+  collectionName: string,
+  unpacker: (data: Record<string, any>) => T[]
+): Promise<T[]> {
   try {
-    if (typeof window !== 'undefined' && localStorage.getItem(MIGRATION_DONE_KEY) === 'true') {
-      return;
-    }
-
-    const metaRef = doc(db, COL_META, DOC_META_STATE);
-    const metaSnap = await getDoc(metaRef);
-    if (metaSnap.exists() && metaSnap.data()?.initialized) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(MIGRATION_DONE_KEY, 'true');
+    const snap = await getDocs(collection(db, collectionName));
+    const sortedDocs = [...snap.docs].sort((a, b) => a.id.localeCompare(b.id));
+    const out: T[] = [];
+    for (const d of sortedDocs) {
+      const items = unpacker(d.data());
+      for (let i = 0; i < items.length; i++) {
+        out.push(items[i]);
       }
-      return;
     }
-
-    const centralSnap = await getDocs(collection(db, LEGACY_CENTRAL_STORE)).catch(() => null);
-    const centralDocs = centralSnap ? centralSnap.docs : [];
-    const manifestDoc = centralDocs.find((d) => d.id === LEGACY_MANIFEST_DOC);
-    const manifestData = manifestDoc ? manifestDoc.data() : null;
-
-    const chunkPetani = extractLegacyChunksFromDocs<PetaniRecord>(centralDocs, 'petani');
-    const chunkDesa = extractLegacyChunksFromDocs<RegisteredDesa>(centralDocs, 'desa');
-    const chunkKt = extractLegacyChunksFromDocs<TransaksiKartuTani>(centralDocs, 'kartu_tani');
-    const chunkIp = extractLegacyChunksFromDocs<TransaksiIpubers>(centralDocs, 'ipubers');
-
-    const [
-      colPetaniSnap,
-      colWilayahSnap,
-      colDesaSnap,
-      colKtSnap,
-      colIpSnap,
-      colUsersSnap,
-    ] = await Promise.all([
-      chunkPetani.length === 0
-        ? getDocs(collection(db, LEGACY_PETANI_COL)).catch(() => null)
-        : Promise.resolve(null),
-      getDocs(collection(db, LEGACY_WILAYAH_COL)).catch(() => null),
-      chunkDesa.length === 0
-        ? getDocs(collection(db, LEGACY_DESA_COL)).catch(() => null)
-        : Promise.resolve(null),
-      chunkKt.length === 0
-        ? getDocs(collection(db, LEGACY_KARTU_TANI_COL)).catch(() => null)
-        : Promise.resolve(null),
-      chunkIp.length === 0
-        ? getDocs(collection(db, LEGACY_IPUBERS_COL)).catch(() => null)
-        : Promise.resolve(null),
-      getDocs(collection(db, LEGACY_USERS_COL)).catch(() => null),
-    ]);
-
-    const petaniList: PetaniRecord[] =
-      chunkPetani.length > 0
-        ? chunkPetani
-        : colPetaniSnap
-        ? colPetaniSnap.docs.map((d) => d.data() as PetaniRecord).filter((r) => r && r.id)
-        : [];
-
-    const desaList: RegisteredDesa[] =
-      chunkDesa.length > 0
-        ? chunkDesa
-        : colDesaSnap
-        ? colDesaSnap.docs
-            .map((d) => d.data() as RegisteredDesa)
-            .filter((d) => d && d.kodeDesa && d.namaDesa)
-        : [];
-
-    const ktList: TransaksiKartuTani[] =
-      chunkKt.length > 0
-        ? chunkKt
-        : colKtSnap
-        ? colKtSnap.docs.map((d) => d.data() as TransaksiKartuTani).filter((r) => r && r.id)
-        : [];
-
-    const ipList: TransaksiIpubers[] =
-      chunkIp.length > 0
-        ? chunkIp
-        : colIpSnap
-        ? colIpSnap.docs.map((d) => d.data() as TransaksiIpubers).filter((r) => r && r.id)
-        : [];
-
-    const mergedWilayah: RegisteredWilayah[] = [];
-    const addUniqueWilayah = (w?: RegisteredWilayah) => {
-      if (!w || !w.namaKabupaten || !w.namaKecamatan) return;
-      const kab = w.namaKabupaten.trim();
-      const kec = w.namaKecamatan.trim();
-      if (!kab || !kec) return;
-      if (
-        !mergedWilayah.some(
-          (rw) => isSameKabupaten(rw.namaKabupaten, kab) && isSameKecamatan(rw.namaKecamatan, kec)
-        )
-      ) {
-        mergedWilayah.push({ namaKabupaten: kab, namaKecamatan: kec });
-      }
-    };
-
-    if (Array.isArray(manifestData?.wilayahList)) {
-      manifestData.wilayahList.forEach(addUniqueWilayah);
-    }
-    colWilayahSnap?.docs.forEach((d) => addUniqueWilayah(d.data() as RegisteredWilayah));
-    petaniList.forEach((r) => {
-      if (r.kabupaten && r.kecamatan) {
-        addUniqueWilayah({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan });
-      }
-    });
-    desaList.forEach((d) => {
-      if (d.namaKabupaten && d.namaKecamatan) {
-        addUniqueWilayah({ namaKabupaten: d.namaKabupaten, namaKecamatan: d.namaKecamatan });
-      }
-    });
-
-    const delUsers: string[] = Array.isArray(manifestData?.deletedUsernames)
-      ? manifestData.deletedUsernames
-      : getDeletedUsernames();
-
-    const rawUsers: UserAccount[] = Array.isArray(manifestData?.usersList)
-      ? manifestData.usersList
-      : colUsersSnap
-      ? colUsersSnap.docs.map((d) => d.data() as UserAccount).filter((u) => u && u.username)
-      : [];
-
-    const finalUsers = deduplicateUsers([...rawUsers, ...DEFAULT_USERS]).filter(
-      (u) => !delUsers.includes(u.username.trim().toLowerCase())
-    );
-
-    await syncFullStateToCloud({
-      records: petaniList,
-      wilayahList: mergedWilayah,
-      desaList,
-      kartuTaniRecords: ktList,
-      ipubersRecords: ipList,
-      usersList: finalUsers,
-      deletedUsernames: delUsers,
-      isCleared: Boolean(manifestData?.isCleared),
-    });
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(MIGRATION_DONE_KEY, 'true');
-    }
-  } catch (err) {
-    if (!isQuotaExceededError(err)) {
-      console.warn('Migration check skipped:', err);
-    }
-    notifySyncStatus(false, false);
+    return out;
+  } catch {
+    return [];
   }
 }
 
-// ==================== REAL-TIME MULTI-COLLECTION SUBSCRIPTION ====================
+/**
+ * Consolidates any existing data from v2/v3 collections (`sipupuk_petani`, `sipupuk_wilayah`, `sipupuk_desa`,
+ * `sipupuk_kartu_tani`, `sipupuk_ipubers`, `sipupuk_users`) and local IndexedDB into the v4 Single Unified Database.
+ * Stage 1 immediately delivers Wilayah, Users, Petani, and Desa so the app is populated right away.
+ * Stage 2 delivers Kartu Tani & i-Pubers and saves the unified v4 Single Database to `sipupuk_meta/state`.
+ */
+async function consolidateToSingleDatabase(
+  metaData: Record<string, any> | null,
+  callbacks: CentralStoreCallbacks,
+  isMountedRef: () => boolean
+): Promise<void> {
+  const isClearedState = Boolean(metaData?.isCleared);
+
+  // STAGE 1: Fast Priority Fetch for Wilayah, Users, Master Petani, and Master Desa
+  const [wSnap, uSnap, cloudPetani, cloudDesa, localSingle] = await Promise.all([
+    Array.isArray(metaData?.wilayahList) && metaData!.wilayahList.length > 0
+      ? Promise.resolve(null)
+      : getDoc(doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY)).catch(() => null),
+    Array.isArray(metaData?.usersList) && metaData!.usersList.length > 0
+      ? Promise.resolve(null)
+      : getDoc(doc(db, COL_USERS, DOC_USERS_ACCOUNTS)).catch(() => null),
+    fetchAndUnpackCollection(COL_PETANI, unpackPetaniCompact),
+    fetchAndUnpackCollection(COL_DESA, unpackDesaCompact),
+    loadSingleDatabaseFromDB().catch(() => null),
+  ]);
+
+  if (!isMountedRef()) return;
+
+  const localPetani = localSingle?.records || getStoredMasterRecords() || [];
+  const localDesa = localSingle?.desaList || getStoredDesaList() || [];
+  const localWilayah = localSingle?.wilayahList || getStoredWilayahList() || [];
+  const localUsers = localSingle?.usersList || getStoredUsers() || [];
+
+  const mergedPetani = isClearedState
+    ? cloudPetani
+    : deduplicateById([...localPetani, ...cloudPetani]);
+
+  const mergedDesa = isClearedState
+    ? cloudDesa
+    : deduplicateDesaList([...localDesa, ...cloudDesa]);
+
+  const rawCloudWilayah: RegisteredWilayah[] = Array.isArray(metaData?.wilayahList)
+    ? metaData!.wilayahList
+    : wSnap && wSnap.exists() && Array.isArray(wSnap.data()?.wilayahList)
+    ? wSnap.data()!.wilayahList
+    : [];
+
+  const mergedWilayah = isClearedState
+    ? rawCloudWilayah
+    : enrichWilayahFromDatasets(
+        [...localWilayah, ...rawCloudWilayah],
+        mergedPetani,
+        mergedDesa
+      );
+
+  const rawCloudUsers: UserAccount[] = Array.isArray(metaData?.usersList)
+    ? metaData!.usersList
+    : uSnap && uSnap.exists() && Array.isArray(uSnap.data()?.usersList)
+    ? uSnap.data()!.usersList
+    : [];
+
+  const delUsers: string[] = Array.isArray(metaData?.deletedUsernames)
+    ? metaData!.deletedUsernames
+    : uSnap && uSnap.exists() && Array.isArray(uSnap.data()?.deletedUsernames)
+    ? uSnap.data()!.deletedUsernames
+    : getDeletedUsernames();
+
+  const mergedUsers = deduplicateUsers([...localUsers, ...rawCloudUsers, ...DEFAULT_USERS]).filter(
+    (u) => !delUsers.includes(u.username.trim().toLowerCase())
+  );
+
+  // Immediately deliver Stage 1 Core Database to UI so login & dashboard are 100% populated right now!
+  callbacks.onWilayahUpdated(mergedWilayah);
+  callbacks.onUsersUpdated(mergedUsers, delUsers);
+  callbacks.onDesaUpdated(mergedDesa);
+  callbacks.onPetaniUpdated(mergedPetani, isClearedState && mergedPetani.length === 0);
+  notifySyncStatus(false, true);
+
+  // STAGE 2: Fetch Kartu Tani & i-Pubers sequentially and finalize v4 Single Database
+  const cloudKt = await fetchAndUnpackCollection(COL_KARTU_TANI, unpackKartuTaniCompact);
+  const cloudIp = await fetchAndUnpackCollection(COL_IPUBERS, unpackIpubersCompact);
+
+  if (!isMountedRef()) return;
+
+  const localKt = localSingle?.kartuTaniRecords || getStoredTransaksiKartuTani() || [];
+  const localIp = localSingle?.ipubersRecords || getStoredTransaksiIpubers() || [];
+
+  const mergedKt = isClearedState ? cloudKt : deduplicateById([...localKt, ...cloudKt]);
+  const mergedIp = isClearedState ? cloudIp : deduplicateById([...localIp, ...cloudIp]);
+
+  const finalWilayah = isClearedState
+    ? mergedWilayah
+    : enrichWilayahFromDatasets(mergedWilayah, mergedPetani, mergedDesa, mergedKt, mergedIp);
+
+  if (finalWilayah.length !== mergedWilayah.length) {
+    callbacks.onWilayahUpdated(finalWilayah);
+  }
+  callbacks.onKartuTaniUpdated(mergedKt);
+  callbacks.onIpubersUpdated(mergedIp);
+
+  // Save consolidated Single Database to local IndexedDB & Cloud `sipupuk_meta/state` (v4)
+  await commitSingleDatabaseToCloud({
+    records: mergedPetani,
+    wilayahList: finalWilayah,
+    desaList: mergedDesa,
+    kartuTaniRecords: mergedKt,
+    ipubersRecords: mergedIp,
+    usersList: mergedUsers,
+    deletedUsernames: delUsers,
+    isCleared: isClearedState && mergedPetani.length === 0,
+  }).catch(() => {});
+}
+
+// ==================== SINGLE UNIFIED DATABASE REAL-TIME SUBSCRIPTION ====================
 
 export interface CentralStoreCallbacks {
   onPetaniUpdated: (records: PetaniRecord[], isCleared: boolean) => void;
@@ -1191,119 +884,210 @@ export interface CentralStoreCallbacks {
 }
 
 /**
- * Subscribes simultaneously to all 6 dedicated real-time Firestore collections.
- * Every change made on Device A is immediately streamed to Device B via onSnapshot without delay.
+ * Single Unified Database Subscription (`sipupuk_meta/state` v4):
+ * - Non-blocking local-first readiness: never hangs the Login Page or leaves the app empty.
+ * - Reads the entire database in 1 single Firestore operation when inline or cached.
  */
 export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => void {
   syncStatusListener = callbacks.onSyncStatusChange || null;
-  notifySyncStatus(true, false);
 
-  let isClearedState = false;
-  let readyCount = 0;
-  const markStreamReady = () => {
-    readyCount++;
-    if (readyCount >= 2) {
-      notifySyncStatus(isCloudWriteInProgress(), true);
+  let isMounted = true;
+  let consolidationStarted = false;
+
+  // Non-blocking fast readiness timer (800ms max) so Login Page never spins endlessly
+  const readyFallbackTimer = setTimeout(() => {
+    if (isMounted && !isCloudWriteInProgress()) {
+      notifySyncStatus(false, true);
     }
-  };
+  }, 800);
 
-  migrateFromLegacyIfNeeded().catch(() => {});
-
-  // 1. Meta State Listener
   const unsubMeta = onSnapshot(
     doc(db, COL_META, DOC_META_STATE),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        isClearedState = Boolean(data?.isCleared);
-      }
-      markStreamReady();
-    },
-    () => {
-      notifySyncStatus(false, false);
-    }
-  );
+    async (snap) => {
+      if (!isMounted) return;
+      clearTimeout(readyFallbackTimer);
 
-  // 2. Wilayah Real-Time Listener
-  const unsubWilayah = onSnapshot(
-    doc(db, COL_WILAYAH, DOC_WILAYAH_REGISTRY),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        if (Array.isArray(data?.wilayahList)) {
-          callbacks.onWilayahUpdated(data.wilayahList as RegisteredWilayah[]);
+      // Ignore local echo writes while our own commit is in flight
+      if (snap.metadata.hasPendingWrites && isCloudWriteInProgress()) {
+        return;
+      }
+
+      if (!snap.exists()) {
+        if (!consolidationStarted) {
+          consolidationStarted = true;
+          await consolidateToSingleDatabase(null, callbacks, () => isMounted);
         }
+        notifySyncStatus(false, true);
+        return;
       }
-      markStreamReady();
-    },
-    () => {}
-  );
 
-  // 3. Users Real-Time Listener
-  const unsubUsers = onSnapshot(
-    doc(db, COL_USERS, DOC_USERS_ACCOUNTS),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        const delList = Array.isArray(data?.deletedUsernames)
+      const data = snap.data() || {};
+
+      // If not yet upgraded to v4 Single Unified Database, run 1-time fast consolidation
+      if (data.v !== 4 || !data.singleDb) {
+        if (!consolidationStarted) {
+          consolidationStarted = true;
+          await consolidateToSingleDatabase(data, callbacks, () => isMounted);
+        }
+        notifySyncStatus(false, true);
+        return;
+      }
+
+      try {
+        // Flush any pending local changes that were queued while offline / quota-limited
+        if (hasPendingCloudSync() && !isCloudWriteInProgress()) {
+          markPendingCloudSync(false);
+          const localRecords = getStoredMasterRecords() || [];
+          const localWilayah = getStoredWilayahList();
+          const localDesa = getStoredDesaList();
+          const localKt = getStoredTransaksiKartuTani();
+          const localIp = getStoredTransaksiIpubers();
+          const localUsers = getStoredUsers();
+          if (
+            localRecords.length > 0 ||
+            localKt.length > 0 ||
+            localIp.length > 0 ||
+            localDesa.length > 0
+          ) {
+            await commitSingleDatabaseToCloud({
+              records: localRecords,
+              wilayahList: localWilayah,
+              desaList: localDesa,
+              kartuTaniRecords: localKt,
+              ipubersRecords: localIp,
+              usersList: localUsers,
+              deletedUsernames: getDeletedUsernames(),
+              isCleared: isDatabaseCleared(),
+            });
+            notifySyncStatus(false, true);
+            return;
+          }
+        }
+
+        const isClearedState = Boolean(data.isCleared);
+        const cloudChecksum = typeof data.dbChecksum === 'string' ? data.dbChecksum : '';
+        const localChecksum = getLocalDatabaseChecksum();
+        const localRecordsNow = getStoredMasterRecords() || [];
+
+        // Fast O(1) Short-Circuit: If our local Single Database already matches `dbChecksum`, 0 extra reads!
+        if (
+          cloudChecksum &&
+          cloudChecksum === localChecksum &&
+          (localRecordsNow.length > 0 || isClearedState)
+        ) {
+          notifySyncStatus(false, true);
+          return;
+        }
+
+        // 1. Immediately deliver inline Wilayah, Users, Desa, and Petani from the single document!
+        const delList = Array.isArray(data.deletedUsernames)
           ? (data.deletedUsernames as string[])
           : getDeletedUsernames();
-        if (Array.isArray(data?.usersList) && data.usersList.length > 0) {
-          const cleanUsers = deduplicateUsers(data.usersList as UserAccount[]).filter(
-            (u) => !delList.includes(u.username.trim().toLowerCase())
-          );
-          callbacks.onUsersUpdated(cleanUsers, delList);
+
+        const cleanUsers = Array.isArray(data.usersList)
+          ? deduplicateUsers(data.usersList as UserAccount[]).filter(
+              (u) => !delList.includes(u.username.trim().toLowerCase())
+            )
+          : getStoredUsers();
+
+        callbacks.onUsersUpdated(cleanUsers, delList);
+
+        const packChecksums = (data.packChecksums || {}) as {
+          desa?: Record<string, string>;
+          petani?: Record<string, string>;
+          kartuTani?: Record<string, string>;
+          ipubers?: Record<string, string>;
+        };
+
+        // Resolve Desa & Petani first (0 extra reads if inline!)
+        const [desaList, petaniRecords] = await Promise.all([
+          resolveTableFromSingleDbDoc(data.desaInline, packChecksums.desa, unpackDesaCompact),
+          resolveTableFromSingleDbDoc(data.petaniInline, packChecksums.petani, unpackPetaniCompact),
+        ]);
+
+        if (!isMounted) return;
+
+        // Protect non-empty local data if cloud document was accidentally empty without explicit clear
+        const finalPetani =
+          petaniRecords.length === 0 && !isClearedState && localRecordsNow.length > 0
+            ? localRecordsNow
+            : petaniRecords;
+
+        const rawWilayah = Array.isArray(data.wilayahList)
+          ? (data.wilayahList as RegisteredWilayah[])
+          : [];
+        const enrichedWilayah = isClearedState
+          ? rawWilayah
+          : enrichWilayahFromDatasets(rawWilayah, finalPetani, desaList);
+
+        callbacks.onWilayahUpdated(enrichedWilayah);
+        callbacks.onDesaUpdated(desaList);
+        callbacks.onPetaniUpdated(finalPetani, isClearedState && finalPetani.length === 0);
+
+        // Mark UI ready immediately after core database is delivered!
+        notifySyncStatus(false, true);
+
+        // 2. Resolve Kartu Tani & i-Pubers (0 extra reads if inline or cached!)
+        const [ktRecords, ipRecords] = await Promise.all([
+          resolveTableFromSingleDbDoc(
+            data.kartuTaniInline,
+            packChecksums.kartuTani,
+            unpackKartuTaniCompact
+          ),
+          resolveTableFromSingleDbDoc(
+            data.ipubersInline,
+            packChecksums.ipubers,
+            unpackIpubersCompact
+          ),
+        ]);
+
+        if (!isMounted) return;
+
+        const finalWilayahWithTx = isClearedState
+          ? enrichedWilayah
+          : enrichWilayahFromDatasets(
+              enrichedWilayah,
+              finalPetani,
+              desaList,
+              ktRecords,
+              ipRecords
+            );
+
+        if (finalWilayahWithTx.length !== enrichedWilayah.length) {
+          callbacks.onWilayahUpdated(finalWilayahWithTx);
         }
+        callbacks.onKartuTaniUpdated(ktRecords);
+        callbacks.onIpubersUpdated(ipRecords);
+
+        // Save complete state to Local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`)
+        await saveSingleDatabaseToDB({
+          records: finalPetani,
+          wilayahList: finalWilayahWithTx,
+          desaList,
+          kartuTaniRecords: ktRecords,
+          ipubersRecords: ipRecords,
+          usersList: cleanUsers,
+          deletedUsernames: delList,
+          isCleared: isClearedState && finalPetani.length === 0,
+        });
+
+        if (isMounted) {
+          notifySyncStatus(isCloudWriteInProgress(), true);
+        }
+      } catch (err) {
+        notifySyncStatus(false, true);
       }
-      markStreamReady();
     },
-    () => {}
-  );
-
-  // 4. Master Petani Partitioned Collection Real-Time Listener
-  const unsubPetani = petaniShardEngine.subscribe(
-    (items) => {
-      callbacks.onPetaniUpdated(items, isClearedState && items.length === 0);
-      notifySyncStatus(isCloudWriteInProgress(), true);
-    },
-    markStreamReady
-  );
-
-  // 5. Master Desa Partitioned Collection Real-Time Listener
-  const unsubDesa = desaShardEngine.subscribe(
-    (items) => {
-      callbacks.onDesaUpdated(items);
-      notifySyncStatus(isCloudWriteInProgress(), true);
-    },
-    markStreamReady
-  );
-
-  // 6. Transaksi Kartu Tani Partitioned Collection Real-Time Listener
-  const unsubKartuTani = kartuTaniShardEngine.subscribe(
-    (items) => {
-      callbacks.onKartuTaniUpdated(items);
-      notifySyncStatus(isCloudWriteInProgress(), true);
-    },
-    markStreamReady
-  );
-
-  // 7. Transaksi i-Pubers Partitioned Collection Real-Time Listener
-  const unsubIpubers = ipubersShardEngine.subscribe(
-    (items) => {
-      callbacks.onIpubersUpdated(items);
-      notifySyncStatus(isCloudWriteInProgress(), true);
-    },
-    markStreamReady
+    () => {
+      clearTimeout(readyFallbackTimer);
+      notifySyncStatus(false, true);
+    }
   );
 
   return () => {
+    isMounted = false;
+    clearTimeout(readyFallbackTimer);
     syncStatusListener = null;
     unsubMeta();
-    unsubWilayah();
-    unsubUsers();
-    unsubPetani();
-    unsubDesa();
-    unsubKartuTani();
-    unsubIpubers();
   };
 }

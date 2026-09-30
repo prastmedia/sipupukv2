@@ -28,6 +28,7 @@ import {
   loadDesaFromDB,
   saveUsersToDB,
   loadUsersFromDB,
+  loadSingleDatabaseFromDB,
   purgeLegacyLocalCaches,
 } from './utils/dbStorage';
 import { updateGlobalPoktanIndex } from './utils/poktanUtils';
@@ -180,13 +181,49 @@ export default function App() {
     kecamatanCount?: number;
   } | null>(null);
 
-  const [isSyncing, setIsSyncing] = useState(true);
-  const [isCloudConnected, setIsCloudConnected] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isCloudConnected, setIsCloudConnected] = useState(true);
 
-  // Hydrate high-capacity IndexedDB local storage immediately on startup & subscribe to real-time Firestore
+  // Hydrate Single Unified Database in 1 fast operation on startup
   useEffect(() => {
     let active = true;
     (async () => {
+      // 1. Fast path: load Single Unified Database snapshot in 1 operation
+      const unified = await loadSingleDatabaseFromDB();
+      if (!active) return;
+
+      if (unified) {
+        if (unified.records.length > 0) {
+          saveStoredMasterRecords(unified.records);
+          updateGlobalPoktanIndex(unified.records);
+          setRecords((prev) => (prev.length === 0 ? unified.records : prev));
+        }
+        if (unified.kartuTaniRecords.length > 0) {
+          saveStoredTransaksiKartuTani(unified.kartuTaniRecords);
+          setKartuTaniRecords((prev) => (prev.length === 0 ? unified.kartuTaniRecords : prev));
+        }
+        if (unified.ipubersRecords.length > 0) {
+          saveStoredTransaksiIpubers(unified.ipubersRecords);
+          setIpubersRecords((prev) => (prev.length === 0 ? unified.ipubersRecords : prev));
+        }
+        if (unified.wilayahList.length > 0) {
+          saveStoredWilayahList(unified.wilayahList);
+          setRegisteredWilayah((prev) => (prev.length === 0 ? unified.wilayahList : prev));
+        }
+        if (unified.desaList.length > 0) {
+          saveStoredDesaList(unified.desaList);
+          setRegisteredDesa((prev) => (prev.length === 0 ? unified.desaList : prev));
+        }
+        if (unified.usersList.length > 0) {
+          const clean = deduplicateUsers(unified.usersList);
+          saveStoredUsers(clean);
+          setUsers((prev) => (prev.length <= DEFAULT_USERS.length ? clean : prev));
+        }
+        setIsDataLoaded(true);
+        return;
+      }
+
+      // 2. Fallback: load individual stores and consolidate into Single Unified Database
       const [localRecords, localKt, localIp, localWilayah, localDesa, localUsers] =
         await Promise.all([
           loadMasterRecordsFromDB(),
@@ -225,6 +262,7 @@ export default function App() {
         saveStoredUsers(clean);
         setUsers((prev) => (prev.length <= DEFAULT_USERS.length ? clean : prev));
       }
+      setIsDataLoaded(true);
     })();
 
     return () => {
@@ -237,12 +275,19 @@ export default function App() {
     updateGlobalPoktanIndex(records);
   }, [records]);
 
-  // Automatic Real-Time Subscription to 6 Dedicated Firestore Collections on Initial App Mount
+  // Automatic Real-Time Subscription to Single Unified Database on Initial App Mount
   useEffect(() => {
     testDatabaseConnection().catch(() => {});
 
     const unsubscribe = subscribeCentralStore({
       onPetaniUpdated: (remoteItems, isCleared) => {
+        if (remoteItems.length === 0 && !isCleared) {
+          const existingLocal = getStoredMasterRecords() || [];
+          if (existingLocal.length > 0) {
+            setIsDataLoaded(true);
+            return;
+          }
+        }
         setDatabaseClearedFlag(isCleared);
         saveStoredMasterRecords(remoteItems);
         saveMasterRecordsToDB(remoteItems).catch(() => {});
@@ -251,20 +296,36 @@ export default function App() {
         setIsDataLoaded(true);
       },
       onWilayahUpdated: (remoteWilayah) => {
+        if (remoteWilayah.length === 0 && !isDatabaseCleared()) {
+          const existingWil = getStoredWilayahList();
+          if (existingWil.length > 0) return;
+        }
         saveStoredWilayahList(remoteWilayah);
         saveWilayahToDB(remoteWilayah).catch(() => {});
         setRegisteredWilayah(remoteWilayah);
       },
       onDesaUpdated: (remoteDesa) => {
+        if (remoteDesa.length === 0 && !isDatabaseCleared()) {
+          const existingDesa = getStoredDesaList();
+          if (existingDesa.length > 0) return;
+        }
         saveStoredDesaList(remoteDesa);
         saveDesaToDB(remoteDesa).catch(() => {});
         setRegisteredDesa(remoteDesa);
       },
       onKartuTaniUpdated: (remoteKt) => {
+        if (remoteKt.length === 0 && !isDatabaseCleared()) {
+          const existingKt = getStoredTransaksiKartuTani();
+          if (existingKt.length > 0) return;
+        }
         saveStoredTransaksiKartuTani(remoteKt);
         setKartuTaniRecords(remoteKt);
       },
       onIpubersUpdated: (remoteIp) => {
+        if (remoteIp.length === 0 && !isDatabaseCleared()) {
+          const existingIp = getStoredTransaksiIpubers();
+          if (existingIp.length > 0) return;
+        }
         saveStoredTransaksiIpubers(remoteIp);
         setIpubersRecords(remoteIp);
       },
@@ -546,6 +607,7 @@ export default function App() {
     }
     const updatedWilayahList = addRegisteredKecamatan(kab, kec);
     setRegisteredWilayah(updatedWilayahList);
+    saveWilayahToDB(updatedWilayahList).catch(() => {});
     syncWilayahToCloud(updatedWilayahList).catch(() => {});
     setSelectedKabupaten(kab);
     setSelectedKecamatan(kec);
@@ -556,6 +618,7 @@ export default function App() {
 
   const handleSaveWilayahList = (newWilayahList: RegisteredWilayah[]) => {
     saveStoredWilayahList(newWilayahList);
+    saveWilayahToDB(newWilayahList).catch(() => {});
     setRegisteredWilayah(newWilayahList);
     syncWilayahToCloud(newWilayahList).catch(() => {});
   };
@@ -772,7 +835,7 @@ export default function App() {
 
     // Register all imported kecamatan in a single O(N) pass
     const updatedWilayah = addRegisteredKecamatanBulk(
-      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan || '' }))
     );
     saveWilayahToDB(updatedWilayah).catch(() => {});
 
@@ -866,8 +929,10 @@ export default function App() {
     if (entry.namaKabupaten && entry.namaKecamatan) {
       updatedWilayah = addRegisteredKecamatan(entry.namaKabupaten, entry.namaKecamatan);
       setRegisteredWilayah(updatedWilayah);
+      saveWilayahToDB(updatedWilayah).catch(() => {});
     }
     setRegisteredDesa(updatedDesa);
+    saveDesaToDB(updatedDesa).catch(() => {});
     syncDesaToCloud(updatedDesa, updatedWilayah).catch(() => {});
     showToast(`Desa ${entry.namaDesa} (${entry.kodeDesa}) berhasil disimpan otomatis ke Firebase!`);
   };
@@ -875,15 +940,18 @@ export default function App() {
   const handleRemoveDesa = (kodeDesa: string, kabupaten?: string) => {
     const updatedDesa = removeRegisteredDesa(kodeDesa, kabupaten);
     setRegisteredDesa(updatedDesa);
+    saveDesaToDB(updatedDesa).catch(() => {});
     syncDesaToCloud(updatedDesa).catch(() => {});
     showToast(`Kode Desa ${kodeDesa} berhasil dihapus & disinkronkan ke Firebase.`);
   };
 
   const handleSaveDesaList = (list: RegisteredDesa[], updatedWilayah?: RegisteredWilayah[]) => {
     saveStoredDesaList(list);
+    saveDesaToDB(list).catch(() => {});
     setRegisteredDesa(list);
     if (updatedWilayah) {
       saveStoredWilayahList(updatedWilayah);
+      saveWilayahToDB(updatedWilayah).catch(() => {});
       setRegisteredWilayah(updatedWilayah);
     }
     syncDesaToCloud(list, updatedWilayah).catch(() => {});
@@ -955,9 +1023,11 @@ export default function App() {
 
     setRegisteredWilayah(nextWilayah);
     saveStoredWilayahList(nextWilayah);
+    saveWilayahToDB(nextWilayah).catch(() => {});
 
     setRegisteredDesa(nextDesa);
     saveStoredDesaList(nextDesa);
+    saveDesaToDB(nextDesa).catch(() => {});
 
     syncFullStateToCloud({
       records: nextRecords,
@@ -992,6 +1062,7 @@ export default function App() {
       idx !== -1 ? users.map((u, i) => (i === idx ? user : u)) : [user, ...users];
     const clean = deduplicateUsers(updated);
     saveStoredUsers(clean);
+    saveUsersToDB(clean).catch(() => {});
     setUsers(clean);
     syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
 
@@ -1285,6 +1356,11 @@ export default function App() {
 
   // If not authenticated, render Login Page (while real-time Firestore -> LocalStorage sync runs in background!)
   if (!currentUser) {
+    const totalUnifiedRows =
+      records.length +
+      kartuTaniRecords.length +
+      ipubersRecords.length +
+      registeredDesa.length;
     return (
       <LoginPage
         onLoginSuccess={handleLoginSuccess}
@@ -1292,7 +1368,7 @@ export default function App() {
         users={users}
         isSyncing={isSyncing}
         isCloudConnected={isCloudConnected}
-        totalCloudRecords={records.length}
+        totalCloudRecords={totalUnifiedRows}
       />
     );
   }

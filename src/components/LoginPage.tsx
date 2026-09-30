@@ -202,36 +202,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </p>
             </div>
 
-            {/* Automatic Real-Time Firebase Cloud Firestore Status Banner */}
+            {/* Automatic Real-Time Single Unified Database Status Banner */}
             <div
               className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-center justify-between gap-2 transition ${
                 isSyncing
                   ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : isCloudConnected
-                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
-                  : 'bg-slate-100 border-slate-200 text-slate-700'
+                  : 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {isSyncing ? (
                   <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
                 ) : (
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      isCloudConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                    }`}
-                  />
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500 animate-pulse" />
                 )}
                 <span className="truncate">
                   {isSyncing
-                    ? 'Memuat database utama secara real-time dari Firebase Cloud Firestore...'
-                    : isCloudConnected
-                    ? `Database Utama Firebase Cloud Aktif (${totalCloudRecords.toLocaleString('id-ID')} Data)`
-                    : 'Menghubungkan ke Database Utama Firebase Firestore...'}
+                    ? 'Sinkronisasi cepat Single Database sedang berjalan...'
+                    : `Single Database Utama Aktif & Sinkron (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
                 </span>
               </div>
               <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
-                Real-Time Cloud
+                Single DB v4
               </span>
             </div>
 

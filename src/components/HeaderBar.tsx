@@ -172,33 +172,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </button>
         )}
 
-        {/* Automatic Real-Time Online Sync Status Indicator */}
+        {/* Automatic Real-Time Single Database Sync Status Indicator */}
         <div
           className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition ${
             isSyncing
               ? 'bg-amber-50 border-amber-200 text-amber-800'
-              : isCloudConnected
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-slate-100 border-slate-200 text-slate-600'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
           }`}
-          title="Sinkronisasi Full Otomatis Online dengan Firebase Cloud Firestore"
+          title="Sinkronisasi 1-Tahap Single Database (Lokal + Firebase Cloud)"
         >
           <span
             className={`w-2 h-2 rounded-full ${
-              isSyncing
-                ? 'bg-amber-500 animate-ping'
-                : isCloudConnected
-                ? 'bg-emerald-500 animate-pulse'
-                : 'bg-slate-400'
+              isSyncing ? 'bg-amber-500 animate-ping' : 'bg-emerald-500 animate-pulse'
             }`}
           />
-          <span>
-            {isSyncing
-              ? 'Auto-Sync Firebase...'
-              : isCloudConnected
-              ? 'Firebase Online • Auto-Sync'
-              : 'Menghubungkan Firebase...'}
-          </span>
+          <span>{isSyncing ? 'Sync Single DB...' : 'Single DB • Auto-Sync'}</span>
         </div>
 
         {/* Active Kabupaten Badge / Switcher */}

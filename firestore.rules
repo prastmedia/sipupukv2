@@ -1,8 +1,98 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+
+    function isValidPartitionShard(data) {
+      return data.keys().hasAll(['v', 'partitionKey', 'shardIndex', 'count', 'checksum', 'updatedAt']) &&
+             data.v is int &&
+             data.partitionKey is string &&
+             data.partitionKey.size() <= 120 &&
+             data.shardIndex is int &&
+             data.shardIndex >= 0 &&
+             data.count is int &&
+             data.count >= 0 &&
+             data.count <= 10000 &&
+             data.checksum is string &&
+             data.checksum.size() <= 120 &&
+             data.updatedAt is int;
+    }
+
+    // 1. Single Unified Database State & Manifests (`sipupuk_meta/state`)
+    match /sipupuk_meta/{docId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['initialized', 'updatedAt']) &&
+                               request.resource.data.initialized is bool &&
+                               request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+
+    // 2. Wilayah Registry (`sipupuk_wilayah/registry`)
+    match /sipupuk_wilayah/{docId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['wilayahList', 'updatedAt']) &&
+                               request.resource.data.wilayahList is list &&
+                               request.resource.data.wilayahList.size() <= 2000 &&
+                               request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+
+    // 3. Users Accounts (`sipupuk_users/accounts`)
+    match /sipupuk_users/{docId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['usersList', 'updatedAt']) &&
+                               request.resource.data.usersList is list &&
+                               request.resource.data.usersList.size() <= 1000 &&
+                               request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+
+    // 4. Overflow Partition Shards (when dataset > 2,000 rows)
+    match /sipupuk_petani/{docId} {
+      allow read: if true;
+      allow create, update: if isValidPartitionShard(request.resource.data);
+      allow delete: if docId.matches('^part_.*');
+    }
+
+    match /sipupuk_desa/{docId} {
+      allow read: if true;
+      allow create, update: if isValidPartitionShard(request.resource.data);
+      allow delete: if docId.matches('^part_.*');
+    }
+
+    match /sipupuk_kartu_tani/{docId} {
+      allow read: if true;
+      allow create, update: if isValidPartitionShard(request.resource.data);
+      allow delete: if docId.matches('^part_.*');
+    }
+
+    match /sipupuk_ipubers/{docId} {
+      allow read: if true;
+      allow create, update: if isValidPartitionShard(request.resource.data);
+      allow delete: if docId.matches('^part_.*');
+    }
+
+    // Read-only access to legacy collections for automatic one-time migration
+    match /app_central_store/{docId} {
+      allow read: if true;
+    }
+    match /petani_records/{docId} {
+      allow read: if true;
+    }
+    match /registered_wilayah/{docId} {
+      allow read: if true;
+    }
+    match /registered_desa/{docId} {
+      allow read: if true;
+    }
+    match /transaksi_kartu_tani/{docId} {
+      allow read: if true;
+    }
+    match /transaksi_ipubers/{docId} {
+      allow read: if true;
+    }
+    match /users/{docId} {
+      allow read: if true;
     }
   }
 }

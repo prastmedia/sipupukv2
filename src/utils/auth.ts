@@ -1,13 +1,39 @@
 import { UserAccount, UserPermissions } from '../types/fertilizer';
 import { cleanKabupatenKey, isSameKabupaten, getAllKnownKabupatenList } from './wilayahUtils';
 
-export const USERS_STORAGE_KEY = 'si_pupuk_users_v1';
+export const USERS_STORAGE_KEY = 'si_pupuk_core_v3_users';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
-export const DELETED_USERNAMES_KEY = 'si_pupuk_deleted_usernames_v1';
+export const DELETED_USERNAMES_KEY = 'si_pupuk_core_v3_del_users';
 
-// Pure in-memory runtime mirrors (Primary database is Firebase Firestore; localStorage is disabled)
-let memoryDeletedUsernames: string[] = [];
-let memoryUsers: UserAccount[] | null = null;
+// In-memory runtime mirrors backed by Compact v3 LocalStorage & Firebase Firestore
+let memoryDeletedUsernames: string[] = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw =
+        localStorage.getItem(DELETED_USERNAMES_KEY) ||
+        localStorage.getItem('si_pupuk_deleted_usernames_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch {}
+  return [];
+})();
+let memoryUsers: UserAccount[] | null = (() => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw =
+        localStorage.getItem(USERS_STORAGE_KEY) ||
+        localStorage.getItem('si_pupuk_users_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    }
+  } catch {}
+  return null;
+})();
 let memorySessionUser: UserAccount | null = null;
 
 export function getDeletedUsernames(): string[] {
@@ -19,6 +45,11 @@ export function recordDeletedUsername(username: string): void {
   if (!clean) return;
   if (!memoryDeletedUsernames.includes(clean)) {
     memoryDeletedUsernames = [...memoryDeletedUsernames, clean];
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(memoryDeletedUsernames));
+      }
+    } catch {}
   }
 }
 
@@ -26,6 +57,11 @@ export function saveDeletedUsernames(usernames: string[]): void {
   memoryDeletedUsernames = Array.from(
     new Set((usernames || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))
   );
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(DELETED_USERNAMES_KEY, JSON.stringify(memoryDeletedUsernames));
+    }
+  } catch {}
 }
 
 export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
@@ -318,6 +354,11 @@ export function getStoredUsers(): UserAccount[] {
 export function saveStoredUsers(users: UserAccount[]): void {
   const cleanUsers = deduplicateUsers(users);
   memoryUsers = [...cleanUsers];
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(memoryUsers));
+    }
+  } catch {}
 }
 
 /**
