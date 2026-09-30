@@ -1364,162 +1364,12 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
     }
   }, 6000);
 
-  // Non-blocking fast readiness timer (400ms max) so Login Page never spins endlessly
+  // 4. Server Drive Repository readiness completion
   const readyFallbackTimer = setTimeout(() => {
     if (isMounted && !isCloudWriteInProgress()) {
       notifySyncStatus(false, true);
     }
-  }, 400);
-
-  // 4. Real-time Firestore listener (`sipupuk_meta/state`)
-  const unsubMeta = onSnapshot(
-    doc(db, COL_META, DOC_META_STATE),
-    async (snap) => {
-      if (!isMounted) return;
-      clearTimeout(readyFallbackTimer);
-
-      if (snap.metadata.hasPendingWrites && isCloudWriteInProgress()) {
-        return;
-      }
-
-      if (!snap.exists()) {
-        const existingLocal = getStoredMasterRecords() || [];
-        if (!consolidationStarted && !serverHubActive && existingLocal.length === 0) {
-          consolidationStarted = true;
-          await consolidateFirestoreToSingleDatabase(null, callbacks, () => isMounted);
-        }
-        notifySyncStatus(false, true);
-        return;
-      }
-
-      const data = snap.data() || {};
-
-      if (data.v !== 4 || !data.singleDb) {
-        const existingLocal = getStoredMasterRecords() || [];
-        if (!consolidationStarted && !serverHubActive && existingLocal.length === 0) {
-          consolidationStarted = true;
-          await consolidateFirestoreToSingleDatabase(data, callbacks, () => isMounted);
-        }
-        notifySyncStatus(false, true);
-        return;
-      }
-
-      try {
-        const isClearedState = Boolean(data.isCleared);
-        const cloudChecksum = typeof data.dbChecksum === 'string' ? data.dbChecksum : '';
-        const localChecksum = getLocalDatabaseChecksum();
-        const localRecordsNow = getStoredMasterRecords() || [];
-
-        if (
-          cloudChecksum &&
-          (cloudChecksum === localChecksum || cloudChecksum === lastAppliedChecksum) &&
-          (localRecordsNow.length > 0 || isClearedState)
-        ) {
-          notifySyncStatus(false, true);
-          return;
-        }
-
-        const delList = Array.isArray(data.deletedUsernames)
-          ? (data.deletedUsernames as string[])
-          : getDeletedUsernames();
-
-        const cleanUsers = Array.isArray(data.usersList)
-          ? deduplicateUsers(data.usersList as UserAccount[]).filter(
-              (u) => !delList.includes(u.username.trim().toLowerCase())
-            )
-          : getStoredUsers();
-
-        callbacks.onUsersUpdated(cleanUsers, delList);
-
-        const packChecksums = (data.packChecksums || {}) as {
-          desa?: Record<string, string>;
-          petani?: Record<string, string>;
-          kartuTani?: Record<string, string>;
-          ipubers?: Record<string, string>;
-        };
-
-        const [desaList, petaniRecords] = await Promise.all([
-          resolveTableFromSingleDbDoc(data.desaInline, packChecksums.desa, unpackDesaCompact),
-          resolveTableFromSingleDbDoc(data.petaniInline, packChecksums.petani, unpackPetaniCompact),
-        ]);
-
-        if (!isMounted) return;
-
-        const finalPetani =
-          petaniRecords.length === 0 && !isClearedState && localRecordsNow.length > 0
-            ? localRecordsNow
-            : petaniRecords;
-
-        const rawWilayah = Array.isArray(data.wilayahList)
-          ? (data.wilayahList as RegisteredWilayah[])
-          : [];
-        const enrichedWilayah = isClearedState
-          ? rawWilayah
-          : enrichWilayahFromDatasets(rawWilayah, finalPetani, desaList);
-
-        callbacks.onWilayahUpdated(enrichedWilayah);
-        callbacks.onDesaUpdated(desaList);
-        callbacks.onPetaniUpdated(finalPetani, isClearedState && finalPetani.length === 0);
-        notifySyncStatus(false, true);
-
-        const [ktRecords, ipRecords] = await Promise.all([
-          resolveTableFromSingleDbDoc(
-            data.kartuTaniInline,
-            packChecksums.kartuTani,
-            unpackKartuTaniCompact
-          ),
-          resolveTableFromSingleDbDoc(
-            data.ipubersInline,
-            packChecksums.ipubers,
-            unpackIpubersCompact
-          ),
-        ]);
-
-        if (!isMounted) return;
-
-        const finalWilayahWithTx = isClearedState
-          ? enrichedWilayah
-          : enrichWilayahFromDatasets(
-              enrichedWilayah,
-              finalPetani,
-              desaList,
-              ktRecords,
-              ipRecords
-            );
-
-        if (finalWilayahWithTx.length !== enrichedWilayah.length) {
-          callbacks.onWilayahUpdated(finalWilayahWithTx);
-        }
-        callbacks.onKartuTaniUpdated(ktRecords);
-        callbacks.onIpubersUpdated(ipRecords);
-
-        const savedChecksum = await saveSingleDatabaseToDB({
-          records: finalPetani,
-          wilayahList: finalWilayahWithTx,
-          desaList,
-          kartuTaniRecords: ktRecords,
-          ipubersRecords: ipRecords,
-          usersList: cleanUsers,
-          deletedUsernames: delList,
-          isCleared: isClearedState && finalPetani.length === 0,
-        });
-        lastAppliedChecksum = cloudChecksum || savedChecksum;
-
-        // Also ensure Server Single Database Hub has this state for all other devices
-        await reconcileDeviceWithServerHub(callbacks, () => isMounted);
-
-        if (isMounted) {
-          notifySyncStatus(isCloudWriteInProgress(), true);
-        }
-      } catch {
-        notifySyncStatus(false, true);
-      }
-    },
-    () => {
-      clearTimeout(readyFallbackTimer);
-      notifySyncStatus(false, true);
-    }
-  );
+  }, 200);
 
   return () => {
     isMounted = false;
@@ -1535,6 +1385,5 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     }
     syncStatusListener = null;
-    unsubMeta();
   };
 }

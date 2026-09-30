@@ -284,36 +284,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           )}
         </div>
 
-        {/* Firestore Firebase Sync Controller Badge (Default: Manual) */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px]">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              firestoreAutoSync ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-            }`}
-          />
+        {/* Google Drive Primary Sync Status Badge */}
+        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 text-[11px]">
+          <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
           <button
             type="button"
-            onClick={handleToggleFirestoreSync}
-            className="font-bold text-slate-700 hover:text-slate-900 cursor-pointer flex items-center gap-1"
-            title="Klik untuk mengubah mode Sinkronisasi Firestore (Otomatis / Manual)"
+            onClick={onOpenGoogleDriveModal}
+            className="font-bold text-blue-900 hover:text-blue-950 cursor-pointer flex items-center gap-1"
+            title="Penyimpanan Utama Google Drive Pusat"
           >
-            <span>Firestore:</span>
-            <span className={firestoreAutoSync ? 'text-emerald-700 font-extrabold' : 'text-amber-800 font-extrabold'}>
-              {firestoreAutoSync ? 'Auto' : 'Manual'}
-            </span>
+            <span>Drive Repository:</span>
+            <span className="text-blue-700 font-black">Utama (Aktif)</span>
           </button>
-          {!firestoreAutoSync && (
-            <button
-              type="button"
-              onClick={handleManualSync}
-              disabled={isManualSyncing}
-              className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-200/80 hover:bg-amber-300 text-amber-900 font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer"
-              title="Sinkronkan data saat ini ke Firestore sekarang"
-            >
-              <RefreshCw className={`w-2.5 h-2.5 ${isManualSyncing ? 'animate-spin' : ''}`} />
-              <span>Sinkron</span>
-            </button>
-          )}
         </div>
 
         {/* Active Kabupaten Badge / Switcher */}

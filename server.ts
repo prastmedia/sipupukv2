@@ -2,17 +2,6 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { initializeApp } from 'firebase/app';
-import {
-  initializeFirestore,
-  getFirestore,
-  memoryLocalCache,
-  setLogLevel,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-} from 'firebase/firestore';
 import {
   CompactTablePayload,
   packPetaniCompact,
@@ -34,35 +23,6 @@ import { PetaniRecord, UserAccount } from './src/types/fertilizer';
 import { RegisteredWilayah } from './src/utils/wilayahUtils';
 import { RegisteredDesa } from './src/utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from './src/types/transaksi';
-
-// Silence any internal Firebase SDK logs on the server
-try {
-  setLogLevel('silent');
-} catch {}
-
-const firebaseConfigPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
-
-const fbApp = initializeApp(firebaseConfig, 'server-single-db');
-const firestoreDb = (() => {
-  const dbId = (firebaseConfig as any).firestoreDatabaseId;
-  try {
-    if (dbId) {
-      return initializeFirestore(
-        fbApp,
-        {
-          localCache: memoryLocalCache(),
-        },
-        dbId
-      );
-    }
-    return initializeFirestore(fbApp, {
-      localCache: memoryLocalCache(),
-    });
-  } catch {
-    return dbId ? getFirestore(fbApp, dbId) : getFirestore(fbApp);
-  }
-})();
 
 export interface ServerSingleDbState {
   v: 4;
@@ -243,122 +203,8 @@ function buildStateFromUnpacked(params: {
   };
 }
 
-async function fetchAndUnpackFirestoreCol<T>(
-  colName: string,
-  unpacker: (data: Record<string, any>) => T[]
-): Promise<T[]> {
-  try {
-    const snap = await getDocs(collection(firestoreDb, colName));
-    const sortedDocs = [...snap.docs].sort((a, b) => a.id.localeCompare(b.id));
-    const out: T[] = [];
-    for (const d of sortedDocs) {
-      const items = unpacker(d.data());
-      for (let i = 0; i < items.length; i++) {
-        out.push(items[i]);
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-/**
- * One-time automatic server bootstrap from Firestore (READ-ONLY, 0 writes)
- * Consolidates any data sitting in `sipupuk_meta/state`, `sipupuk_petani`, `sipupuk_wilayah`,
- * `sipupuk_desa`, `sipupuk_kartu_tani`, `sipupuk_ipubers`, `sipupuk_users` into the Server Single Database.
- */
-async function bootstrapServerDbFromFirestore(): Promise<void> {
-  try {
-    const [metaSnap, wSnap, uSnap, cloudPetani, cloudDesa, cloudKt, cloudIp] = await Promise.all([
-      getDoc(doc(firestoreDb, 'sipupuk_meta', 'state')).catch(() => null),
-      getDoc(doc(firestoreDb, 'sipupuk_wilayah', 'registry')).catch(() => null),
-      getDoc(doc(firestoreDb, 'sipupuk_users', 'accounts')).catch(() => null),
-      fetchAndUnpackFirestoreCol('sipupuk_petani', unpackPetaniCompact),
-      fetchAndUnpackFirestoreCol('sipupuk_desa', unpackDesaCompact),
-      fetchAndUnpackFirestoreCol('sipupuk_kartu_tani', unpackKartuTaniCompact),
-      fetchAndUnpackFirestoreCol('sipupuk_ipubers', unpackIpubersCompact),
-    ]);
-
-    const metaData = metaSnap && metaSnap.exists() ? metaSnap.data() : null;
-    const isCleared = Boolean(metaData?.isCleared);
-
-    // Also unpack any inline tables stored directly inside `sipupuk_meta/state`
-    const inlineTables = metaData?.inlineTables || {};
-    const inlinePetani = unpackPetaniCompact(metaData?.petaniInline || inlineTables.petani);
-    const inlineDesa = unpackDesaCompact(metaData?.desaInline || inlineTables.desa);
-    const inlineKt = unpackKartuTaniCompact(metaData?.kartuTaniInline || inlineTables.kartuTani);
-    const inlineIp = unpackIpubersCompact(metaData?.ipubersInline || inlineTables.ipubers);
-
-    const existingPetani = unpackPetaniCompact(serverDb.petani);
-    const existingDesa = unpackDesaCompact(serverDb.desa);
-    const existingKt = unpackKartuTaniCompact(serverDb.kartuTani);
-    const existingIp = unpackIpubersCompact(serverDb.ipubers);
-
-    const mergedPetani = deduplicateById([...cloudPetani, ...inlinePetani, ...existingPetani]);
-    const mergedDesa = deduplicateDesaList([...cloudDesa, ...inlineDesa, ...existingDesa]);
-    const mergedKt = deduplicateById([...cloudKt, ...inlineKt, ...existingKt]);
-    const mergedIp = deduplicateById([...cloudIp, ...inlineIp, ...existingIp]);
-
-    const rawWilayah: RegisteredWilayah[] = [
-      ...(Array.isArray(metaData?.wilayahList) ? metaData.wilayahList : []),
-      ...(wSnap && wSnap.exists() && Array.isArray(wSnap.data()?.wilayahList)
-        ? wSnap.data()!.wilayahList
-        : []),
-      ...(serverDb.wilayahList || []),
-    ];
-
-    const rawDelUsers: string[] = Array.from(
-      new Set([
-        ...(Array.isArray(metaData?.deletedUsernames) ? metaData.deletedUsernames : []),
-        ...(uSnap && uSnap.exists() && Array.isArray(uSnap.data()?.deletedUsernames)
-          ? uSnap.data()!.deletedUsernames
-          : []),
-        ...(serverDb.deletedUsernames || []),
-      ])
-    );
-
-    const rawUsers: UserAccount[] = [
-      ...(Array.isArray(metaData?.usersList) ? metaData.usersList : []),
-      ...(uSnap && uSnap.exists() && Array.isArray(uSnap.data()?.usersList)
-        ? uSnap.data()!.usersList
-        : []),
-      ...(serverDb.usersList || []),
-    ];
-
-    const hasAnyCloudData =
-      mergedPetani.length > 0 ||
-      mergedDesa.length > 0 ||
-      mergedKt.length > 0 ||
-      mergedIp.length > 0 ||
-      rawWilayah.length > 0 ||
-      rawUsers.length > 0;
-
-    if (hasAnyCloudData) {
-      const nextState = buildStateFromUnpacked({
-        records: mergedPetani,
-        wilayahList: rawWilayah,
-        desaList: mergedDesa,
-        kartuTaniRecords: mergedKt,
-        ipubersRecords: mergedIp,
-        usersList: rawUsers,
-        deletedUsernames: rawDelUsers,
-        isCleared: isCleared && mergedPetani.length === 0,
-        deviceId: 'firestore_bootstrap',
-      });
-      if (nextState.dbChecksum !== serverDb.dbChecksum) {
-        serverDb = nextState;
-        saveServerDbToDisk(serverDb);
-        broadcastDbChange();
-      }
-    }
-  } catch {}
-}
-
 async function startServer() {
   loadServerDbFromDisk();
-  // Asynchronously bootstrap & merge any existing Firestore data into the Server Single Database
-  bootstrapServerDbFromFirestore().catch(() => {});
 
   const app = express();
   const PORT = 3000;

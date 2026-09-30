@@ -1,31 +1,25 @@
 import {
-  GoogleAuthProvider,
-  signInWithPopup,
-  onAuthStateChanged,
-  User,
-  signOut,
-} from 'firebase/auth';
-import { auth } from './firebaseService';
-import {
   SingleDatabaseSnapshot,
   getRawSingleDatabaseSnapshotFromDB,
 } from './dbStorage';
 
 export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/drive',
 ];
 
-const driveProvider = new GoogleAuthProvider();
-GOOGLE_DRIVE_SCOPES.forEach((scope) => driveProvider.addScope(scope));
-driveProvider.setCustomParameters({
-  login_hint: 'prastmedia.pro@gmail.com',
-  prompt: 'select_account',
-});
+const GOOGLE_OAUTH_CLIENT_ID = '640398766574-ajir4goqol2h86jk4833s5k6vroj1a5f.apps.googleusercontent.com';
+
+export interface GoogleDriveUser {
+  displayName?: string;
+  email?: string;
+  photoURL?: string;
+}
 
 // In-memory token cache (Do NOT store in localStorage per security guidelines)
 let cachedDriveAccessToken: string | null = null;
-let driveUser: User | null = null;
+let driveUser: GoogleDriveUser | null = null;
 let isSigningIn = false;
 
 // Local storage keys for non-sensitive preferences
@@ -78,7 +72,7 @@ export interface DriveFileInfo {
 
 export interface GoogleDriveStatus {
   isSignedIn: boolean;
-  user: User | null;
+  user: GoogleDriveUser | null;
   activeFolder: DriveFolderInfo | null;
   autoSyncEnabled: boolean;
   isSyncing: boolean;
@@ -155,120 +149,144 @@ export function getGoogleDriveStatus(): GoogleDriveStatus {
   return { ...currentStatus };
 }
 
-/**
- * Initialize Google Auth State Listener
- */
-export function initGoogleDriveAuth(
-  onSuccess?: (user: User, token: string) => void,
-  onSignedOut?: () => void
-): () => void {
-  return onAuthStateChanged(auth, (user: User | null) => {
-    driveUser = user;
-    if (user && cachedDriveAccessToken) {
-      currentStatus = {
-        ...currentStatus,
-        isSignedIn: true,
-        user,
-        error: null,
-      };
-      notifyStatusChange();
-      onSuccess?.(user, cachedDriveAccessToken);
-    } else {
-      if (!isSigningIn) {
-        cachedDriveAccessToken = null;
-        currentStatus = {
-          ...currentStatus,
-          isSignedIn: false,
-          user: null,
-        };
-        notifyStatusChange();
-        onSignedOut?.();
-      }
+function loadGsiScript(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') return resolve();
+    if ((window as any).google?.accounts?.oauth2) return resolve();
+
+    const existing = document.getElementById('google-gsi-script');
+    if (existing) {
+      existing.addEventListener('load', () => resolve());
+      return resolve();
     }
+
+    const script = document.createElement('script');
+    script.id = 'google-gsi-script';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => resolve();
+    document.head.appendChild(script);
   });
 }
 
 /**
- * Sign in with Google to get Drive access token
+ * Initialize Google Auth State Listener
+ */
+export function initGoogleDriveAuth(
+  onSuccess?: (user: GoogleDriveUser, token: string) => void,
+  onSignedOut?: () => void
+): () => void {
+  if (driveUser && cachedDriveAccessToken) {
+    onSuccess?.(driveUser, cachedDriveAccessToken);
+  } else {
+    onSignedOut?.();
+  }
+  return () => {};
+}
+
+/**
+ * Sign in with Google Identity Services (GIS) directly to get Drive access token
  */
 export async function signInWithGoogleDrive(): Promise<{
-  user: User;
+  user: GoogleDriveUser;
   accessToken: string;
 } | null> {
-  try {
+  await loadGsiScript();
+
+  return new Promise((resolve) => {
     isSigningIn = true;
     currentStatus = { ...currentStatus, isSyncing: true, error: null };
     notifyStatusChange();
 
-    const result = await signInWithPopup(auth, driveProvider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Gagal mendapatkan token otorisasi dari Google OAuth.');
+    const google = (window as any).google;
+    if (google?.accounts?.oauth2) {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_OAUTH_CLIENT_ID,
+        scope: GOOGLE_DRIVE_SCOPES.join(' '),
+        callback: async (response: any) => {
+          isSigningIn = false;
+          if (response.error || !response.access_token) {
+            currentStatus = {
+              ...currentStatus,
+              isSignedIn: false,
+              user: null,
+              isSyncing: false,
+              error: 'Login Google Drive dibatalkan atau tidak memberikan izin.',
+            };
+            notifyStatusChange();
+            return resolve(null);
+          }
+
+          cachedDriveAccessToken = response.access_token;
+          let userObj: GoogleDriveUser = { displayName: 'Pengguna Google' };
+
+          try {
+            const uResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${response.access_token}` },
+            });
+            if (uResp.ok) {
+              const uInfo = await uResp.json();
+              userObj = {
+                displayName: uInfo.name || uInfo.email || 'Pengguna Google',
+                email: uInfo.email || '',
+                photoURL: uInfo.picture || '',
+              };
+            }
+          } catch {}
+
+          driveUser = userObj;
+          currentStatus = {
+            ...currentStatus,
+            isSignedIn: true,
+            user: userObj,
+            isSyncing: false,
+            error: null,
+          };
+          notifyStatusChange();
+
+          if (!currentStatus.activeFolder) {
+            try {
+              const folder = await getOrCreateDefaultDriveFolder();
+              setActiveDriveFolder(folder);
+            } catch {}
+          }
+
+          resolve({ user: userObj, accessToken: response.access_token || cachedDriveAccessToken || '' });
+        },
+      });
+
+      client.requestAccessToken({ prompt: 'select_account' });
+    } else {
+      isSigningIn = false;
+      currentStatus = {
+        ...currentStatus,
+        isSignedIn: false,
+        user: null,
+        isSyncing: false,
+        error: 'Tidak dapat memuat layanan Google Identity. Menggunakan Server Repository Google Drive.',
+      };
+      notifyStatusChange();
+      resolve(null);
     }
-
-    cachedDriveAccessToken = credential.accessToken;
-    driveUser = result.user;
-
-    currentStatus = {
-      ...currentStatus,
-      isSignedIn: true,
-      user: result.user,
-      isSyncing: false,
-      error: null,
-    };
-    notifyStatusChange();
-
-    if (!currentStatus.activeFolder) {
-      try {
-        const folder = await getOrCreateDefaultDriveFolder();
-        setActiveDriveFolder(folder);
-      } catch (err) {
-        console.warn('Could not auto-create default folder:', err);
-      }
-    }
-
-    return { user: result.user, accessToken: cachedDriveAccessToken };
-  } catch (err: any) {
-    console.warn('Google Sign In Warning/Error:', err);
-    const isDomainError =
-      err?.code === 'auth/unauthorized-domain' ||
-      String(err?.message || '').includes('unauthorized-domain');
-
-    currentStatus = {
-      ...currentStatus,
-      isSignedIn: false,
-      user: null,
-      isSyncing: false,
-      error: isDomainError
-        ? 'Domain belum terdaftar di Firebase Auth. Penyimpanan dialihkan ke Server Cloud Hub (Bebas Login).'
-        : err?.message || 'Gagal masuk dengan akun Google.',
-    };
-    notifyStatusChange();
-    return null;
-  } finally {
-    isSigningIn = false;
-  }
+  });
 }
 
 /**
  * Sign out from Google Drive
  */
 export async function signOutGoogleDrive(): Promise<void> {
-  try {
-    await signOut(auth);
-    cachedDriveAccessToken = null;
-    driveUser = null;
-    currentStatus = {
-      ...currentStatus,
-      isSignedIn: false,
-      user: null,
-      isSyncing: false,
-      error: null,
-    };
-    notifyStatusChange();
-  } catch (err: any) {
-    console.error('Google Sign Out Error:', err);
-  }
+  cachedDriveAccessToken = null;
+  driveUser = null;
+  currentStatus = {
+    ...currentStatus,
+    isSignedIn: false,
+    user: null,
+    isSyncing: false,
+    error: null,
+  };
+  notifyStatusChange();
 }
 
 export function getCachedDriveAccessToken(): string | null {
