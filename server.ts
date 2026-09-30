@@ -404,31 +404,31 @@ async function startServer() {
   // 5. Authoritative Commit endpoint (called whenever a user creates/updates/deletes/imports/clears data)
   app.post('/api/single-db/commit', (req, res) => {
     try {
-      const body = req.body as Partial<ServerSingleDbState> | undefined;
-      if (!body || body.v !== 4) {
-        return res.status(400).json({ error: 'Invalid Single Database payload' });
+      const body = req.body as any;
+      if (!body) {
+        return res.status(400).json({ error: 'Payload database tidak boleh kosong' });
       }
 
-      const petani: CompactTablePayload =
-        body.petani && body.petani.v === 3
-          ? body.petani
-          : { v: 3, dict: [], rows: [] };
-      const desa: CompactTablePayload =
-        body.desa && body.desa.v === 3
-          ? body.desa
-          : { v: 3, dict: [], rows: [] };
-      const kartuTani: CompactTablePayload =
-        body.kartuTani && body.kartuTani.v === 3
-          ? body.kartuTani
-          : { v: 3, dict: [], rows: [] };
-      const ipubers: CompactTablePayload =
-        body.ipubers && body.ipubers.v === 3
-          ? body.ipubers
-          : { v: 3, dict: [], rows: [] };
+      let petani: CompactTablePayload;
+      let desa: CompactTablePayload;
+      let kartuTani: CompactTablePayload;
+      let ipubers: CompactTablePayload;
+
+      if (body.v === 4 && body.petani) {
+        petani = body.petani && body.petani.v === 3 ? body.petani : { v: 3, dict: [], rows: [] };
+        desa = body.desa && body.desa.v === 3 ? body.desa : { v: 3, dict: [], rows: [] };
+        kartuTani = body.kartuTani && body.kartuTani.v === 3 ? body.kartuTani : { v: 3, dict: [], rows: [] };
+        ipubers = body.ipubers && body.ipubers.v === 3 ? body.ipubers : { v: 3, dict: [], rows: [] };
+      } else {
+        petani = packPetaniCompact(Array.isArray(body.records) ? body.records : []);
+        desa = packDesaCompact(Array.isArray(body.desaList) ? body.desaList : []);
+        kartuTani = packKartuTaniCompact(Array.isArray(body.kartuTaniRecords) ? body.kartuTaniRecords : []);
+        ipubers = packIpubersCompact(Array.isArray(body.ipubersRecords) ? body.ipubersRecords : []);
+      }
 
       const delUsers = Array.isArray(body.deletedUsernames) ? body.deletedUsernames : [];
       const usersList = deduplicateUsers([
-        ...(Array.isArray(body.usersList) ? body.usersList : []),
+        ...(Array.isArray(body.usersList) ? body.usersList : Array.isArray(body.users) ? body.users : []),
         ...DEFAULT_USERS,
       ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
 
@@ -470,6 +470,7 @@ async function startServer() {
         ok: true,
         dbChecksum: serverDb.dbChecksum,
         updatedAt: serverDb.updatedAt,
+        serverDb,
       });
     } catch (err) {
       return res.status(500).json({ error: String(err) });

@@ -1464,9 +1464,30 @@ export default function App() {
   // Manual Google Drive Push / Pull handlers
   const handlePushGoogleDrive = async () => {
     try {
-      showToast('Mengunggah snapshot database ke Google Drive...');
-      const uploaded = await pushCurrentDatabaseToGoogleDrive();
-      showToast(`Database berhasil di-Push ke Google Drive: "${uploaded.name}"!`);
+      showToast('Mengunggah snapshot database ke Google Drive Pusat...');
+      const fullSnapshot = {
+        records,
+        wilayahList: registeredWilayah,
+        desaList: registeredDesa,
+        kartuTaniRecords,
+        ipubersRecords,
+        usersList: users,
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: isDatabaseCleared() && records.length === 0,
+      };
+
+      await saveSingleDatabaseToDB(fullSnapshot);
+
+      await fetch('/api/single-db/commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fullSnapshot),
+      }).catch(() => {});
+
+      const uploaded = await pushCurrentDatabaseToGoogleDrive('sipupuk_master_database.json');
+      showToast(
+        `Berhasil Push ke Google Drive: ${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length} Kartu Tani!`
+      );
     } catch (err: any) {
       showToast(err?.message || 'Gagal melakukan Push ke Google Drive.');
     }
@@ -1476,8 +1497,11 @@ export default function App() {
     try {
       showToast('Mengunduh snapshot database terbaru dari Google Drive...');
       const result = await pullLatestDatabaseFromGoogleDrive();
+      if (!result || !result.snapshot) {
+        throw new Error('Berkas snapshot dari Google Drive tidak ditemukan.');
+      }
       await handleApplyGoogleDriveSnapshot(result.snapshot);
-      showToast(`Database berhasil di-Pull dari Google Drive ("${result.file.name}")!`);
+      showToast(`Database berhasil di-Pull dari Google Drive Pusat ("${result.file.name}")!`);
     } catch (err: any) {
       showToast(err?.message || 'Gagal melakukan Pull dari Google Drive.');
     }
