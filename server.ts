@@ -45,16 +45,22 @@ const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
 
 const fbApp = initializeApp(firebaseConfig, 'server-single-db');
 const firestoreDb = (() => {
+  const dbId = (firebaseConfig as any).firestoreDatabaseId;
   try {
-    return initializeFirestore(
-      fbApp,
-      {
-        localCache: memoryLocalCache(),
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
+    if (dbId) {
+      return initializeFirestore(
+        fbApp,
+        {
+          localCache: memoryLocalCache(),
+        },
+        dbId
+      );
+    }
+    return initializeFirestore(fbApp, {
+      localCache: memoryLocalCache(),
+    });
   } catch {
-    return getFirestore(fbApp, firebaseConfig.firestoreDatabaseId);
+    return dbId ? getFirestore(fbApp, dbId) : getFirestore(fbApp);
   }
 })();
 

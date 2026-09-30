@@ -18,6 +18,10 @@ export const GOOGLE_DRIVE_SCOPES = [
 
 const driveProvider = new GoogleAuthProvider();
 GOOGLE_DRIVE_SCOPES.forEach((scope) => driveProvider.addScope(scope));
+driveProvider.setCustomParameters({
+  login_hint: 'prastmedia.pro@gmail.com',
+  prompt: 'select_account',
+});
 
 // In-memory token cache (Do NOT store in localStorage per security guidelines)
 let cachedDriveAccessToken: string | null = null;
@@ -29,6 +33,10 @@ const DRIVE_FOLDER_ID_KEY = 'sipupuk_gdrive_active_folder_id';
 const DRIVE_FOLDER_NAME_KEY = 'sipupuk_gdrive_active_folder_name';
 const DRIVE_AUTO_SYNC_ENABLED_KEY = 'sipupuk_gdrive_auto_sync_enabled';
 const DRIVE_LAST_SYNC_TIME_KEY = 'sipupuk_gdrive_last_sync_time';
+
+export const DESIGNATED_DRIVE_FOLDER_ID = '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm';
+export const DESIGNATED_DRIVE_FOLDER_NAME = 'SiPupuk Database Pusat';
+export const DESIGNATED_DRIVE_FOLDER_LINK = 'https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=drive_link';
 
 export interface DriveFolderInfo {
   id: string;
@@ -66,20 +74,30 @@ let currentStatus: GoogleDriveStatus = {
   activeFolder: (() => {
     try {
       if (typeof window !== 'undefined') {
-        const id = localStorage.getItem(DRIVE_FOLDER_ID_KEY);
-        const name = localStorage.getItem(DRIVE_FOLDER_NAME_KEY);
-        if (id && name) return { id, name };
+        const id = localStorage.getItem(DRIVE_FOLDER_ID_KEY) || DESIGNATED_DRIVE_FOLDER_ID;
+        const name = localStorage.getItem(DRIVE_FOLDER_NAME_KEY) || DESIGNATED_DRIVE_FOLDER_NAME;
+        return {
+          id,
+          name,
+          webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
+        };
       }
     } catch {}
-    return null;
+    return {
+      id: DESIGNATED_DRIVE_FOLDER_ID,
+      name: DESIGNATED_DRIVE_FOLDER_NAME,
+      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
+    };
   })(),
   autoSyncEnabled: (() => {
     try {
       if (typeof window !== 'undefined') {
-        return localStorage.getItem(DRIVE_AUTO_SYNC_ENABLED_KEY) === 'true';
+        const val = localStorage.getItem(DRIVE_AUTO_SYNC_ENABLED_KEY);
+        if (val === null) return true;
+        return val === 'true';
       }
     } catch {}
-    return false;
+    return true;
   })(),
   isSyncing: false,
   lastSyncedAt: (() => {
@@ -315,11 +333,27 @@ export async function listDriveFolders(): Promise<DriveFolderInfo[]> {
 }
 
 /**
- * Search or create standard default folder: "SiPupuk_Database_Pusat"
+ * Search or retrieve designated default folder
  */
 export async function getOrCreateDefaultDriveFolder(
-  folderName = 'SiPupuk_Database_Pusat'
+  folderName = DESIGNATED_DRIVE_FOLDER_NAME
 ): Promise<DriveFolderInfo> {
+  // First attempt: fetch designated folder by explicit folder ID
+  try {
+    const meta = await driveFetch(`files/${DESIGNATED_DRIVE_FOLDER_ID}?fields=id,name,mimeType,modifiedTime,webViewLink`);
+    if (meta && meta.id) {
+      return {
+        id: meta.id,
+        name: meta.name || DESIGNATED_DRIVE_FOLDER_NAME,
+        mimeType: meta.mimeType,
+        modifiedTime: meta.modifiedTime,
+        webViewLink: meta.webViewLink || DESIGNATED_DRIVE_FOLDER_LINK,
+      };
+    }
+  } catch (err) {
+    console.warn('Could not directly read designated folder ID, searching by name:', err);
+  }
+
   const query = `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false`;
   const endpoint = `files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType,modifiedTime,webViewLink)&pageSize=10`;
   const data = await driveFetch(endpoint);

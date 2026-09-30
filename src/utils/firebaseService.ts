@@ -90,16 +90,22 @@ const app = initializeApp(firebaseConfig);
 export const db = (() => {
   const dbId = (firebaseConfig as any).firestoreDatabaseId;
   try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: memoryLocalCache(),
-        experimentalAutoDetectLongPolling: true,
-      },
-      dbId
-    );
+    if (dbId) {
+      return initializeFirestore(
+        app,
+        {
+          localCache: memoryLocalCache(),
+          experimentalAutoDetectLongPolling: true,
+        },
+        dbId
+      );
+    }
+    return initializeFirestore(app, {
+      localCache: memoryLocalCache(),
+      experimentalAutoDetectLongPolling: true,
+    });
   } catch {
-    return getFirestore(app, dbId);
+    return dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
 })();
 export const auth = getAuth(app);
@@ -316,12 +322,9 @@ export function isCloudWriteInProgress(): boolean {
  */
 export async function testDatabaseConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, COL_META, DOC_META_STATE));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+    const snap = await getDocFromServer(doc(db, COL_META, DOC_META_STATE));
+    return snap.exists();
+  } catch {
     return false;
   }
 }
