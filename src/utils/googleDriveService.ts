@@ -1,7 +1,23 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  signInWithPopup,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signOut as firebaseSignOut,
+  User,
+} from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   SingleDatabaseSnapshot,
   getRawSingleDatabaseSnapshotFromDB,
 } from './dbStorage';
+
+const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const firebaseAuth = getAuth(firebaseApp);
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
 
 export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
@@ -9,7 +25,7 @@ export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive',
 ];
 
-const GOOGLE_OAUTH_CLIENT_ID = '640398766574-ajir4goqol2h86jk4833s5k6vroj1a5f.apps.googleusercontent.com';
+const GOOGLE_OAUTH_CLIENT_ID = firebaseConfig.oAuthClientId || '640398766574-ajir4goqol2h86jk4833s5k6vroj1a5f.apps.googleusercontent.com';
 
 export interface GoogleDriveUser {
   displayName?: string;
@@ -178,118 +194,158 @@ export function initGoogleDriveAuth(
   onSuccess?: (user: GoogleDriveUser, token: string) => void,
   onSignedOut?: () => void
 ): () => void {
-  if (driveUser && cachedDriveAccessToken) {
-    onSuccess?.(driveUser, cachedDriveAccessToken);
-  } else {
-    onSignedOut?.();
-  }
-  return () => {};
+  return onAuthStateChanged(firebaseAuth, async (user: User | null) => {
+    if (user && cachedDriveAccessToken) {
+      const userObj: GoogleDriveUser = {
+        displayName: user.displayName || user.email || 'Pengguna Google',
+        email: user.email || '',
+        photoURL: user.photoURL || '',
+      };
+      driveUser = userObj;
+      currentStatus = { ...currentStatus, isSignedIn: true, user: userObj };
+      notifyStatusChange();
+      onSuccess?.(userObj, cachedDriveAccessToken);
+    } else if (!isSigningIn) {
+      cachedDriveAccessToken = null;
+      driveUser = null;
+      currentStatus = { ...currentStatus, isSignedIn: false, user: null };
+      notifyStatusChange();
+      onSignedOut?.();
+    }
+  });
 }
 
 /**
- * Sign in with Google Identity Services (GIS) directly to get Drive access token
+ * Sign in with Firebase Auth & Google Drive Provider
  */
 export async function signInWithGoogleDrive(): Promise<{
   user: GoogleDriveUser;
   accessToken: string;
 } | null> {
-  await loadGsiScript();
+  isSigningIn = true;
+  currentStatus = { ...currentStatus, isSyncing: true, error: null };
+  notifyStatusChange();
 
-  return new Promise((resolve) => {
-    isSigningIn = true;
-    currentStatus = { ...currentStatus, isSyncing: true, error: null };
+  try {
+    // 1. First choice: Firebase Auth Popup (Uses pre-configured OAuth redirect flow)
+    const result = await signInWithPopup(firebaseAuth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const accessToken = credential?.accessToken || null;
+
+    if (!accessToken) {
+      throw new Error('Gagal mendapatkan token akses dari Google Drive.');
+    }
+
+    cachedDriveAccessToken = accessToken;
+    const userObj: GoogleDriveUser = {
+      displayName: result.user.displayName || result.user.email || 'Pengguna Google',
+      email: result.user.email || '',
+      photoURL: result.user.photoURL || '',
+    };
+
+    driveUser = userObj;
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: true,
+      user: userObj,
+      isSyncing: false,
+      error: null,
+    };
     notifyStatusChange();
 
+    if (!currentStatus.activeFolder) {
+      try {
+        const folder = await getOrCreateDefaultDriveFolder();
+        setActiveDriveFolder(folder);
+      } catch {}
+    }
+
+    return { user: userObj, accessToken };
+  } catch (firebaseErr: any) {
+    console.warn('Firebase Auth Google Sign In error:', firebaseErr);
+
+    // 2. Fallback: GIS Token Client
+    await loadGsiScript();
     const google = (window as any).google;
     if (google?.accounts?.oauth2) {
-      try {
-        const client = google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_OAUTH_CLIENT_ID,
-          scope: GOOGLE_DRIVE_SCOPES.join(' '),
-          callback: async (response: any) => {
-            isSigningIn = false;
-            if (response.error || !response.access_token) {
-              const errStr = String(response.error || '');
-              const isOriginMismatch = errStr.includes('origin_mismatch') || errStr.includes('origin');
-              const msg = isOriginMismatch
-                ? 'Domain preview AI Studio tidak memerlukan registrasi origin. Sistem otomatis menggunakan Server Proxy Google Drive (100% Aktif & Bebas Login)!'
-                : 'Login Google OAuth dibatalkan. Menggunakan Server Proxy Google Drive.';
+      return new Promise((resolve) => {
+        try {
+          const client = google.accounts.oauth2.initTokenClient({
+            client_id: GOOGLE_OAUTH_CLIENT_ID,
+            scope: GOOGLE_DRIVE_SCOPES.join(' '),
+            callback: async (response: any) => {
+              isSigningIn = false;
+              if (response.error || !response.access_token) {
+                currentStatus = {
+                  ...currentStatus,
+                  isSignedIn: false,
+                  user: null,
+                  isSyncing: false,
+                  error: 'Penyimpanan Google Drive berjalan otomatis via Server Proxy Cloud Hub.',
+                };
+                notifyStatusChange();
+                return resolve(null);
+              }
 
+              cachedDriveAccessToken = response.access_token;
+              let userObj: GoogleDriveUser = { displayName: 'Pengguna Google' };
+
+              try {
+                const uResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                  headers: { Authorization: `Bearer ${response.access_token}` },
+                });
+                if (uResp.ok) {
+                  const uInfo = await uResp.json();
+                  userObj = {
+                    displayName: uInfo.name || uInfo.email || 'Pengguna Google',
+                    email: uInfo.email || '',
+                    photoURL: uInfo.picture || '',
+                  };
+                }
+              } catch {}
+
+              driveUser = userObj;
               currentStatus = {
                 ...currentStatus,
-                isSignedIn: false,
-                user: null,
+                isSignedIn: true,
+                user: userObj,
                 isSyncing: false,
-                error: msg,
+                error: null,
               };
               notifyStatusChange();
-              return resolve(null);
-            }
+              resolve({ user: userObj, accessToken: response.access_token });
+            },
+          });
 
-            cachedDriveAccessToken = response.access_token;
-            let userObj: GoogleDriveUser = { displayName: 'Pengguna Google' };
-
-            try {
-              const uResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${response.access_token}` },
-              });
-              if (uResp.ok) {
-                const uInfo = await uResp.json();
-                userObj = {
-                  displayName: uInfo.name || uInfo.email || 'Pengguna Google',
-                  email: uInfo.email || '',
-                  photoURL: uInfo.picture || '',
-                };
-              }
-            } catch {}
-
-            driveUser = userObj;
-            currentStatus = {
-              ...currentStatus,
-              isSignedIn: true,
-              user: userObj,
-              isSyncing: false,
-              error: null,
-            };
-            notifyStatusChange();
-
-            if (!currentStatus.activeFolder) {
-              try {
-                const folder = await getOrCreateDefaultDriveFolder();
-                setActiveDriveFolder(folder);
-              } catch {}
-            }
-
-            resolve({ user: userObj, accessToken: response.access_token || cachedDriveAccessToken || '' });
-          },
-        });
-
-        client.requestAccessToken({ prompt: 'select_account' });
-      } catch (err: any) {
-        isSigningIn = false;
-        currentStatus = {
-          ...currentStatus,
-          isSignedIn: false,
-          user: null,
-          isSyncing: false,
-          error: 'Domain preview AI Studio dialihkan ke Server Proxy Google Drive (100% Aktif & Bebas Login).',
-        };
-        notifyStatusChange();
-        resolve(null);
-      }
-    } else {
-      isSigningIn = false;
-      currentStatus = {
-        ...currentStatus,
-        isSignedIn: false,
-        user: null,
-        isSyncing: false,
-        error: 'Tidak dapat memuat layanan Google Identity. Menggunakan Server Repository Google Drive.',
-      };
-      notifyStatusChange();
-      resolve(null);
+          client.requestAccessToken({ prompt: 'select_account' });
+        } catch {
+          isSigningIn = false;
+          currentStatus = {
+            ...currentStatus,
+            isSignedIn: false,
+            user: null,
+            isSyncing: false,
+            error: 'Penyimpanan Google Drive berjalan otomatis via Server Proxy Cloud Hub.',
+          };
+          notifyStatusChange();
+          resolve(null);
+        }
+      });
     }
-  });
+
+    isSigningIn = false;
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: false,
+      user: null,
+      isSyncing: false,
+      error: 'Penyimpanan Google Drive berjalan otomatis via Server Proxy Cloud Hub.',
+    };
+    notifyStatusChange();
+    return null;
+  } finally {
+    isSigningIn = false;
+  }
 }
 
 /**
@@ -298,6 +354,9 @@ export async function signInWithGoogleDrive(): Promise<{
 export async function signOutGoogleDrive(): Promise<void> {
   cachedDriveAccessToken = null;
   driveUser = null;
+  try {
+    await firebaseSignOut(firebaseAuth);
+  } catch {}
   currentStatus = {
     ...currentStatus,
     isSignedIn: false,
