@@ -124,11 +124,7 @@ export function isSameKios(
   const hasValidNameB = Boolean(nameKeyB && nameKeyB !== 'kios pengecer resmi ppts' && !nameKeyB.startsWith('ks '));
 
   if (hasValidNameA && hasValidNameB) {
-    if (nameKeyA === nameKeyB) return true;
-    if (nameKeyA.length >= 5 && nameKeyB.length >= 5) {
-      if (nameKeyA.includes(nameKeyB) || nameKeyB.includes(nameKeyA)) return true;
-    }
-    return false;
+    return nameKeyA === nameKeyB;
   }
 
   const codeA = cleanKiosCode(kodeA);

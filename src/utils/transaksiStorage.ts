@@ -684,15 +684,19 @@ export const parseExcelTransaksiKartuTani = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK for this NIK (considering Kios / Pengecer if farmer has multiple e-RDKK rows)
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
-      let matchedMaster = farmerMasters?.[0];
-      if (farmerMasters && farmerMasters.length > 1 && (rawKodeKios || rawNamaKios)) {
-        const byKios = farmerMasters.find((mr) =>
-          isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
-        );
-        if (byKios) matchedMaster = byKios;
+      let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
+      if (farmerMasters && farmerMasters.length > 0) {
+        if (rawKodeKios || rawNamaKios) {
+          matchedMaster = farmerMasters.find((mr) =>
+            isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+          );
+        } else if (farmerMasters.length === 1) {
+          matchedMaster = farmerMasters[0];
+        }
       }
+      const wilayahMaster = matchedMaster || farmerMasters?.[0];
 
       const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
       const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
@@ -708,13 +712,13 @@ export const parseExcelTransaksiKartuTani = async (
 
       results.push({
         id: `tkt-${baseTs}-${i}`,
-        kabupaten: cleanDefKab || rowKab || matchedMaster?.kabupaten || 'Kabupaten Karawang',
-        kecamatan: rowKec || matchedMaster?.kecamatan || 'Rawamerta',
+        kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten || 'Kabupaten Karawang',
+        kecamatan: rowKec || wilayahMaster?.kecamatan || 'Rawamerta',
         kodeKios,
         namaKios,
         poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
         nik: cleanNikDigits || nik,
-        namaPetani: nama || matchedMaster?.namaPetani || 'Petani',
+        namaPetani: nama || wilayahMaster?.namaPetani || 'Petani',
         bulan,
         urea: idxUrea !== -1 ? parseNumericCell(row[idxUrea]) : 0,
         npk: idxNpk !== -1 ? parseNumericCell(row[idxNpk]) : 0,
@@ -932,15 +936,19 @@ export const parseExcelTransaksiIpubers = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK for this NIK (considering Kios / Pengecer if farmer has multiple e-RDKK rows)
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
-      let matchedMaster = farmerMasters?.[0];
-      if (farmerMasters && farmerMasters.length > 1 && (rawKodeKios || rawNamaKios)) {
-        const byKios = farmerMasters.find((mr) =>
-          isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
-        );
-        if (byKios) matchedMaster = byKios;
+      let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
+      if (farmerMasters && farmerMasters.length > 0) {
+        if (rawKodeKios || rawNamaKios) {
+          matchedMaster = farmerMasters.find((mr) =>
+            isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+          );
+        } else if (farmerMasters.length === 1) {
+          matchedMaster = farmerMasters[0];
+        }
       }
+      const wilayahMaster = matchedMaster || farmerMasters?.[0];
 
       const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
       const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
@@ -956,19 +964,20 @@ export const parseExcelTransaksiIpubers = async (
 
       results.push({
         id: `tip-${baseTs}-${i}`,
-        kabupaten: cleanDefKab || rowKab || matchedMaster?.kabupaten || 'Kabupaten Karawang',
-        kecamatan: rowKec || matchedMaster?.kecamatan || 'Rawamerta',
+        kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten || 'Kabupaten Karawang',
+        kecamatan: rowKec || wilayahMaster?.kecamatan || 'Rawamerta',
         noTransaksi,
         kodeKios,
         namaKios,
         poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
         nik: cleanNikDigits || nik,
-        namaPetani: nama || matchedMaster?.namaPetani || 'Petani',
+        namaPetani: nama || wilayahMaster?.namaPetani || 'Petani',
         komoditas:
           (idxKomoditas !== -1 && row[idxKomoditas] !== undefined
             ? String(row[idxKomoditas]).trim()
             : '') ||
           matchedMaster?.komoditasMT1 ||
+          wilayahMaster?.komoditasMT1 ||
           'Padi',
         bulan,
         urea: idxUrea !== -1 ? parseNumericCell(row[idxUrea]) : 0,
@@ -1038,8 +1047,10 @@ function makeKtCompositeKey(r: TransaksiKartuTani): string {
   const kec = cleanKecamatanKey(r.kecamatan);
   const kios = getKiosIdentityKey(r.kodeKios, r.namaKios);
   const tgl = (r.tglTebus || '').trim();
+  const bln = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
   const mt = getMusimTanamFromDate(r.tglTebus, r.bulan);
-  return `${nik}|${kec}|${kios}|${mt}|${tgl}`;
+  const vols = `${r.urea || 0}_${r.npk || 0}_${r.sp36 || 0}_${r.za || 0}_${r.npkFormula || 0}_${r.organik || 0}_${r.organikCair || 0}`;
+  return `${nik}|${kec}|${kios}|${mt}|${bln}|${tgl}|${vols}`;
 }
 
 function buildKartuTaniLookup(list: TransaksiKartuTani[]): KartuTaniLookupIndex {
@@ -1085,8 +1096,10 @@ function makeIpCompositeKey(r: TransaksiIpubers): string {
   const kec = cleanKecamatanKey(r.kecamatan);
   const kios = getKiosIdentityKey(r.kodeKios, r.namaKios);
   const tgl = (r.tglTebus || '').trim();
+  const bln = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
   const mt = getMusimTanamFromDate(r.tglTebus, r.bulan);
-  return `${nik}|${kec}|${kios}|${mt}|${tgl}`;
+  const vols = `${r.urea || 0}_${r.npk || 0}_${r.sp36 || 0}_${r.za || 0}_${r.npkFormula || 0}_${r.organik || 0}_${r.organikCair || 0}`;
+  return `${nik}|${kec}|${kios}|${mt}|${bln}|${tgl}|${vols}`;
 }
 
 function buildIpubersLookup(list: TransaksiIpubers[]): IpubersLookupIndex {

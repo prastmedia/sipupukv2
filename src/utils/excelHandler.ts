@@ -493,16 +493,23 @@ export async function parseExcelOrCsvFile(
     idxNamaKios = rawHeaders.findIndex(
       (h) =>
         (h === 'nama kios pengecer' ||
+          h === 'nama pengecer' ||
           h === 'nama kios' ||
           h === 'nama ppts' ||
+          h === 'pengecer / ppts' ||
+          h === 'nama pengecer / ppts' ||
           h === 'kios pengecer' ||
           h === 'nama kios pengecer (ppts)' ||
+          h === 'pengecer' ||
+          h === 'ppts' ||
           h === 'kios') &&
         !h.includes('kode')
     );
     if (idxNamaKios === -1) {
       idxNamaKios = rawHeaders.findIndex(
-        (h) => (h.includes('kios') || h.includes('ppts')) && !h.includes('kode')
+        (h) =>
+          (h.includes('kios') || h.includes('ppts') || h.includes('pengecer')) &&
+          !h.includes('kode')
       );
     }
 

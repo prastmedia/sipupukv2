@@ -5,8 +5,6 @@ import {
   Store,
   CreditCard,
   QrCode,
-  AlertTriangle,
-  CheckCircle2,
   Calendar,
 } from 'lucide-react';
 import { PetaniRecord } from '../types/fertilizer';
@@ -28,16 +26,33 @@ interface ModalDetailMonitoringKiosProps {
 
 export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps> = ({
   farmer,
-  initialKiosKey = 'ALL',
+  initialKiosKey,
   records,
   onClose,
 }) => {
-  const [activeKiosKey, setActiveKiosKey] = useState<string>(initialKiosKey);
+  // Always select a specific (NIK + Nama Pengecer) Kios identity — never mix/accumulate across different Kios!
+  const defaultKey =
+    initialKiosKey && initialKiosKey !== 'ALL'
+      ? initialKiosKey
+      : farmer.kiosKey || farmer.kiosBreakdowns[0]?.kiosKey || '';
+
+  const [activeKiosKey, setActiveKiosKey] = useState<string>(defaultKey);
 
   const selectedKiosObj =
-    activeKiosKey === 'ALL'
-      ? null
-      : farmer.kiosBreakdowns.find((k) => k.kiosKey === activeKiosKey) || null;
+    farmer.kiosBreakdowns.find((k) => k.kiosKey === activeKiosKey) ||
+    farmer.kiosBreakdowns[0] ||
+    null;
+
+  const activeNamaKios = selectedKiosObj ? selectedKiosObj.namaKios : farmer.namaKios;
+  const activeKodeKios = selectedKiosObj ? selectedKiosObj.kodeKios : farmer.kodeKios;
+  const activePoktan =
+    selectedKiosObj && selectedKiosObj.poktanList.length > 0
+      ? selectedKiosObj.poktanList.join(', ')
+      : farmer.namaPoktan;
+  const activeDesa =
+    selectedKiosObj && selectedKiosObj.desaList.length > 0
+      ? selectedKiosObj.desaList.join(', ')
+      : farmer.desa;
 
   const alokasiMT1: FertilizerBreakdown = selectedKiosObj
     ? selectedKiosObj.alokasiMT1
@@ -90,6 +105,10 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
   const statusMT2 = selectedKiosObj ? selectedKiosObj.statusMT2 : farmer.statusMT2;
   const statusMT3 = selectedKiosObj ? selectedKiosObj.statusMT3 : farmer.statusMT3;
   const statusTahunan = selectedKiosObj ? selectedKiosObj.statusTahunan : farmer.statusTahunan;
+
+  const monthlyBreakdowns = selectedKiosObj
+    ? selectedKiosObj.monthlyBreakdowns
+    : farmer.monthlyBreakdowns;
 
   const ktTransactions = selectedKiosObj
     ? selectedKiosObj.ktTransactions
@@ -153,35 +172,40 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
       <div className="bg-white rounded-3xl max-w-6xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[92vh] overflow-y-auto">
         {/* Modal Header */}
         <div className="flex items-start justify-between border-b border-slate-100 pb-4 gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800">
-                Kartu Kendali Monitoring Transaksi e-RDKK
+                Kartu Kendali Identitas (NIK + Nama Pengecer)
               </span>
-              {farmer.isMultiErdkk && (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
-                  {farmer.erdkkCount}x Registrasi e-RDKK
-                </span>
-              )}
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-100 text-purple-900 border border-purple-300">
+                Pengecer Aktif: {activeNamaKios} ({activeKodeKios})
+              </span>
               {farmer.isMultiKios && (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-600 text-white">
-                  Multi-Kios ({farmer.kiosBreakdowns.length} Kios Pengecer / PPTS)
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-purple-700 text-white">
+                  Terdeteksi di {farmer.kiosBreakdowns.length} Kios Pengecer (Dipisah Per Kios)
                 </span>
               )}
-              {statusTahunan === 'MELEBIHI' && (
+              {(statusMT1 === 'MELEBIHI' ||
+                statusMT2 === 'MELEBIHI' ||
+                statusMT3 === 'MELEBIHI' ||
+                statusTahunan === 'MELEBIHI') && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-600 text-white">
-                  Status: Melebihi Alokasi
+                  Status di Kios Ini: Melebihi Alokasi
                 </span>
               )}
             </div>
-            <h3 className="text-xl font-extrabold text-slate-900">{farmer.namaPetani}</h3>
-            <p className="text-xs text-slate-600 font-mono">
-              NIK: <span className="font-bold text-slate-900">{farmer.ktp}</span> &bull; Kec:{' '}
-              <span className="font-bold text-slate-900">{farmer.kecamatan}</span> &bull; Poktan:{' '}
-              <span className="font-bold text-emerald-800">
-                {resolvePoktanName(farmer.ktp, farmer.namaPetani, farmer.namaPoktan, records)}
-              </span>{' '}
-              &bull; Desa: <span className="font-semibold text-slate-800">{farmer.desa}</span>
+            <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
+              NIK: <span className="font-mono text-emerald-800">{farmer.ktp}</span> &mdash;{' '}
+              <span className="text-purple-800">{activeNamaKios}</span>
+            </h3>
+            <p className="text-xs text-slate-600">
+              Nama Petani (Display): <strong className="text-slate-900">{farmer.namaPetani}</strong>{' '}
+              &bull; Kec: <strong className="text-slate-900">{farmer.kecamatan}</strong> &bull;
+              Poktan:{' '}
+              <strong className="text-emerald-800">
+                {resolvePoktanName(farmer.ktp, farmer.namaPetani, activePoktan, records)}
+              </strong>{' '}
+              &bull; Desa: <strong className="text-slate-800">{activeDesa}</strong>
             </p>
           </div>
           <button
@@ -193,7 +217,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
         </div>
 
         {/* ============================================================ */}
-        {/* Rincian Per Kios Pengecer (PPTS) Selector & Comparison Table */}
+        {/* Daftar Terpisah Per Kios Pengecer untuk NIK Ini (Tidak Digabung) */}
         {/* ============================================================ */}
         <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -201,37 +225,22 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
                 <Store className="w-4 h-4 text-purple-600" />
                 <span>
-                  Rincian Registrasi e-RDKK &amp; Riwayat Transaksi Per Kios Pengecer (PPTS)
+                  Pengelompokan Identitas (NIK/KTP + Nama Pengecer) — Terpisah Per Kios Pengecer
                 </span>
               </h4>
               <p className="text-[11px] text-slate-500">
-                Klik pada salah satu Kios Pengecer / PPTS di bawah untuk memeriksa alokasi dan riwayat
-                transaksi Kartu Tani &amp; i-Pubers khusus di kios tersebut.
+                Sesuai aturan monitoring, alokasi e-RDKK dan transaksi petani dihitung terpisah
+                berdasarkan <strong>NIK/KTP + Nama Pengecer</strong> dan tidak digabungkan antar
+                kios pengecer.
               </p>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-purple-100 text-purple-900 shrink-0 self-start sm:self-auto">
-              {farmer.kiosBreakdowns.length} Kios Terdeteksi
+              {farmer.kiosBreakdowns.length} Identitas Kios Pengecer untuk NIK {farmer.ktp}
             </span>
           </div>
 
-          {/* Kios Filter Pills */}
+          {/* Kios Selector Tabs (Each tab is a separate NIK + Nama Pengecer identity) */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveKiosKey('ALL')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 border ${
-                activeKiosKey === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Semua Kios (Akumulasi Total)</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">
-                {formatKg(farmer.tebusTahunan.total)} / {formatKg(farmer.alokasiTahunan.total)} Kg
-              </span>
-            </button>
-
             {farmer.kiosBreakdowns.map((kb, idx) => {
               const isSelected = activeKiosKey === kb.kiosKey;
               const isOverKios =
@@ -260,34 +269,33 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                     <span className="font-mono text-[10px] opacity-80">({kb.kodeKios})</span>
                   )}
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                      isSelected
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 text-slate-700'
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {kb.ktTransactions.length + kb.ipTransactions.length} Trx
+                    Tebus {formatKg(kb.tebusTahunan.total)} / Alok{' '}
+                    {formatKg(kb.alokasiTahunan.total)} Kg
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Per-Kios Summary Table */}
+          {/* Per-Kios Separate Identity Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-[11px] text-left border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase border-b border-slate-200">
                 <tr>
                   <th className="p-2.5">No</th>
-                  <th className="p-2.5">Nama Pengecer / PPTS (Kios)</th>
-                  <th className="p-2.5">Status Registrasi</th>
+                  <th className="p-2.5">Identitas (NIK + Nama Pengecer)</th>
+                  <th className="p-2.5">Status e-RDKK di Kios</th>
                   <th className="p-2.5">Poktan &amp; Desa</th>
-                  <th className="p-2.5 text-right">Alokasi MT1/MT2/MT3</th>
-                  <th className="p-2.5 text-right text-emerald-800">Alokasi 1 Thn</th>
-                  <th className="p-2.5 text-right text-blue-700">Tebus KT</th>
-                  <th className="p-2.5 text-right text-teal-700">Tebus i-Pubers</th>
-                  <th className="p-2.5 text-right font-black">Total Tebus</th>
-                  <th className="p-2.5 text-right">Sisa Kuota</th>
+                  <th className="p-2.5 text-right">Alokasi MT1 / MT2 / MT3</th>
+                  <th className="p-2.5 text-right text-emerald-800">Alokasi Kios 1 Thn</th>
+                  <th className="p-2.5 text-right text-blue-700">Tebus KT Kios</th>
+                  <th className="p-2.5 text-right text-teal-700">Tebus i-Pubers Kios</th>
+                  <th className="p-2.5 text-right font-black">Total Tebus Kios</th>
+                  <th className="p-2.5 text-right">Sisa Kuota Kios</th>
                   <th className="p-2.5 text-center">Status Kios</th>
                 </tr>
               </thead>
@@ -304,16 +312,14 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       key={kb.kiosKey}
                       onClick={() => setActiveKiosKey(kb.kiosKey)}
                       className={`cursor-pointer transition ${
-                        isSelected
-                          ? 'bg-purple-50/90 font-semibold'
-                          : 'hover:bg-slate-50'
+                        isSelected ? 'bg-purple-50/90 font-semibold' : 'hover:bg-slate-50'
                       }`}
                     >
                       <td className="p-2.5 font-mono text-slate-500">{idx + 1}</td>
                       <td className="p-2.5">
                         <div className="font-bold text-slate-900">{kb.namaKios}</div>
                         <div className="text-[10px] font-mono text-purple-700">
-                          Kode: {kb.kodeKios}
+                          NIK: {kb.ktp} &bull; Kode: {kb.kodeKios}
                         </div>
                       </td>
                       <td className="p-2.5">
@@ -323,7 +329,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
-                            Transaksi Lintas Kios (Non e-RDKK)
+                            Transaksi Kios Lain (Non e-RDKK)
                           </span>
                         )}
                       </td>
@@ -333,10 +339,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                         </div>
                         <div className="text-[10px] text-slate-500">
                           Desa: {kb.desaList.join(', ') || farmer.desa} &bull; Lahan:{' '}
-                          {formatHa(
-                            Math.max(kb.luasLahanMT1, kb.luasLahanMT2, kb.luasLahanMT3)
-                          )}{' '}
-                          Ha
+                          {formatHa(Math.max(kb.luasLahanMT1, kb.luasLahanMT2, kb.luasLahanMT3))} Ha
                         </div>
                       </td>
                       <td className="p-2.5 text-right font-mono text-[10px] text-slate-600">
@@ -386,22 +389,19 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
         </div>
 
         {/* ============================================================ */}
-        {/* Matrix Comparison Table: 7 Jenis Pupuk per MT & 1 Tahun      */}
+        {/* Matrix Comparison Table: Per Periode Musim Tanam (MT1/MT2/MT3) */}
         {/* ============================================================ */}
         <div className="space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <Layers className="w-4 h-4 text-emerald-600" />
               <span>
-                Matriks Perhitungan 7 Jenis Pupuk per Musim Tanam (MT1, MT2, MT3) &amp; Monitoring 1
-                Tahun
+                1. Perhitungan Alokasi vs Transaksi Per Periode Musim Tanam (MT1, MT2, MT3 &amp; 1
+                Tahun)
               </span>
             </h4>
             <span className="text-xs font-bold text-purple-800 bg-purple-50 px-3 py-1 rounded-xl border border-purple-200">
-              Cakupan Aktif:{' '}
-              {selectedKiosObj
-                ? `${selectedKiosObj.namaKios} (${selectedKiosObj.kodeKios})`
-                : `Semua Kios (${farmer.kiosBreakdowns.length} Kios PPTS)`}
+              Identitas Aktif: NIK {farmer.ktp} + {activeNamaKios}
             </span>
           </div>
 
@@ -420,18 +420,20 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                   <th className="p-2.5 text-right bg-slate-900 text-yellow-300 font-black">
                     Total Pupuk
                   </th>
-                  <th className="p-2.5 text-center">Status</th>
+                  <th className="p-2.5 text-center">Status di Kios Ini</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {/* MT1 */}
                 <tr className="bg-emerald-50">
                   <td colSpan={10} className="p-2 text-xs font-extrabold text-emerald-950">
-                    1. Musim Tanam 1 (MT1 — Periode Bulan Januari, Februari, Maret, April)
+                    Musim Tanam 1 (MT1 — Akumulasi Periode Bulan Januari, Februari, Maret, April)
                   </td>
                 </tr>
                 <tr>
-                  <td className="p-2 pl-4 font-semibold text-slate-700">&bull; Alokasi e-RDKK MT1</td>
+                  <td className="p-2 pl-4 font-semibold text-slate-700">
+                    &bull; Alokasi e-RDKK MT1 (NIK + {activeNamaKios})
+                  </td>
                   {renderFertilizerCells(alokasiMT1)}
                   <td rowSpan={5} className="p-2 text-center align-middle border-l border-slate-200">
                     {statusMT1 === 'MELEBIHI' ? (
@@ -450,11 +452,11 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                   </td>
                 </tr>
                 <tr className="text-blue-700 bg-blue-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT1)</td>
+                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT1: Jan–Apr)</td>
                   {renderFertilizerCells(ktMT1)}
                 </tr>
                 <tr className="text-teal-700 bg-teal-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT1)</td>
+                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT1: Jan–Apr)</td>
                   {renderFertilizerCells(ipMT1)}
                 </tr>
                 <tr className="bg-slate-50 font-bold text-slate-900">
@@ -469,11 +471,13 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                 {/* MT2 */}
                 <tr className="bg-teal-50">
                   <td colSpan={10} className="p-2 text-xs font-extrabold text-teal-950">
-                    2. Musim Tanam 2 (MT2 — Periode Bulan Mei, Juni, Juli, Agustus)
+                    Musim Tanam 2 (MT2 — Akumulasi Periode Bulan Mei, Juni, Juli, Agustus)
                   </td>
                 </tr>
                 <tr>
-                  <td className="p-2 pl-4 font-semibold text-slate-700">&bull; Alokasi e-RDKK MT2</td>
+                  <td className="p-2 pl-4 font-semibold text-slate-700">
+                    &bull; Alokasi e-RDKK MT2 (NIK + {activeNamaKios})
+                  </td>
                   {renderFertilizerCells(alokasiMT2)}
                   <td rowSpan={5} className="p-2 text-center align-middle border-l border-slate-200">
                     {statusMT2 === 'MELEBIHI' ? (
@@ -492,11 +496,11 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                   </td>
                 </tr>
                 <tr className="text-blue-700 bg-blue-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT2)</td>
+                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT2: Mei–Agt)</td>
                   {renderFertilizerCells(ktMT2)}
                 </tr>
                 <tr className="text-teal-700 bg-teal-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT2)</td>
+                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT2: Mei–Agt)</td>
                   {renderFertilizerCells(ipMT2)}
                 </tr>
                 <tr className="bg-slate-50 font-bold text-slate-900">
@@ -511,11 +515,14 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                 {/* MT3 */}
                 <tr className="bg-amber-50">
                   <td colSpan={10} className="p-2 text-xs font-extrabold text-amber-950">
-                    3. Musim Tanam 3 (MT3 — Periode Bulan September, Oktober, November, Desember)
+                    Musim Tanam 3 (MT3 — Akumulasi Periode Bulan September, Oktober, November,
+                    Desember)
                   </td>
                 </tr>
                 <tr>
-                  <td className="p-2 pl-4 font-semibold text-slate-700">&bull; Alokasi e-RDKK MT3</td>
+                  <td className="p-2 pl-4 font-semibold text-slate-700">
+                    &bull; Alokasi e-RDKK MT3 (NIK + {activeNamaKios})
+                  </td>
                   {renderFertilizerCells(alokasiMT3)}
                   <td rowSpan={5} className="p-2 text-center align-middle border-l border-slate-200">
                     {statusMT3 === 'MELEBIHI' ? (
@@ -534,11 +541,11 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                   </td>
                 </tr>
                 <tr className="text-blue-700 bg-blue-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT3)</td>
+                  <td className="p-2 pl-4">&bull; Tebus Kartu Tani (MT3: Sep–Des)</td>
                   {renderFertilizerCells(ktMT3)}
                 </tr>
                 <tr className="text-teal-700 bg-teal-50/20">
-                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT3)</td>
+                  <td className="p-2 pl-4">&bull; Tebus i-Pubers (MT3: Sep–Des)</td>
                   {renderFertilizerCells(ipMT3)}
                 </tr>
                 <tr className="bg-slate-50 font-bold text-slate-900">
@@ -551,11 +558,11 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                 </tr>
               </tbody>
 
-              {/* Kumulatif 1 Tahun */}
+              {/* Kumulatif 1 Tahun di Kios Ini */}
               <tfoot className="bg-slate-800 text-white font-bold border-t-2 border-slate-700">
                 <tr>
                   <td className="p-2.5 uppercase font-black">
-                    AKUMULASI 1 TAHUN — ALOKASI e-RDKK (MT1+MT2+MT3)
+                    TOTAL 1 TAHUN DI KIOS INI — ALOKASI e-RDKK (MT1+MT2+MT3)
                   </td>
                   {renderFertilizerCells(alokasiTahunan, 'text-emerald-300')}
                   <td
@@ -579,75 +586,75 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                 </tr>
                 <tr className="bg-slate-800/95 text-blue-300">
                   <td className="p-2 uppercase font-bold pl-4">
-                    &bull; Akumulasi 1 Tahun Tebus Kartu Tani
+                    &bull; Total 1 Tahun Tebus Kartu Tani (di {activeNamaKios})
                   </td>
                   {renderFertilizerCells(ktTahunan)}
                 </tr>
                 <tr className="bg-slate-800/95 text-teal-300">
                   <td className="p-2 uppercase font-bold pl-4">
-                    &bull; Akumulasi 1 Tahun Tebus i-Pubers
+                    &bull; Total 1 Tahun Tebus i-Pubers (di {activeNamaKios})
                   </td>
                   {renderFertilizerCells(ipTahunan)}
                 </tr>
                 <tr className="bg-slate-900 text-yellow-300">
                   <td className="p-2.5 uppercase font-black">
-                    TOTAL REALISASI TEBUS 1 TAHUN (KT + i-PUBERS)
+                    TOTAL REALISASI TEBUS 1 TAHUN DI KIOS INI (KT + i-PUBERS)
                   </td>
                   {renderFertilizerCells(tebusTahunan, 'text-yellow-300 font-black')}
                 </tr>
                 <tr className="bg-slate-950 text-white">
-                  <td className="p-2.5 uppercase font-black">SISA KUOTA 1 TAHUN</td>
+                  <td className="p-2.5 uppercase font-black">SISA KUOTA 1 TAHUN DI KIOS INI</td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.urea < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.urea)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.npk < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.npk)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.za < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.za)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.sp36 < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.sp36)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.organik < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.organik)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.organikCair < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.organikCair)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono ${
+                    className={`p-2.5 text-right font-mono ${
                       sisaTahunan.npkFormula < 0 ? 'text-rose-400 font-black' : ''
                     }`}
                   >
                     {formatKg(sisaTahunan.npkFormula)}
                   </td>
                   <td
-                    className={`p-2 text-right font-mono font-black ${
+                    className={`p-2.5 text-right font-mono font-black ${
                       sisaTahunan.total < 0 ? 'text-rose-400' : 'text-emerald-400'
                     }`}
                   >
@@ -660,7 +667,95 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
         </div>
 
         {/* ============================================================ */}
-        {/* Riwayat Transaksi Detail (Kartu Tani & i-Pubers) per Kios    */}
+        {/* 2. Rincian Transaksi Per Periode Bulan (Januari s/d Desember) */}
+        {/* ============================================================ */}
+        <div className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-purple-600" />
+              <span>
+                2. Pengelompokan Transaksi Petani Per Periode Bulan (Januari – Desember) &amp; Musim
+                Tanam
+              </span>
+            </h4>
+            <span className="text-[11px] font-semibold text-slate-600">
+              Acuan: NIK <strong>{farmer.ktp}</strong> &amp; Nama Pengecer{' '}
+              <strong>{activeNamaKios}</strong>
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200">
+            <table className="w-full text-[11px] text-left border-collapse">
+              <thead className="bg-slate-800 text-white font-bold uppercase">
+                <tr>
+                  <th className="p-2">Bulan</th>
+                  <th className="p-2 text-center">Periode MT</th>
+                  <th className="p-2 text-right text-blue-300">Tebus KT</th>
+                  <th className="p-2 text-right text-teal-300">Tebus i-Pubers</th>
+                  <th className="p-2 text-right">Urea</th>
+                  <th className="p-2 text-right">NPK</th>
+                  <th className="p-2 text-right">ZA</th>
+                  <th className="p-2 text-right">SP36</th>
+                  <th className="p-2 text-right">Organik</th>
+                  <th className="p-2 text-right">Org. Cair</th>
+                  <th className="p-2 text-right">NPK Formula</th>
+                  <th className="p-2 text-right bg-slate-900 text-yellow-300 font-black">
+                    Total Bulan
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {monthlyBreakdowns.map((mb) => {
+                  const hasTx = mb.tebus.total > 0 || mb.ktTxCount > 0 || mb.ipTxCount > 0;
+                  return (
+                    <tr
+                      key={mb.bulan}
+                      className={
+                        hasTx
+                          ? 'bg-emerald-50/40 font-semibold text-slate-900'
+                          : 'text-slate-400 hover:bg-slate-50'
+                      }
+                    >
+                      <td className="p-2 font-bold">{mb.bulan}</td>
+                      <td className="p-2 text-center">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                            mb.musimTanam === 'MT1'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : mb.musimTanam === 'MT2'
+                              ? 'bg-teal-100 text-teal-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {mb.musimTanam}
+                        </span>
+                      </td>
+                      <td className="p-2 text-right font-mono text-blue-700">
+                        {formatKg(mb.kt.total)} Kg ({mb.ktTxCount}x)
+                      </td>
+                      <td className="p-2 text-right font-mono text-teal-700">
+                        {formatKg(mb.ip.total)} Kg ({mb.ipTxCount}x)
+                      </td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.urea)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.npk)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.za)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.sp36)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.organik)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.organikCair)}</td>
+                      <td className="p-2 text-right font-mono">{formatKg(mb.tebus.npkFormula)}</td>
+                      <td className="p-2 text-right font-mono font-black bg-slate-50">
+                        {formatKg(mb.tebus.total)} Kg
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* ============================================================ */}
+        {/* 3. Riwayat Transaksi Kartu Tani & i-Pubers (Per Kios Ini)    */}
         {/* ============================================================ */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
           {/* Kartu Tani Transactions */}
@@ -668,22 +763,19 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
             <div className="flex items-center justify-between">
               <h5 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                 <CreditCard className="w-4 h-4 text-blue-600" />
-                <span>
-                  Riwayat Transaksi Kartu Tani{' '}
-                  {selectedKiosObj ? `di ${selectedKiosObj.namaKios}` : '(Semua Kios)'}
-                </span>
+                <span>Riwayat Transaksi Kartu Tani ({activeNamaKios})</span>
               </h5>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
                 {ktTransactions.length} Transaksi
               </span>
             </div>
 
             {ktTransactions.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400">
-                Belum ada riwayat transaksi Kartu Tani pada cakupan kios ini.
+                Belum ada riwayat transaksi Kartu Tani pada kios pengecer ini.
               </div>
             ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {ktTransactions.map((tx, i) => {
                   const mt = getMusimTanamFromDate(tx.tglTebus, tx.bulan);
                   const bln = tx.bulan || getBulanFromDate(tx.tglTebus);
@@ -695,26 +787,24 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       <div className="flex items-center justify-between font-bold text-slate-800">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                          <span>{tx.tglTebus}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
-                            Bulan: {bln}
+                          <span>
+                            {tx.tglTebus} ({bln})
                           </span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-black">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-black">
                           Periode {mt}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 font-medium">
+                      <div className="text-[11px] text-slate-600">
                         Pengecer / PPTS:{' '}
-                        <span className="font-bold text-purple-900">
+                        <span className="font-bold text-slate-900">
                           {resolveKiosName(tx.kodeKios, tx.namaKios)}
-                        </span>
+                        </span>{' '}
                         {tx.kodeKios && tx.kodeKios !== '-' && (
-                          <span className="text-slate-400 font-mono text-[10px] ml-1">
+                          <span className="text-purple-700 font-mono text-[10px]">
                             ({tx.kodeKios})
                           </span>
                         )}
-                        {' • '}Kec: <span className="font-semibold">{tx.kecamatan}</span>
                       </div>
                       <div className="text-[11px] font-mono text-slate-800 flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
                         {tx.urea > 0 && (
@@ -749,7 +839,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                         )}
                         {tx.npkFormula > 0 && (
                           <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 font-bold">
-                            NPK Formula Khusus: {formatKg(tx.npkFormula)} Kg
+                            NPK Formula: {formatKg(tx.npkFormula)} Kg
                           </span>
                         )}
                       </div>
@@ -765,22 +855,19 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
             <div className="flex items-center justify-between">
               <h5 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                 <QrCode className="w-4 h-4 text-teal-600" />
-                <span>
-                  Riwayat Transaksi i-Pubers{' '}
-                  {selectedKiosObj ? `di ${selectedKiosObj.namaKios}` : '(Semua Kios)'}
-                </span>
+                <span>Riwayat Transaksi i-Pubers ({activeNamaKios})</span>
               </h5>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800">
                 {ipTransactions.length} Transaksi
               </span>
             </div>
 
             {ipTransactions.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400">
-                Belum ada riwayat transaksi i-Pubers pada cakupan kios ini.
+                Belum ada riwayat transaksi i-Pubers pada kios pengecer ini.
               </div>
             ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {ipTransactions.map((tx, i) => {
                   const mt = getMusimTanamFromDate(tx.tglTebus, tx.bulan);
                   const bln = tx.bulan || getBulanFromDate(tx.tglTebus);
@@ -792,26 +879,25 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       <div className="flex items-center justify-between font-bold text-slate-800">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                          <span>{tx.tglTebus}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
-                            Bulan: {bln}
+                          <span>
+                            {tx.tglTebus} ({bln}) &bull; {tx.noTransaksi}
                           </span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[10px] font-black">
+                        <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-800 text-[10px] font-black">
                           Periode {mt}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 font-medium">
+                      <div className="text-[11px] text-slate-600">
                         Pengecer / PPTS:{' '}
-                        <span className="font-bold text-purple-900">
+                        <span className="font-bold text-slate-900">
                           {resolveKiosName(tx.kodeKios, tx.namaKios)}
-                        </span>
+                        </span>{' '}
                         {tx.kodeKios && tx.kodeKios !== '-' && (
-                          <span className="text-slate-400 font-mono text-[10px] ml-1">
+                          <span className="text-purple-700 font-mono text-[10px]">
                             ({tx.kodeKios})
                           </span>
-                        )}
-                        {' • '}Komoditas: <span className="font-semibold">{tx.komoditas || '-'}</span>
+                        )}{' '}
+                        &bull; Komoditas: <span className="font-semibold">{tx.komoditas || '-'}</span>
                       </div>
                       <div className="text-[11px] font-mono text-slate-800 flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
                         {tx.urea > 0 && (
@@ -846,7 +932,7 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                         )}
                         {tx.npkFormula > 0 && (
                           <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 font-bold">
-                            NPK Formula Khusus: {formatKg(tx.npkFormula)} Kg
+                            NPK Formula: {formatKg(tx.npkFormula)} Kg
                           </span>
                         )}
                       </div>

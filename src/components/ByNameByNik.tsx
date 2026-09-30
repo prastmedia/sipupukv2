@@ -584,7 +584,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setShowKiosDetailModal('ALL')}
+                        onClick={() => setShowKiosDetailModal(monRow.kiosKey)}
                         className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5" />
