@@ -684,32 +684,27 @@ export const parseExcelTransaksiKartuTani = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer + Kode Kios Pengecer
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer (mengabaikan kode kios di kartu tani)
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
-        if (rawKodeKios || rawNamaKios) {
+        if (rawNamaKios) {
           const candidates = farmerMasters.filter((mr) =>
-            isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+            isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
           );
-          if (candidates.length === 1) {
+          if (candidates.length >= 1) {
             matchedMaster = candidates[0];
-          } else if (candidates.length > 1) {
-            matchedMaster =
-              candidates.find(
-                (mr) =>
-                  cleanKiosCode(mr.kodeKios) === rawKodeKios &&
-                  mr.namaKios.trim().toLowerCase() === rawNamaKios.toLowerCase()
-              ) || candidates[0];
           }
-        } else if (farmerMasters.length === 1) {
+        }
+        if (!matchedMaster && farmerMasters.length === 1) {
           matchedMaster = farmerMasters[0];
         }
       }
       const wilayahMaster = matchedMaster || farmerMasters?.[0];
 
-      const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
-      const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
+      // Kode kios kartu tani diabaikan: gunakan kode kios resmi dari e-RDKK jika terdaftar
+      const kodeKios = cleanKiosCode(matchedMaster?.kodeKios) || cleanKiosCode(wilayahMaster?.kodeKios) || cleanKiosCode(rawKodeKios) || '-';
+      const effectiveRawNamaKios = matchedMaster?.namaKios || rawNamaKios || wilayahMaster?.namaKios || '';
       const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
@@ -946,32 +941,26 @@ export const parseExcelTransaksiIpubers = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer + Kode Kios Pengecer
+      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
-        if (rawKodeKios || rawNamaKios) {
+        if (rawNamaKios) {
           const candidates = farmerMasters.filter((mr) =>
-            isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios)
+            isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
           );
-          if (candidates.length === 1) {
+          if (candidates.length >= 1) {
             matchedMaster = candidates[0];
-          } else if (candidates.length > 1) {
-            matchedMaster =
-              candidates.find(
-                (mr) =>
-                  cleanKiosCode(mr.kodeKios) === rawKodeKios &&
-                  mr.namaKios.trim().toLowerCase() === rawNamaKios.toLowerCase()
-              ) || candidates[0];
           }
-        } else if (farmerMasters.length === 1) {
+        }
+        if (!matchedMaster && farmerMasters.length === 1) {
           matchedMaster = farmerMasters[0];
         }
       }
       const wilayahMaster = matchedMaster || farmerMasters?.[0];
 
-      const kodeKios = rawKodeKios || cleanKiosCode(matchedMaster?.kodeKios) || '-';
-      const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || '';
+      const kodeKios = cleanKiosCode(matchedMaster?.kodeKios) || cleanKiosCode(wilayahMaster?.kodeKios) || cleanKiosCode(rawKodeKios) || '-';
+      const effectiveRawNamaKios = matchedMaster?.namaKios || rawNamaKios || wilayahMaster?.namaKios || '';
       const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {

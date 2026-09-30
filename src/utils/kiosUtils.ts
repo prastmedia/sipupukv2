@@ -91,25 +91,29 @@ export function resolveKiosName(kodeKios?: string, namaKios?: string): string {
 
 /**
  * Generates a canonical composite identity key for a Kios Pengecer / PPTS
- * combining BOTH Nama Pengecer AND Kode Kios Pengecer:
- * `NAME:<normalized_nama_pengecer>|CODE:<normalized_kode_kios>`
+ * based primarily on Nama Pengecer / Kios:
+ * `NAME:<normalized_nama_pengecer>`
+ * (Kode kios di kartu tani diabaikan agar tidak memecah transaksi yang nama kiosnya sama).
  */
 export function getKiosIdentityKey(kodeKios?: string, namaKios?: string): string {
-  const codeKey = cleanKiosCode(kodeKios);
   const rawNameKey = cleanKiosNameKey(namaKios);
+  const codeKey = cleanKiosCode(kodeKios);
   const resolvedName = rawNameKey ? namaKios! : resolveKiosName(codeKey, namaKios);
   const nameKey = rawNameKey || cleanKiosNameKey(resolvedName);
 
-  if (!nameKey && !codeKey) {
-    return 'DEFAULT_KIOS';
+  if (nameKey) {
+    return `NAME:${nameKey}`;
   }
-  return `NAME:${nameKey || '-'}|CODE:${codeKey || '-'}`;
+  if (codeKey) {
+    return `CODE:${codeKey}`;
+  }
+  return 'DEFAULT_KIOS';
 }
 
 /**
  * Checks whether two Kios references (from e-RDKK vs Kartu Tani / i-Pubers)
- * refer to the exact same Kios Pengecer based on BOTH Nama Pengecer AND Kode Kios Pengecer.
- * If either Nama Pengecer differs or Kode Kios Pengecer differs, returns false.
+ * refer to the same Kios Pengecer based on Nama Pengecer / Kios secara lengkap.
+ * Kode kios di kartu tani diabaikan karena berbeda format/sistem dengan kode e-RDKK.
  */
 export function isSameKios(
   kodeA?: string,
@@ -117,35 +121,19 @@ export function isSameKios(
   kodeB?: string,
   namaB?: string
 ): boolean {
+  const nameKeyA = cleanKiosNameKey(namaA) || cleanKiosNameKey(resolveKiosName(cleanKiosCode(kodeA), namaA));
+  const nameKeyB = cleanKiosNameKey(namaB) || cleanKiosNameKey(resolveKiosName(cleanKiosCode(kodeB), namaB));
+
+  // Acuan utama: Nama Pengecer / Kios secara lengkap
+  if (nameKeyA && nameKeyB) {
+    return nameKeyA === nameKeyB;
+  }
+
+  // Fallback jika salah satu sisi tidak memiliki nama kios
   const codeA = cleanKiosCode(kodeA);
   const codeB = cleanKiosCode(kodeB);
-
-  const nameKeyA = cleanKiosNameKey(namaA) || cleanKiosNameKey(resolveKiosName(codeA, namaA));
-  const nameKeyB = cleanKiosNameKey(namaB) || cleanKiosNameKey(resolveKiosName(codeB, namaB));
-
-  // If both have Kode Kios Pengecer and they differ -> NOT the same Kios
-  if (codeA && codeB && codeA !== codeB) {
-    return false;
-  }
-
-  // If both have Nama Pengecer and they differ -> NOT the same Kios
-  if (nameKeyA && nameKeyB && nameKeyA !== nameKeyB) {
-    return false;
-  }
-
-  // If both have Nama Pengecer and Kode Kios Pengecer, both matched above
-  if (nameKeyA && nameKeyB && codeA && codeB) {
-    return true;
-  }
-
-  // If both have Nama Pengecer (and one side had no Kode Kios), match on Nama Pengecer
-  if (nameKeyA && nameKeyB && nameKeyA === nameKeyB) {
-    return true;
-  }
-
-  // If both have Kode Kios Pengecer (and one side had no Nama Pengecer), match on Kode Kios
-  if (codeA && codeB && codeA === codeB) {
-    return true;
+  if (codeA && codeB) {
+    return codeA === codeB;
   }
 
   return false;

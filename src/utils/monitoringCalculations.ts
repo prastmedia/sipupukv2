@@ -521,7 +521,8 @@ export function computeKecamatanMonitoringData(
   }
 
   // ============================================================================
-  // STEP 2: Hitung Transaksi Kartu Tani berdasarkan (NIK/KTP + Nama Pengecer)
+  // STEP 2: Hitung Transaksi Kartu Tani berdasarkan (NIK/KTP + Nama Kios)
+  //         Kode kios di kartu tani diabaikan (berbeda format/sistem dengan e-RDKK)
   //         Dikelompokkan per Bulan (Jan-Des) dan per Musim Tanam (MT1, MT2, MT3)
   // ============================================================================
   for (let i = 0; i < kartuTaniRecords.length; i++) {
@@ -536,7 +537,7 @@ export function computeKecamatanMonitoringData(
     if (!isKnownFarmerInScope) {
       if (targetKecKey) {
         const txKecKey = cleanKecamatanKey(kt.kecamatan);
-        const txKiosKey = getKiosIdentityKey(kt.kodeKios, kt.namaKios);
+        const txKiosKey = getKiosIdentityKey(undefined, kt.namaKios);
         if (txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
           continue;
         }
@@ -545,7 +546,8 @@ export function computeKecamatanMonitoringData(
       }
     }
 
-    const bucket = getOrCreateIdentityBucket(txNik, kt.kodeKios, kt.namaKios, false, {
+    // Kode kios kartu tani diabaikan; gunakan acuan NIK/KTP + Nama Kios secara lengkap
+    const bucket = getOrCreateIdentityBucket(txNik, undefined, kt.namaKios, false, {
       namaPetani: kt.namaPetani,
       kabupaten: kt.kabupaten,
       kecamatan: kt.kecamatan,
