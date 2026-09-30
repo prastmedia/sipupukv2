@@ -45,68 +45,72 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onNavigateTab,
   onSelectFarmer,
 }) => {
-  const commodities = aggregateCommodities(records);
+  const commodities = React.useMemo(() => aggregateCommodities(records), [records]);
   const totalAnomalies =
     stats.multiPoktanCount +
     stats.multiKiosCount +
     stats.duplicateRecordCount +
     stats.exceedingLandCount;
 
-  // Detailed MT totals
-  const detailedMtTotals = records.reduce(
-    (acc, r) => {
-      const u1 = Number(r.pupukUreaMT1) || 0;
-      const n1 = Number(r.pupukNpkMT1) || 0;
-      const nf1 = Number(r.pupukNpkFormulaMT1) || 0;
-      const o1 = Number(r.pupukOrganikMT1) || 0;
-      const z1 = Number(r.pupukZaMT1) || 0;
-      const l1 = Number(r.luasLahanMT1) || 0;
+  // Detailed MT totals (memoized for instant re-renders on large datasets)
+  const detailedMtTotals = React.useMemo(
+    () =>
+      records.reduce(
+        (acc, r) => {
+          const u1 = Number(r.pupukUreaMT1) || 0;
+          const n1 = Number(r.pupukNpkMT1) || 0;
+          const nf1 = Number(r.pupukNpkFormulaMT1) || 0;
+          const o1 = Number(r.pupukOrganikMT1) || 0;
+          const z1 = Number(r.pupukZaMT1) || 0;
+          const l1 = Number(r.luasLahanMT1) || 0;
 
-      const u2 = Number(r.pupukUreaMT2) || 0;
-      const n2 = Number(r.pupukNpkMT2) || 0;
-      const nf2 = Number(r.pupukNpkFormulaMT2) || 0;
-      const o2 = Number(r.pupukOrganikMT2) || 0;
-      const z2 = Number(r.pupukZaMT2) || 0;
-      const l2 = Number(r.luasLahanMT2) || 0;
+          const u2 = Number(r.pupukUreaMT2) || 0;
+          const n2 = Number(r.pupukNpkMT2) || 0;
+          const nf2 = Number(r.pupukNpkFormulaMT2) || 0;
+          const o2 = Number(r.pupukOrganikMT2) || 0;
+          const z2 = Number(r.pupukZaMT2) || 0;
+          const l2 = Number(r.luasLahanMT2) || 0;
 
-      const u3 = Number(r.pupukUreaMT3) || 0;
-      const n3 = Number(r.pupukNpkMT3) || 0;
-      const nf3 = Number(r.pupukNpkFormulaMT3) || 0;
-      const o3 = Number(r.pupukOrganikMT3) || 0;
-      const z3 = Number(r.pupukZaMT3) || 0;
-      const l3 = Number(r.luasLahanMT3) || 0;
+          const u3 = Number(r.pupukUreaMT3) || 0;
+          const n3 = Number(r.pupukNpkMT3) || 0;
+          const nf3 = Number(r.pupukNpkFormulaMT3) || 0;
+          const o3 = Number(r.pupukOrganikMT3) || 0;
+          const z3 = Number(r.pupukZaMT3) || 0;
+          const l3 = Number(r.luasLahanMT3) || 0;
 
-      acc.mt1.urea += u1;
-      acc.mt1.npk += n1;
-      acc.mt1.npkFormula += nf1;
-      acc.mt1.organik += o1;
-      acc.mt1.za += z1;
-      acc.mt1.lahan += l1;
-      acc.mt1.pupuk += u1 + n1 + nf1 + o1 + z1;
+          acc.mt1.urea += u1;
+          acc.mt1.npk += n1;
+          acc.mt1.npkFormula += nf1;
+          acc.mt1.organik += o1;
+          acc.mt1.za += z1;
+          acc.mt1.lahan += l1;
+          acc.mt1.pupuk += u1 + n1 + nf1 + o1 + z1;
 
-      acc.mt2.urea += u2;
-      acc.mt2.npk += n2;
-      acc.mt2.npkFormula += nf2;
-      acc.mt2.organik += o2;
-      acc.mt2.za += z2;
-      acc.mt2.lahan += l2;
-      acc.mt2.pupuk += u2 + n2 + nf2 + o2 + z2;
+          acc.mt2.urea += u2;
+          acc.mt2.npk += n2;
+          acc.mt2.npkFormula += nf2;
+          acc.mt2.organik += o2;
+          acc.mt2.za += z2;
+          acc.mt2.lahan += l2;
+          acc.mt2.pupuk += u2 + n2 + nf2 + o2 + z2;
 
-      acc.mt3.urea += u3;
-      acc.mt3.npk += n3;
-      acc.mt3.npkFormula += nf3;
-      acc.mt3.organik += o3;
-      acc.mt3.za += z3;
-      acc.mt3.lahan += l3;
-      acc.mt3.pupuk += u3 + n3 + nf3 + o3 + z3;
+          acc.mt3.urea += u3;
+          acc.mt3.npk += n3;
+          acc.mt3.npkFormula += nf3;
+          acc.mt3.organik += o3;
+          acc.mt3.za += z3;
+          acc.mt3.lahan += l3;
+          acc.mt3.pupuk += u3 + n3 + nf3 + o3 + z3;
 
-      return acc;
-    },
-    {
-      mt1: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
-      mt2: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
-      mt3: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
-    }
+          return acc;
+        },
+        {
+          mt1: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
+          mt2: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
+          mt3: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
+        }
+      ),
+    [records]
   );
 
   const mtTotals = {
@@ -115,8 +119,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     mt3: { pupuk: detailedMtTotals.mt3.pupuk, lahan: detailedMtTotals.mt3.lahan },
   };
 
-  const anomalyFarmers = farmers.filter(
-    (f) => f.isMultiPoktan || f.isMultiKios || f.isDuplicateEntry || f.isExceedingMaxLand
+  const anomalyFarmers = React.useMemo(
+    () =>
+      farmers.filter(
+        (f) => f.isMultiPoktan || f.isMultiKios || f.isDuplicateEntry || f.isExceedingMaxLand
+      ),
+    [farmers]
   );
 
   const fertilizerCards = [

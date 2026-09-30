@@ -33,7 +33,7 @@ export const LS_CORE_USERS = 'si_pupuk_core_v3_users';
 export const LS_CORE_DEL_USERS = 'si_pupuk_core_v3_del_users';
 export const LS_CORE_CLEARED = 'si_pupuk_core_v3_cleared';
 
-const MAX_LS_COMPACT_CHARS = 1_100_000;
+const MAX_LS_COMPACT_CHARS = 180_000;
 
 export interface SingleDatabaseSnapshot {
   v: 4;
@@ -212,11 +212,7 @@ export function getLocalDatabaseChecksum(): string {
 function trySaveCompactToLocalStorage(lsKey: string, payload: CompactTablePayload): void {
   if (typeof window === 'undefined') return;
   try {
-    if (payload.rows.length === 0) {
-      localStorage.removeItem(lsKey);
-      return;
-    }
-    if (payload.rows.length > 16000) {
+    if (payload.rows.length === 0 || payload.rows.length > 1500) {
       localStorage.removeItem(lsKey);
       return;
     }
@@ -446,6 +442,80 @@ export async function saveSingleDatabaseToDB(payload: {
 
   await idbSet(SINGLE_DB_IDB_KEY, snapshot);
   return dbChecksum;
+}
+
+/**
+ * Reads the already-packed SingleDatabaseSnapshot directly from IndexedDB in 1 operation (0 unpacking overhead).
+ */
+export async function getRawSingleDatabaseSnapshotFromDB(): Promise<SingleDatabaseSnapshot | null> {
+  const snap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
+  if (snap && snap.v === 4 && snap.petani && snap.desa) {
+    return snap;
+  }
+  return null;
+}
+
+/**
+ * Saves an already-packed SingleDatabaseSnapshot directly to IndexedDB in 1 operation (0 re-packing overhead).
+ */
+export async function saveRawSingleDatabaseSnapshotToDB(
+  snapshot: SingleDatabaseSnapshot,
+  unpacked?: {
+    records: PetaniRecord[];
+    wilayahList: RegisteredWilayah[];
+    desaList: RegisteredDesa[];
+    kartuTaniRecords: TransaksiKartuTani[];
+    ipubersRecords: TransaksiIpubers[];
+    usersList: UserAccount[];
+    deletedUsernames: string[];
+  }
+): Promise<string> {
+  memoryIsCleared = Boolean(snapshot.isCleared);
+  memoryDbChecksum = snapshot.dbChecksum || '';
+  if (unpacked) {
+    memoryMasterRecords = unpacked.records;
+    memoryWilayahList = unpacked.wilayahList;
+    memoryDesaList = unpacked.desaList;
+    memoryKartuTaniRecords = unpacked.kartuTaniRecords;
+    memoryIpubersRecords = unpacked.ipubersRecords;
+    memoryUsersList = unpacked.usersList;
+    memoryDeletedUsernames = unpacked.deletedUsernames;
+  }
+
+  trySaveCompactToLocalStorage(LS_COMPACT_PETANI, snapshot.petani);
+  trySaveCompactToLocalStorage(LS_COMPACT_KT, snapshot.kartuTani);
+  trySaveCompactToLocalStorage(LS_COMPACT_IP, snapshot.ipubers);
+  trySaveCompactToLocalStorage(LS_COMPACT_DESA, snapshot.desa);
+
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(snapshot.wilayahList || []));
+      if (Array.isArray(snapshot.usersList) && snapshot.usersList.length > 0) {
+        localStorage.setItem(LS_CORE_USERS, JSON.stringify(snapshot.usersList));
+      }
+      localStorage.setItem(LS_CORE_DEL_USERS, JSON.stringify(snapshot.deletedUsernames || []));
+      localStorage.setItem(LS_CORE_CLEARED, snapshot.isCleared ? 'true' : 'false');
+      localStorage.setItem(
+        LS_SINGLE_META_V4,
+        JSON.stringify({
+          v: 4,
+          dbChecksum: snapshot.dbChecksum,
+          updatedAt: snapshot.updatedAt || Date.now(),
+          isCleared: Boolean(snapshot.isCleared),
+          counts: {
+            petani: snapshot.petani?.rows?.length || 0,
+            wilayah: snapshot.wilayahList?.length || 0,
+            desa: snapshot.desa?.rows?.length || 0,
+            kt: snapshot.kartuTani?.rows?.length || 0,
+            ip: snapshot.ipubers?.rows?.length || 0,
+          },
+        })
+      );
+    }
+  } catch {}
+
+  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  return snapshot.dbChecksum;
 }
 
 /**

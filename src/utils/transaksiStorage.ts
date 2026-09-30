@@ -126,24 +126,34 @@ export const getStoredTransaksiKartuTani = (): TransaksiKartuTani[] => {
   return memoryKartuTani;
 };
 
-export const saveStoredTransaksiKartuTani = (records: TransaksiKartuTani[]): void => {
+export const saveStoredTransaksiKartuTani = (
+  records: TransaksiKartuTani[],
+  persistToIdb = true
+): void => {
   if (records.length > 0) {
     setDatabaseClearedFlag(false);
   }
   memoryKartuTani = Array.isArray(records) ? records : [];
-  saveKartuTaniToDB(memoryKartuTani).catch(() => {});
+  if (persistToIdb) {
+    saveKartuTaniToDB(memoryKartuTani).catch(() => {});
+  }
 };
 
 export const getStoredTransaksiIpubers = (): TransaksiIpubers[] => {
   return memoryIpubers;
 };
 
-export const saveStoredTransaksiIpubers = (records: TransaksiIpubers[]): void => {
+export const saveStoredTransaksiIpubers = (
+  records: TransaksiIpubers[],
+  persistToIdb = true
+): void => {
   if (records.length > 0) {
     setDatabaseClearedFlag(false);
   }
   memoryIpubers = Array.isArray(records) ? records : [];
-  saveIpubersToDB(memoryIpubers).catch(() => {});
+  if (persistToIdb) {
+    saveIpubersToDB(memoryIpubers).catch(() => {});
+  }
 };
 
 // EXCEL EXPORTERS WITH EXACT HEADERS REQUESTED

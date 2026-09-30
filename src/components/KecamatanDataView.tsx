@@ -137,16 +137,15 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   const activeKabupaten = currentKabGroup?.namaKabupaten || selectedKabupaten;
   const activeKecamatan = currentKecSummary?.namaKecamatan || selectedKecamatan;
 
-  // Filter records specifically for this Kecamatan
+  // Filter records specifically for this Kecamatan using cached O(1) key comparison
   const kecamatanRecords = useMemo(() => {
-    return records.filter((r) => {
-      const kab = normalizeKabupaten(r.kabupaten);
-      const kec = normalizeKecamatan(r.kecamatan);
-      return (
-        kab.toLowerCase() === activeKabupaten.toLowerCase() &&
-        kec.toLowerCase() === activeKecamatan.toLowerCase()
-      );
-    });
+    const targetKab = normalizeKabupaten(activeKabupaten).toLowerCase();
+    const targetKec = normalizeKecamatan(activeKecamatan).toLowerCase();
+    return records.filter(
+      (r) =>
+        normalizeKabupaten(r.kabupaten).toLowerCase() === targetKab &&
+        normalizeKecamatan(r.kecamatan).toLowerCase() === targetKec
+    );
   }, [records, activeKabupaten, activeKecamatan]);
 
   // Aggregate stats and farmers specifically for this Kecamatan
@@ -154,96 +153,134 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     return aggregateFarmers(kecamatanRecords);
   }, [kecamatanRecords]);
 
-  // Count of farmers in this kecamatan whose transactions exceed allocation
+  // Count of farmers in this kecamatan whose transactions exceed allocation (O(N + M) pre-indexed Map lookup)
   const overQuotaCountInKec = useMemo(() => {
-    if (!kartuTaniRecords?.length && !ipubersRecords?.length) return 0;
+    if (
+      kecamatanFarmers.length === 0 ||
+      (!kartuTaniRecords?.length && !ipubersRecords?.length)
+    ) {
+      return 0;
+    }
+
+    const cleanNik = (s?: string) => {
+      if (!s) return '';
+      return s.indexOf(' ') === -1 && /^\d+$/.test(s) ? s : s.replace(/[^\d]/g, '').trim();
+    };
+
+    interface TebusBucket {
+      u1: number;
+      n1: number;
+      z1: number;
+      u2: number;
+      n2: number;
+      z2: number;
+      u3: number;
+      n3: number;
+      z3: number;
+    }
+
+    const byNik = new Map<string, TebusBucket>();
+    const byName = new Map<string, TebusBucket>();
+
+    const addTxToMap = (
+      map: Map<string, TebusBucket>,
+      key: string,
+      tglTebus: string | undefined,
+      urea: number,
+      npk: number,
+      za: number
+    ) => {
+      let b = map.get(key);
+      if (!b) {
+        b = { u1: 0, n1: 0, z1: 0, u2: 0, n2: 0, z2: 0, u3: 0, n3: 0, z3: 0 };
+        map.set(key, b);
+      }
+      const m = parseInt(tglTebus?.split('-')[1] || '1', 10);
+      if (m <= 4) {
+        b.u1 += urea;
+        b.n1 += npk;
+        b.z1 += za;
+      } else if (m <= 8) {
+        b.u2 += urea;
+        b.n2 += npk;
+        b.z2 += za;
+      } else {
+        b.u3 += urea;
+        b.n3 += npk;
+        b.z3 += za;
+      }
+    };
+
+    if (kartuTaniRecords) {
+      for (let i = 0; i < kartuTaniRecords.length; i++) {
+        const tx = kartuTaniRecords[i];
+        const u = +tx.urea || 0;
+        const n = +tx.npk || 0;
+        const z = +tx.za || 0;
+        if (u === 0 && n === 0 && z === 0) continue;
+        const nk = cleanNik(tx.nik);
+        if (nk) {
+          addTxToMap(byNik, nk, tx.tglTebus, u, n, z);
+        } else if (tx.namaPetani) {
+          const nm = tx.namaPetani.trim().toLowerCase();
+          if (nm) addTxToMap(byName, nm, tx.tglTebus, u, n, z);
+        }
+      }
+    }
+
+    if (ipubersRecords) {
+      for (let i = 0; i < ipubersRecords.length; i++) {
+        const tx = ipubersRecords[i];
+        const u = +tx.urea || 0;
+        const n = +tx.npk || 0;
+        const z = +tx.za || 0;
+        if (u === 0 && n === 0 && z === 0) continue;
+        const nk = cleanNik(tx.nik);
+        if (nk) {
+          addTxToMap(byNik, nk, tx.tglTebus, u, n, z);
+        } else if (tx.namaPetani) {
+          const nm = tx.namaPetani.trim().toLowerCase();
+          if (nm) addTxToMap(byName, nm, tx.tglTebus, u, n, z);
+        }
+      }
+    }
+
     let count = 0;
-    const cleanNik = (s?: string) => (s || '').replace(/[^\d]/g, '').trim();
-
-    kecamatanFarmers.forEach((farmer) => {
+    for (let i = 0; i < kecamatanFarmers.length; i++) {
+      const farmer = kecamatanFarmers[i];
       const fNik = cleanNik(farmer.ktp);
-      const fNama = farmer.namaPetani.trim().toLowerCase();
+      const bucket =
+        (fNik ? byNik.get(fNik) : undefined) ||
+        byName.get(farmer.namaPetani.trim().toLowerCase());
 
-      // Alokasi per MT
-      let uMT1 = 0, nMT1 = 0, zMT1 = 0;
-      let uMT2 = 0, nMT2 = 0, zMT2 = 0;
-      let uMT3 = 0, nMT3 = 0, zMT3 = 0;
-
-      farmer.records.forEach((r) => {
-        uMT1 += Number(r.pupukUreaMT1) || 0;
-        nMT1 += Number(r.pupukNpkMT1) || 0;
-        zMT1 += Number(r.pupukZaMT1) || 0;
-
-        uMT2 += Number(r.pupukUreaMT2) || 0;
-        nMT2 += Number(r.pupukNpkMT2) || 0;
-        zMT2 += Number(r.pupukZaMT2) || 0;
-
-        uMT3 += Number(r.pupukUreaMT3) || 0;
-        nMT3 += Number(r.pupukNpkMT3) || 0;
-        zMT3 += Number(r.pupukZaMT3) || 0;
-      });
-
-      // Tebus KT & IP
-      let tUreaMT1 = 0, tNpkMT1 = 0, tZaMT1 = 0;
-      let tUreaMT2 = 0, tNpkMT2 = 0, tZaMT2 = 0;
-      let tUreaMT3 = 0, tNpkMT3 = 0, tZaMT3 = 0;
-
-      kartuTaniRecords?.forEach((tx) => {
-        const ktNik = cleanNik(tx.nik);
-        const match = fNik && ktNik ? fNik === ktNik : tx.namaPetani?.trim().toLowerCase() === fNama;
-        if (!match) return;
-        const m = parseInt(tx.tglTebus?.split('-')[1] || '1', 10);
-        if (m <= 4) {
-          tUreaMT1 += Number(tx.urea) || 0;
-          tNpkMT1 += Number(tx.npk) || 0;
-          tZaMT1 += Number(tx.za) || 0;
-        } else if (m <= 8) {
-          tUreaMT2 += Number(tx.urea) || 0;
-          tNpkMT2 += Number(tx.npk) || 0;
-          tZaMT2 += Number(tx.za) || 0;
-        } else {
-          tUreaMT3 += Number(tx.urea) || 0;
-          tNpkMT3 += Number(tx.npk) || 0;
-          tZaMT3 += Number(tx.za) || 0;
-        }
-      });
-
-      ipubersRecords?.forEach((tx) => {
-        const ipNik = cleanNik(tx.nik);
-        const match = fNik && ipNik ? fNik === ipNik : tx.namaPetani?.trim().toLowerCase() === fNama;
-        if (!match) return;
-        const m = parseInt(tx.tglTebus?.split('-')[1] || '1', 10);
-        if (m <= 4) {
-          tUreaMT1 += Number(tx.urea) || 0;
-          tNpkMT1 += Number(tx.npk) || 0;
-          tZaMT1 += Number(tx.za) || 0;
-        } else if (m <= 8) {
-          tUreaMT2 += Number(tx.urea) || 0;
-          tNpkMT2 += Number(tx.npk) || 0;
-          tZaMT2 += Number(tx.za) || 0;
-        } else {
-          tUreaMT3 += Number(tx.urea) || 0;
-          tNpkMT3 += Number(tx.npk) || 0;
-          tZaMT3 += Number(tx.za) || 0;
-        }
-      });
+      if (!bucket) continue;
 
       if (
-        tUreaMT1 > uMT1 || tNpkMT1 > nMT1 || tZaMT1 > zMT1 ||
-        tUreaMT2 > uMT2 || tNpkMT2 > nMT2 || tZaMT2 > zMT2 ||
-        tUreaMT3 > uMT3 || tNpkMT3 > nMT3 || tZaMT3 > zMT3
+        bucket.u1 > farmer.ureaMT1 ||
+        bucket.n1 > farmer.npkMT1 ||
+        bucket.z1 > farmer.zaMT1 ||
+        bucket.u2 > farmer.ureaMT2 ||
+        bucket.n2 > farmer.npkMT2 ||
+        bucket.z2 > farmer.zaMT2 ||
+        bucket.u3 > farmer.ureaMT3 ||
+        bucket.n3 > farmer.npkMT3 ||
+        bucket.z3 > farmer.zaMT3
       ) {
         count++;
       }
-    });
+    }
 
     return count;
   }, [kecamatanFarmers, kartuTaniRecords, ipubersRecords]);
 
-  // Filtered master records for the table
+  // Filtered master records for the table (short-circuits when no filters active)
   const filteredMasterRecords = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    if (!q && !filterKomoditas && !filterPoktan) {
+      return kecamatanRecords;
+    }
+
     return kecamatanRecords.filter((r) => {
-      const q = searchTerm.toLowerCase().trim();
       const matchSearch =
         !q ||
         r.namaPetani.toLowerCase().includes(q) ||

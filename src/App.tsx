@@ -199,11 +199,11 @@ export default function App() {
           setRecords((prev) => (prev.length === 0 ? unified.records : prev));
         }
         if (unified.kartuTaniRecords.length > 0) {
-          saveStoredTransaksiKartuTani(unified.kartuTaniRecords);
+          saveStoredTransaksiKartuTani(unified.kartuTaniRecords, false);
           setKartuTaniRecords((prev) => (prev.length === 0 ? unified.kartuTaniRecords : prev));
         }
         if (unified.ipubersRecords.length > 0) {
-          saveStoredTransaksiIpubers(unified.ipubersRecords);
+          saveStoredTransaksiIpubers(unified.ipubersRecords, false);
           setIpubersRecords((prev) => (prev.length === 0 ? unified.ipubersRecords : prev));
         }
         if (unified.wilayahList.length > 0) {
@@ -242,11 +242,11 @@ export default function App() {
         setRecords((prev) => (prev.length === 0 ? localRecords : prev));
       }
       if (localKt && localKt.length > 0) {
-        saveStoredTransaksiKartuTani(localKt);
+        saveStoredTransaksiKartuTani(localKt, false);
         setKartuTaniRecords((prev) => (prev.length === 0 ? localKt : prev));
       }
       if (localIp && localIp.length > 0) {
-        saveStoredTransaksiIpubers(localIp);
+        saveStoredTransaksiIpubers(localIp, false);
         setIpubersRecords((prev) => (prev.length === 0 ? localIp : prev));
       }
       if (localWilayah && localWilayah.length > 0) {
@@ -270,6 +270,17 @@ export default function App() {
     };
   }, []);
 
+  // Pre-warm WeakMap analytics & hierarchy caches in the background while on Login Page so clicking Login is 0ms
+  useEffect(() => {
+    if (currentUser || records.length === 0) return;
+    const timer = setTimeout(() => {
+      updateGlobalPoktanIndex(records);
+      const agg = aggregateFarmers(records);
+      getWilayahHierarchy(records, agg.farmers, registeredWilayah);
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [currentUser, records, registeredWilayah]);
+
   // Keep O(1) Global Poktan Index synchronized whenever master records change
   useEffect(() => {
     updateGlobalPoktanIndex(records);
@@ -290,7 +301,6 @@ export default function App() {
         }
         setDatabaseClearedFlag(isCleared);
         saveStoredMasterRecords(remoteItems);
-        saveMasterRecordsToDB(remoteItems).catch(() => {});
         updateGlobalPoktanIndex(remoteItems);
         setRecords(remoteItems);
         setIsDataLoaded(true);
@@ -301,7 +311,6 @@ export default function App() {
           if (existingWil.length > 0) return;
         }
         saveStoredWilayahList(remoteWilayah);
-        saveWilayahToDB(remoteWilayah).catch(() => {});
         setRegisteredWilayah(remoteWilayah);
       },
       onDesaUpdated: (remoteDesa) => {
@@ -310,7 +319,6 @@ export default function App() {
           if (existingDesa.length > 0) return;
         }
         saveStoredDesaList(remoteDesa);
-        saveDesaToDB(remoteDesa).catch(() => {});
         setRegisteredDesa(remoteDesa);
       },
       onKartuTaniUpdated: (remoteKt) => {
@@ -318,7 +326,7 @@ export default function App() {
           const existingKt = getStoredTransaksiKartuTani();
           if (existingKt.length > 0) return;
         }
-        saveStoredTransaksiKartuTani(remoteKt);
+        saveStoredTransaksiKartuTani(remoteKt, false);
         setKartuTaniRecords(remoteKt);
       },
       onIpubersUpdated: (remoteIp) => {
@@ -326,14 +334,13 @@ export default function App() {
           const existingIp = getStoredTransaksiIpubers();
           if (existingIp.length > 0) return;
         }
-        saveStoredTransaksiIpubers(remoteIp);
+        saveStoredTransaksiIpubers(remoteIp, false);
         setIpubersRecords(remoteIp);
       },
       onUsersUpdated: (remoteUsers, deletedUsernames) => {
         saveDeletedUsernames(deletedUsernames);
         const clean = deduplicateUsers(remoteUsers);
         saveStoredUsers(clean);
-        saveUsersToDB(clean).catch(() => {});
         setUsers(clean);
         setCurrentUser((prevUser) => {
           if (!prevUser) return null;

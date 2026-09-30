@@ -100,19 +100,35 @@ export function setDatabaseClearedFlag(cleared: boolean): void {
 
 export const DEFAULT_WILAYAH_LIST: RegisteredWilayah[] = [];
 
+const kabKeyCache = new Map<string, string>();
+const kecKeyCache = new Map<string, string>();
+const recordsKabSetCache = new WeakMap<PetaniRecord[], string[]>();
+const hierarchyMemoCache = new WeakMap<
+  PetaniRecord[],
+  { wilayahLen: number; firstWilayah: string; result: KabupatenGroup[] }
+>();
+
 /**
  * Strips optional 'Kabupaten' / 'Kab.' prefix and normalizes case/whitespace for reliable comparison
  */
 export function cleanKabupatenKey(val?: string): string {
-  return (val || '')
+  if (!val) return '';
+  const hit = kabKeyCache.get(val);
+  if (hit !== undefined) return hit;
+  const cleaned = val
     .trim()
     .toLowerCase()
     .replace(/^(kabupaten|kab\.?)\s+/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (kabKeyCache.size < 2000) {
+    kabKeyCache.set(val, cleaned);
+  }
+  return cleaned;
 }
 
 export function isSameKabupaten(a?: string, b?: string): boolean {
+  if (a === b && a) return true;
   const ka = cleanKabupatenKey(a);
   const kb = cleanKabupatenKey(b);
   if (!ka || !kb) return false;
@@ -120,15 +136,23 @@ export function isSameKabupaten(a?: string, b?: string): boolean {
 }
 
 export function cleanKecamatanKey(val?: string): string {
-  return (val || '')
+  if (!val) return '';
+  const hit = kecKeyCache.get(val);
+  if (hit !== undefined) return hit;
+  const cleaned = val
     .trim()
     .toLowerCase()
     .replace(/^(kecamatan|kec\.?)\s+/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (kecKeyCache.size < 5000) {
+    kecKeyCache.set(val, cleaned);
+  }
+  return cleaned;
 }
 
 export function isSameKecamatan(a?: string, b?: string): boolean {
+  if (a === b && a) return true;
   const ka = cleanKecamatanKey(a);
   const kb = cleanKecamatanKey(b);
   if (!ka || !kb) return false;
@@ -146,26 +170,35 @@ export function getAllKnownKabupatenList(
   const byCleanKey = new Map<string, string>();
 
   const addKab = (raw?: string) => {
-    if (!raw || !raw.trim()) return;
+    if (!raw) return;
     const trimmed = raw.trim();
+    if (!trimmed) return;
     const key = cleanKabupatenKey(trimmed);
     if (!key) return;
-    const existing = byCleanKey.get(key);
-    if (!existing) {
+    if (!byCleanKey.has(key)) {
       byCleanKey.set(key, trimmed);
-    } else if (
-      !/^kabupaten\s+/i.test(existing) &&
-      /^kabupaten\s+/i.test(trimmed)
-    ) {
-      // Prefer explicit name only if existing wasn't set from wilayah
     }
   };
 
-  currentList.forEach((w) => addKab(w.namaKabupaten));
+  for (let i = 0; i < currentList.length; i++) {
+    addKab(currentList[i].namaKabupaten);
+  }
 
   const storedRecords = customRecords || memoryRecords;
-  if (storedRecords && Array.isArray(storedRecords)) {
-    storedRecords.forEach((r) => addKab(r.kabupaten));
+  if (storedRecords && Array.isArray(storedRecords) && storedRecords.length > 0) {
+    let recordKabs = recordsKabSetCache.get(storedRecords);
+    if (!recordKabs) {
+      const set = new Set<string>();
+      for (let i = 0; i < storedRecords.length; i++) {
+        const k = storedRecords[i].kabupaten;
+        if (k) set.add(k);
+      }
+      recordKabs = Array.from(set);
+      recordsKabSetCache.set(storedRecords, recordKabs);
+    }
+    for (let i = 0; i < recordKabs.length; i++) {
+      addKab(recordKabs[i]);
+    }
   }
 
   const result = Array.from(byCleanKey.values()).filter(Boolean);
@@ -301,20 +334,20 @@ export function removeRegisteredKabupaten(
 }
 
 /**
- * Reads all master records from in-memory Firebase mirror.
+ * Reads all master records from in-memory mirror without O(N) array cloning.
  */
 export function getStoredMasterRecords(): PetaniRecord[] | null {
-  return [...memoryRecords];
+  return memoryRecords;
 }
 
 /**
- * Updates in-memory master records mirror.
+ * Updates in-memory master records mirror without O(N) array cloning.
  */
 export function saveStoredMasterRecords(records: PetaniRecord[]): void {
-  if (records.length > 0) {
+  if (records && records.length > 0) {
     setDatabaseClearedFlag(false);
   }
-  memoryRecords = Array.isArray(records) ? [...records] : [];
+  memoryRecords = Array.isArray(records) ? records : [];
 }
 
 /**
@@ -342,6 +375,22 @@ export function getWilayahHierarchy(
   farmers: FarmerAggregated[] = [],
   registeredWilayah: RegisteredWilayah[] = getStoredWilayahList()
 ): KabupatenGroup[] {
+  const firstWilKey =
+    registeredWilayah.length > 0
+      ? `${registeredWilayah[0].namaKabupaten}|${registeredWilayah[0].namaKecamatan}|${registeredWilayah[registeredWilayah.length - 1].namaKecamatan}`
+      : '';
+
+  if (records && typeof records === 'object') {
+    const cached = hierarchyMemoCache.get(records);
+    if (
+      cached &&
+      cached.wilayahLen === registeredWilayah.length &&
+      cached.firstWilayah === firstWilKey
+    ) {
+      return cached.result;
+    }
+  }
+
   // Map of canonical Kabupaten name -> Map of canonical Kecamatan name -> records[]
   const kabMap = new Map<string, Map<string, PetaniRecord[]>>();
   const kabKeyToCanonical = new Map<string, string>();
@@ -508,6 +557,14 @@ export function getWilayahHierarchy(
 
   // Sort kabupaten alphabetically
   result.sort((a, b) => a.namaKabupaten.localeCompare(b.namaKabupaten));
+
+  if (records && typeof records === 'object') {
+    hierarchyMemoCache.set(records, {
+      wilayahLen: registeredWilayah.length,
+      firstWilayah: firstWilKey,
+      result,
+    });
+  }
 
   return result;
 }

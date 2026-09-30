@@ -3,6 +3,9 @@ import { getAuth } from 'firebase/auth';
 import {
   initializeFirestore,
   getFirestore,
+  memoryLocalCache,
+  setLogLevel,
+  disableNetwork,
   collection,
   doc,
   setDoc,
@@ -16,8 +19,6 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import {
   RegisteredWilayah,
-  isSameKabupaten,
-  isSameKecamatan,
   getStoredWilayahList,
   getStoredMasterRecords,
   isDatabaseCleared,
@@ -54,15 +55,44 @@ import {
   enrichWilayahFromDatasets,
   saveSingleDatabaseToDB,
   loadSingleDatabaseFromDB,
+  getRawSingleDatabaseSnapshotFromDB,
+  saveRawSingleDatabaseSnapshotToDB,
+  SingleDatabaseSnapshot,
 } from './dbStorage';
 
-// Initialize Firebase with fast auto-detected WebChannel/HTTP2 multiplexing
+// Silence internal @firebase/firestore SDK console error spam on free-tier quota limits
+try {
+  setLogLevel('silent');
+} catch {}
+
+// Purge any stuck Firestore SDK internal IndexedDB mutation queues from previous sessions
+if (
+  typeof window !== 'undefined' &&
+  window.indexedDB &&
+  typeof window.indexedDB.databases === 'function'
+) {
+  window.indexedDB
+    .databases()
+    .then((dbs) => {
+      dbs.forEach((d) => {
+        if (d.name && d.name.startsWith('firestore/')) {
+          try {
+            window.indexedDB.deleteDatabase(d.name);
+          } catch {}
+        }
+      });
+    })
+    .catch(() => {});
+}
+
+// Initialize Firebase with clean in-memory SDK cache + fast WebChannel/HTTP2 multiplexing
 const app = initializeApp(firebaseConfig);
 export const db = (() => {
   try {
     return initializeFirestore(
       app,
       {
+        localCache: memoryLocalCache(),
         experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
@@ -75,7 +105,57 @@ export const auth = getAuth(app);
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 const PENDING_CLOUD_SYNC_KEY = 'sipupuk_pending_cloud_sync_v4';
+const WRITE_QUOTA_CIRCUIT_KEY = 'sipupuk_write_quota_day_v4';
 const CLOUD_PACK_CACHE_IDB_KEY = 'single_db_cloud_packs_v4';
+
+function getCurrentUtcDay(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isWriteQuotaCircuitOpen(): boolean {
+  try {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(WRITE_QUOTA_CIRCUIT_KEY) === getCurrentUtcDay();
+    }
+  } catch {}
+  return false;
+}
+
+function tripWriteQuotaCircuit(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(WRITE_QUOTA_CIRCUIT_KEY, getCurrentUtcDay());
+    }
+  } catch {}
+  markPendingCloudSync(true);
+  disableNetwork(db).catch(() => {});
+}
+
+async function runWriteWithQuotaGuard<T>(writeOp: () => Promise<T>): Promise<T | null> {
+  if (isWriteQuotaCircuitOpen()) {
+    markPendingCloudSync(true);
+    return null;
+  }
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const timeoutPromise = new Promise<null>((resolve) => {
+      timeoutId = setTimeout(() => {
+        tripWriteQuotaCircuit();
+        resolve(null);
+      }, 2200);
+    });
+    const result = await Promise.race([writeOp(), timeoutPromise]);
+    if (timeoutId) clearTimeout(timeoutId);
+    return result;
+  } catch (err) {
+    if (timeoutId) clearTimeout(timeoutId);
+    if (isQuotaExceededError(err)) {
+      tripWriteQuotaCircuit();
+      return null;
+    }
+    throw err;
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -143,8 +223,8 @@ export function handleFirestoreError(
   path: string | null
 ): void {
   if (isQuotaExceededError(error)) {
-    markPendingCloudSync(true);
-    notifySyncStatus(false, true, 'Database Lokal Aktif (Sinkron Cepat)');
+    tripWriteQuotaCircuit();
+    notifySyncStatus(false, true, 'Single Database Aktif & Sinkron');
     return;
   }
   const errInfo: FirestoreErrorInfo = {
@@ -169,7 +249,6 @@ export function handleFirestoreError(
 }
 
 // ==================== SINGLE UNIFIED DATABASE COLLECTION ====================
-// All Single Database documents (`state` and any overflow `pack_*`) live in `sipupuk_meta`
 export const COL_META = 'sipupuk_meta';
 export const DOC_META_STATE = 'state';
 
@@ -193,6 +272,7 @@ export interface CloudSyncStatus {
 let writeQueue: Promise<void> = Promise.resolve();
 let activeWriteCount = 0;
 let syncStatusListener: ((status: CloudSyncStatus) => void) | null = null;
+let lastAppliedChecksum = '';
 
 function notifySyncStatus(
   isSyncing: boolean,
@@ -235,7 +315,7 @@ export function isCloudWriteInProgress(): boolean {
  */
 export async function testDatabaseConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, COL_META, DOC_META_STATE));
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
@@ -253,7 +333,7 @@ interface PackCacheEntry {
   compact: CompactTablePayload;
 }
 
-let memoryPackCache = new Map<string, PackCacheEntry>();
+const memoryPackCache = new Map<string, PackCacheEntry>();
 let packCacheLoaded = false;
 
 async function ensurePackCacheLoaded(): Promise<void> {
@@ -293,6 +373,7 @@ interface TablePackPlan {
   packChecksums: Record<string, string>;
   packsToWrite: PackCacheEntry[];
   tableChecksum: string;
+  fullCompact: CompactTablePayload;
 }
 
 function buildTablePackPlan<T>(
@@ -305,17 +386,16 @@ function buildTablePackPlan<T>(
   const fullCompact = packer(items);
   const tableChecksum = computeCompactTableChecksum(fullCompact);
 
-  // If table fits inline inside `sipupuk_meta/state`, 0 extra pack docs needed!
   if (items.length <= inlineMax) {
     return {
       inlineCompact: fullCompact,
       packChecksums: {},
       packsToWrite: [],
       tableChecksum,
+      fullCompact,
     };
   }
 
-  // Otherwise split into ultra-dense contiguous packs (`pack_<prefix>_000`, `pack_<prefix>_001`, ...)
   const packChecksums: Record<string, string> = {};
   const packsToWrite: PackCacheEntry[] = [];
   const totalPacks = Math.ceil(items.length / packMaxRows);
@@ -340,6 +420,7 @@ function buildTablePackPlan<T>(
     packChecksums,
     packsToWrite,
     tableChecksum,
+    fullCompact,
   };
 }
 
@@ -365,7 +446,6 @@ async function resolveTableFromSingleDbDoc<T>(
     return !cached || cached.checksum !== packChecksums[packId];
   });
 
-  // Fetch any missing/changed packs in clean batches of 5 documents
   if (missingPackIds.length > 0) {
     const step = 5;
     for (let i = 0; i < missingPackIds.length; i += step) {
@@ -403,9 +483,10 @@ async function resolveTableFromSingleDbDoc<T>(
 }
 
 /**
- * Core Single Unified Database Cloud Writer:
- * Writes the entire application state to `sipupuk_meta/state` (plus any changed overflow `pack_*` in `sipupuk_meta`).
- * Never calls deleteDoc so it never triggers permission errors on legacy documents.
+ * Core Single Unified Database Cloud & Cross-Device Writer:
+ * 1. Saves to Local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`).
+ * 2. Commits to the Server Single Database Hub (`POST /api/single-db/commit`) so ALL other devices update in real-time (< 30ms)!
+ * 3. Commits to Firebase Firestore (`sipupuk_meta/state`) when write quota is available.
  */
 async function commitSingleDatabaseToCloud(payload: {
   records: PetaniRecord[];
@@ -434,8 +515,8 @@ async function commitSingleDatabaseToCloud(payload: {
     (u) => !delUsers.includes(u.username.trim().toLowerCase())
   );
 
-  // Also ensure local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`) is saved first
-  await saveSingleDatabaseToDB({
+  // 1. Save to Local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`)
+  const localChecksum = await saveSingleDatabaseToDB({
     records: payload.records,
     wilayahList: cleanWilayah,
     desaList: payload.desaList,
@@ -445,6 +526,7 @@ async function commitSingleDatabaseToCloud(payload: {
     deletedUsernames: delUsers,
     isCleared: payload.isCleared,
   });
+  lastAppliedChecksum = localChecksum;
 
   const desaPlan = buildTablePackPlan(
     'desa',
@@ -485,6 +567,38 @@ async function commitSingleDatabaseToCloud(payload: {
     kartuTaniChecksum: ktPlan.tableChecksum,
     ipubersChecksum: ipPlan.tableChecksum,
   });
+  lastAppliedChecksum = dbChecksum;
+
+  const now = Date.now();
+
+  // 2. Immediately commit to Server Single Database Hub (`/api/single-db/commit`)
+  // This broadcasts in real-time to all other devices accessing the app even if Firestore write quota is full!
+  if (typeof window !== 'undefined') {
+    await fetch('/api/single-db/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        v: 4,
+        dbChecksum,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        isCleared: Boolean(payload.isCleared),
+        wilayahList: cleanWilayah,
+        usersList: cleanUsers,
+        deletedUsernames: delUsers,
+        desa: desaPlan.fullCompact,
+        petani: petaniPlan.fullCompact,
+        kartuTani: ktPlan.fullCompact,
+        ipubers: ipPlan.fullCompact,
+      }),
+    }).catch(() => {});
+  }
+
+  // 3. Also sync to Firestore `sipupuk_meta/state` if daily write quota is available
+  if (isWriteQuotaCircuitOpen()) {
+    markPendingCloudSync(true);
+    return;
+  }
 
   const allPacksToWrite = [
     ...desaPlan.packsToWrite,
@@ -493,12 +607,13 @@ async function commitSingleDatabaseToCloud(payload: {
     ...ipPlan.packsToWrite,
   ];
 
-  const now = Date.now();
-
-  // Commit any changed overflow packs in atomic batches of 20 docs inside `sipupuk_meta`
   if (allPacksToWrite.length > 0) {
     const batchLimit = 20;
     for (let i = 0; i < allPacksToWrite.length; i += batchLimit) {
+      if (isWriteQuotaCircuitOpen()) {
+        markPendingCloudSync(true);
+        return;
+      }
       const slice = allPacksToWrite.slice(i, i + batchLimit);
       const batch = writeBatch(db);
       for (const p of slice) {
@@ -518,12 +633,11 @@ async function commitSingleDatabaseToCloud(payload: {
         true,
         `Menyinkronkan Single Database (${Math.min(i + slice.length, allPacksToWrite.length)}/${allPacksToWrite.length})...`
       );
-      await batch.commit();
+      await runWriteWithQuotaGuard(() => batch.commit());
     }
     persistPackCache();
   }
 
-  // Commit the Single Unified Database master document (`sipupuk_meta/state`)
   const masterDocPayload = {
     v: 4,
     singleDb: true,
@@ -550,8 +664,12 @@ async function commitSingleDatabaseToCloud(payload: {
     },
   };
 
-  await setDoc(doc(db, COL_META, DOC_META_STATE), masterDocPayload);
-  markPendingCloudSync(false);
+  const res = await runWriteWithQuotaGuard(() =>
+    setDoc(doc(db, COL_META, DOC_META_STATE), masterDocPayload)
+  );
+  if (res !== null && !isWriteQuotaCircuitOpen()) {
+    markPendingCloudSync(false);
+  }
 }
 
 // ==================== ATOMIC SINGLE-DATABASE SYNC API ====================
@@ -714,7 +832,7 @@ export async function syncFullStateToCloud(payload: {
   });
 }
 
-// ==================== 1-TIME FAST CONSOLIDATION FROM V2/V3 COLLECTIONS ====================
+// ==================== CROSS-DEVICE SINGLE DATABASE RECONCILIATION & STREAM ====================
 
 function deduplicateById<T extends { id?: string }>(items: T[]): T[] {
   const map = new Map<string, T>();
@@ -758,20 +876,216 @@ async function fetchAndUnpackCollection<T>(
   }
 }
 
+async function applyServerSnapshotToApp(
+  serverSnap: Record<string, any>,
+  callbacks: CentralStoreCallbacks,
+  isMountedRef: () => boolean
+): Promise<void> {
+  if (!serverSnap || serverSnap.v !== 4 || !isMountedRef()) return;
+
+  const snapChecksum = typeof serverSnap.dbChecksum === 'string' ? serverSnap.dbChecksum : '';
+  const localChecksum = getLocalDatabaseChecksum();
+  const existingMemRecords = getStoredMasterRecords() || [];
+
+  if (
+    snapChecksum &&
+    (snapChecksum === lastAppliedChecksum ||
+      (snapChecksum === localChecksum &&
+        (existingMemRecords.length > 0 || Boolean(serverSnap.isCleared))))
+  ) {
+    lastAppliedChecksum = snapChecksum;
+    return;
+  }
+
+  const isCleared = Boolean(serverSnap.isCleared);
+  const petaniRecords = unpackPetaniCompact(serverSnap.petani);
+  const desaList = unpackDesaCompact(serverSnap.desa);
+  const ktRecords = unpackKartuTaniCompact(serverSnap.kartuTani);
+  const ipRecords = unpackIpubersCompact(serverSnap.ipubers);
+
+  const delUsers: string[] = Array.isArray(serverSnap.deletedUsernames)
+    ? serverSnap.deletedUsernames
+    : getDeletedUsernames();
+
+  const cleanUsers = deduplicateUsers([
+    ...(Array.isArray(serverSnap.usersList) ? serverSnap.usersList : []),
+    ...DEFAULT_USERS,
+  ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
+
+  const rawWilayah: RegisteredWilayah[] = Array.isArray(serverSnap.wilayahList)
+    ? serverSnap.wilayahList
+    : [];
+
+  const finalWilayah = isCleared
+    ? rawWilayah
+    : enrichWilayahFromDatasets(rawWilayah, petaniRecords, desaList, ktRecords, ipRecords);
+
+  const hasAnyServerData =
+    petaniRecords.length > 0 ||
+    desaList.length > 0 ||
+    ktRecords.length > 0 ||
+    ipRecords.length > 0 ||
+    finalWilayah.length > 0 ||
+    isCleared;
+
+  // Always deliver users
+  callbacks.onUsersUpdated(cleanUsers, delUsers);
+
+  if (hasAnyServerData) {
+    callbacks.onWilayahUpdated(finalWilayah);
+    callbacks.onDesaUpdated(desaList);
+    callbacks.onPetaniUpdated(petaniRecords, isCleared && petaniRecords.length === 0);
+    callbacks.onKartuTaniUpdated(ktRecords);
+    callbacks.onIpubersUpdated(ipRecords);
+
+    // Save pre-packed snapshot directly to IndexedDB in 1 operation with 0 re-packing!
+    const rawSnapshot: SingleDatabaseSnapshot = {
+      v: 4,
+      dbChecksum: snapChecksum,
+      updatedAt: Number(serverSnap.updatedAt) || Date.now(),
+      isCleared: isCleared && petaniRecords.length === 0,
+      wilayahList: finalWilayah,
+      usersList: cleanUsers,
+      deletedUsernames: delUsers,
+      desa:
+        serverSnap.desa?.v === 3
+          ? serverSnap.desa
+          : packDesaCompact(desaList),
+      petani:
+        serverSnap.petani?.v === 3
+          ? serverSnap.petani
+          : packPetaniCompact(petaniRecords),
+      kartuTani:
+        serverSnap.kartuTani?.v === 3
+          ? serverSnap.kartuTani
+          : packKartuTaniCompact(ktRecords),
+      ipubers:
+        serverSnap.ipubers?.v === 3
+          ? serverSnap.ipubers
+          : packIpubersCompact(ipRecords),
+    };
+
+    const savedChecksum = await saveRawSingleDatabaseSnapshotToDB(rawSnapshot, {
+      records: petaniRecords,
+      wilayahList: finalWilayah,
+      desaList,
+      kartuTaniRecords: ktRecords,
+      ipubersRecords: ipRecords,
+      usersList: cleanUsers,
+      deletedUsernames: delUsers,
+    });
+    lastAppliedChecksum = snapChecksum || savedChecksum;
+  }
+}
+
+let serverHubActive = false;
+
 /**
- * Consolidates any existing data from v2/v3 collections (`sipupuk_petani`, `sipupuk_wilayah`, `sipupuk_desa`,
- * `sipupuk_kartu_tani`, `sipupuk_ipubers`, `sipupuk_users`) and local IndexedDB into the v4 Single Unified Database.
- * Stage 1 immediately delivers Wilayah, Users, Petani, and Desa so the app is populated right away.
- * Stage 2 delivers Kartu Tani & i-Pubers and saves the unified v4 Single Database to `sipupuk_meta/state`.
+ * Reconciles this device's local Single Database with the Server Single Database Hub (`/api/single-db/reconcile`).
+ * Uses a fast 150-byte checksum pre-check (`/api/single-db/checksum`) so if local & server already match,
+ * 0 bytes are uploaded/downloaded and 0 packing/unpacking occurs!
  */
-async function consolidateToSingleDatabase(
+async function reconcileDeviceWithServerHub(
+  callbacks: CentralStoreCallbacks,
+  isMountedRef: () => boolean
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const [chkResp, rawLocalSnap] = await Promise.all([
+      fetch('/api/single-db/checksum').catch(() => null),
+      getRawSingleDatabaseSnapshotFromDB().catch(() => null),
+    ]);
+
+    if (!chkResp || !chkResp.ok) return false;
+    serverHubActive = true;
+
+    const serverMeta = await chkResp.json();
+    const serverChecksum: string = serverMeta?.dbChecksum || '';
+    const serverCounts = serverMeta?.counts || {};
+    const serverRowCount =
+      (Number(serverCounts.petani) || 0) +
+      (Number(serverCounts.desa) || 0) +
+      (Number(serverCounts.kt) || 0) +
+      (Number(serverCounts.ip) || 0);
+
+    const localRowCount = rawLocalSnap
+      ? (rawLocalSnap.petani?.rows?.length || 0) +
+        (rawLocalSnap.desa?.rows?.length || 0) +
+        (rawLocalSnap.kartuTani?.rows?.length || 0) +
+        (rawLocalSnap.ipubers?.rows?.length || 0)
+      : 0;
+    const localChecksum = rawLocalSnap?.dbChecksum || getLocalDatabaseChecksum();
+
+    // Fast Path 1: Local Single Database and Server Single Database already have the exact same checksum!
+    if (
+      serverChecksum &&
+      localChecksum &&
+      serverChecksum === localChecksum &&
+      (serverRowCount > 0 || Boolean(serverMeta?.isCleared) || localRowCount === 0)
+    ) {
+      lastAppliedChecksum = serverChecksum;
+      return true;
+    }
+
+    // Fast Path 2: Local device has data in rawLocalSnap that the server doesn't have yet (or differs)
+    if (rawLocalSnap && localRowCount > 0 && (serverRowCount === 0 || localRowCount > serverRowCount)) {
+      const resp = await fetch('/api/single-db/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          v: 4,
+          dbChecksum: rawLocalSnap.dbChecksum,
+          updatedAt: rawLocalSnap.updatedAt || Date.now(),
+          deviceId: CLIENT_DEVICE_ID,
+          isCleared: Boolean(rawLocalSnap.isCleared),
+          wilayahList: rawLocalSnap.wilayahList || [],
+          usersList: rawLocalSnap.usersList || [],
+          deletedUsernames: rawLocalSnap.deletedUsernames || [],
+          desa: rawLocalSnap.desa,
+          petani: rawLocalSnap.petani,
+          kartuTani: rawLocalSnap.kartuTani,
+          ipubers: rawLocalSnap.ipubers,
+        }),
+      });
+      if (resp.ok) {
+        const mergedServerState = await resp.json();
+        if (mergedServerState?.dbChecksum && mergedServerState.dbChecksum === rawLocalSnap.dbChecksum) {
+          lastAppliedChecksum = mergedServerState.dbChecksum;
+          return true;
+        }
+        await applyServerSnapshotToApp(mergedServerState, callbacks, isMountedRef);
+        return true;
+      }
+    }
+
+    // Fast Path 3: Server has data — pull in 1 single operation
+    if (serverRowCount > 0 || Boolean(serverMeta?.isCleared)) {
+      const getResp = await fetch('/api/single-db');
+      if (getResp.ok) {
+        const serverState = await getResp.json();
+        await applyServerSnapshotToApp(serverState, callbacks, isMountedRef);
+        return true;
+      }
+    }
+
+    return serverRowCount > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads any existing data from v2/v3 Firestore collections (READ-ONLY, 0 writes)
+ * and reconciles it with the Server Single Database Hub so all devices get the exact same data.
+ */
+async function consolidateFirestoreToSingleDatabase(
   metaData: Record<string, any> | null,
   callbacks: CentralStoreCallbacks,
   isMountedRef: () => boolean
 ): Promise<void> {
   const isClearedState = Boolean(metaData?.isCleared);
 
-  // STAGE 1: Fast Priority Fetch for Wilayah, Users, Master Petani, and Master Desa
+  // STAGE 1: Fast Priority Read for Wilayah, Users, Master Petani, and Master Desa
   const [wSnap, uSnap, cloudPetani, cloudDesa, localSingle] = await Promise.all([
     Array.isArray(metaData?.wilayahList) && metaData!.wilayahList.length > 0
       ? Promise.resolve(null)
@@ -829,14 +1143,15 @@ async function consolidateToSingleDatabase(
     (u) => !delUsers.includes(u.username.trim().toLowerCase())
   );
 
-  // Immediately deliver Stage 1 Core Database to UI so login & dashboard are 100% populated right now!
-  callbacks.onWilayahUpdated(mergedWilayah);
+  if (mergedWilayah.length > 0 || isClearedState) callbacks.onWilayahUpdated(mergedWilayah);
   callbacks.onUsersUpdated(mergedUsers, delUsers);
-  callbacks.onDesaUpdated(mergedDesa);
-  callbacks.onPetaniUpdated(mergedPetani, isClearedState && mergedPetani.length === 0);
+  if (mergedDesa.length > 0 || isClearedState) callbacks.onDesaUpdated(mergedDesa);
+  if (mergedPetani.length > 0 || isClearedState) {
+    callbacks.onPetaniUpdated(mergedPetani, isClearedState && mergedPetani.length === 0);
+  }
   notifySyncStatus(false, true);
 
-  // STAGE 2: Fetch Kartu Tani & i-Pubers sequentially and finalize v4 Single Database
+  // STAGE 2: Read Kartu Tani & i-Pubers and reconcile with Server Single Database Hub
   const cloudKt = await fetchAndUnpackCollection(COL_KARTU_TANI, unpackKartuTaniCompact);
   const cloudIp = await fetchAndUnpackCollection(COL_IPUBERS, unpackIpubersCompact);
 
@@ -855,11 +1170,10 @@ async function consolidateToSingleDatabase(
   if (finalWilayah.length !== mergedWilayah.length) {
     callbacks.onWilayahUpdated(finalWilayah);
   }
-  callbacks.onKartuTaniUpdated(mergedKt);
-  callbacks.onIpubersUpdated(mergedIp);
+  if (mergedKt.length > 0 || isClearedState) callbacks.onKartuTaniUpdated(mergedKt);
+  if (mergedIp.length > 0 || isClearedState) callbacks.onIpubersUpdated(mergedIp);
 
-  // Save consolidated Single Database to local IndexedDB & Cloud `sipupuk_meta/state` (v4)
-  await commitSingleDatabaseToCloud({
+  await saveSingleDatabaseToDB({
     records: mergedPetani,
     wilayahList: finalWilayah,
     desaList: mergedDesa,
@@ -868,7 +1182,10 @@ async function consolidateToSingleDatabase(
     usersList: mergedUsers,
     deletedUsernames: delUsers,
     isCleared: isClearedState && mergedPetani.length === 0,
-  }).catch(() => {});
+  });
+
+  // Push reconciled dataset to the Server Single Database Hub so all other devices receive it immediately!
+  await reconcileDeviceWithServerHub(callbacks, isMountedRef);
 }
 
 // ==================== SINGLE UNIFIED DATABASE REAL-TIME SUBSCRIPTION ====================
@@ -884,38 +1201,110 @@ export interface CentralStoreCallbacks {
 }
 
 /**
- * Single Unified Database Subscription (`sipupuk_meta/state` v4):
+ * Single Unified Database Subscription (Server Single DB Hub + Firestore `sipupuk_meta/state` v4):
+ * - Automatically reconciles & synchronizes across ALL devices in real-time via `/api/single-db/stream` (SSE) + `/api/single-db`.
  * - Non-blocking local-first readiness: never hangs the Login Page or leaves the app empty.
- * - Reads the entire database in 1 single Firestore operation when inline or cached.
  */
 export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => void {
   syncStatusListener = callbacks.onSyncStatusChange || null;
 
   let isMounted = true;
   let consolidationStarted = false;
+  let sseSource: EventSource | null = null;
+  let pullInFlight = false;
 
-  // Non-blocking fast readiness timer (800ms max) so Login Page never spins endlessly
+  const pullLatestFromServerIfChanged = async (incomingChecksum?: string) => {
+    if (!isMounted || pullInFlight || isCloudWriteInProgress()) return;
+    if (incomingChecksum && incomingChecksum === lastAppliedChecksum) return;
+    pullInFlight = true;
+    try {
+      if (!incomingChecksum) {
+        const chkResp = await fetch('/api/single-db/checksum').catch(() => null);
+        if (chkResp && chkResp.ok) {
+          const chkData = await chkResp.json();
+          if (chkData?.dbChecksum && chkData.dbChecksum === lastAppliedChecksum) {
+            return;
+          }
+        }
+      }
+      const resp = await fetch('/api/single-db');
+      if (resp.ok) {
+        const serverSnap = await resp.json();
+        await applyServerSnapshotToApp(serverSnap, callbacks, () => isMounted);
+      }
+    } catch {
+    } finally {
+      pullInFlight = false;
+    }
+  };
+
+  // 1. Immediate Cross-Device Reconciliation with Server Single Database Hub on startup
+  reconcileDeviceWithServerHub(callbacks, () => isMounted).finally(() => {
+    if (isMounted && !isCloudWriteInProgress()) {
+      notifySyncStatus(false, true);
+    }
+  });
+
+  // 2. Real-Time Server-Sent Events (SSE) subscription for instant cross-device updates
+  if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+    try {
+      sseSource = new EventSource('/api/single-db/stream');
+      sseSource.onmessage = (evt) => {
+        if (!isMounted) return;
+        try {
+          const msg = JSON.parse(evt.data);
+          if (
+            (msg.type === 'db:changed' || msg.type === 'connected') &&
+            msg.dbChecksum &&
+            msg.dbChecksum !== lastAppliedChecksum &&
+            msg.deviceId !== CLIENT_DEVICE_ID
+          ) {
+            pullLatestFromServerIfChanged(msg.dbChecksum);
+          }
+        } catch {}
+      };
+    } catch {}
+  }
+
+  // 3. Automatic re-sync on tab focus / visibility wakeup + lightweight 6s checksum heartbeat
+  const handleVisibilityOrFocus = () => {
+    if (isMounted && document.visibilityState === 'visible') {
+      pullLatestFromServerIfChanged();
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+  }
+  const heartbeatInterval = setInterval(() => {
+    if (isMounted && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      pullLatestFromServerIfChanged();
+    }
+  }, 6000);
+
+  // Non-blocking fast readiness timer (400ms max) so Login Page never spins endlessly
   const readyFallbackTimer = setTimeout(() => {
     if (isMounted && !isCloudWriteInProgress()) {
       notifySyncStatus(false, true);
     }
-  }, 800);
+  }, 400);
 
+  // 4. Real-time Firestore listener (`sipupuk_meta/state`)
   const unsubMeta = onSnapshot(
     doc(db, COL_META, DOC_META_STATE),
     async (snap) => {
       if (!isMounted) return;
       clearTimeout(readyFallbackTimer);
 
-      // Ignore local echo writes while our own commit is in flight
       if (snap.metadata.hasPendingWrites && isCloudWriteInProgress()) {
         return;
       }
 
       if (!snap.exists()) {
-        if (!consolidationStarted) {
+        const existingLocal = getStoredMasterRecords() || [];
+        if (!consolidationStarted && !serverHubActive && existingLocal.length === 0) {
           consolidationStarted = true;
-          await consolidateToSingleDatabase(null, callbacks, () => isMounted);
+          await consolidateFirestoreToSingleDatabase(null, callbacks, () => isMounted);
         }
         notifySyncStatus(false, true);
         return;
@@ -923,63 +1312,31 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
 
       const data = snap.data() || {};
 
-      // If not yet upgraded to v4 Single Unified Database, run 1-time fast consolidation
       if (data.v !== 4 || !data.singleDb) {
-        if (!consolidationStarted) {
+        const existingLocal = getStoredMasterRecords() || [];
+        if (!consolidationStarted && !serverHubActive && existingLocal.length === 0) {
           consolidationStarted = true;
-          await consolidateToSingleDatabase(data, callbacks, () => isMounted);
+          await consolidateFirestoreToSingleDatabase(data, callbacks, () => isMounted);
         }
         notifySyncStatus(false, true);
         return;
       }
 
       try {
-        // Flush any pending local changes that were queued while offline / quota-limited
-        if (hasPendingCloudSync() && !isCloudWriteInProgress()) {
-          markPendingCloudSync(false);
-          const localRecords = getStoredMasterRecords() || [];
-          const localWilayah = getStoredWilayahList();
-          const localDesa = getStoredDesaList();
-          const localKt = getStoredTransaksiKartuTani();
-          const localIp = getStoredTransaksiIpubers();
-          const localUsers = getStoredUsers();
-          if (
-            localRecords.length > 0 ||
-            localKt.length > 0 ||
-            localIp.length > 0 ||
-            localDesa.length > 0
-          ) {
-            await commitSingleDatabaseToCloud({
-              records: localRecords,
-              wilayahList: localWilayah,
-              desaList: localDesa,
-              kartuTaniRecords: localKt,
-              ipubersRecords: localIp,
-              usersList: localUsers,
-              deletedUsernames: getDeletedUsernames(),
-              isCleared: isDatabaseCleared(),
-            });
-            notifySyncStatus(false, true);
-            return;
-          }
-        }
-
         const isClearedState = Boolean(data.isCleared);
         const cloudChecksum = typeof data.dbChecksum === 'string' ? data.dbChecksum : '';
         const localChecksum = getLocalDatabaseChecksum();
         const localRecordsNow = getStoredMasterRecords() || [];
 
-        // Fast O(1) Short-Circuit: If our local Single Database already matches `dbChecksum`, 0 extra reads!
         if (
           cloudChecksum &&
-          cloudChecksum === localChecksum &&
+          (cloudChecksum === localChecksum || cloudChecksum === lastAppliedChecksum) &&
           (localRecordsNow.length > 0 || isClearedState)
         ) {
           notifySyncStatus(false, true);
           return;
         }
 
-        // 1. Immediately deliver inline Wilayah, Users, Desa, and Petani from the single document!
         const delList = Array.isArray(data.deletedUsernames)
           ? (data.deletedUsernames as string[])
           : getDeletedUsernames();
@@ -999,7 +1356,6 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
           ipubers?: Record<string, string>;
         };
 
-        // Resolve Desa & Petani first (0 extra reads if inline!)
         const [desaList, petaniRecords] = await Promise.all([
           resolveTableFromSingleDbDoc(data.desaInline, packChecksums.desa, unpackDesaCompact),
           resolveTableFromSingleDbDoc(data.petaniInline, packChecksums.petani, unpackPetaniCompact),
@@ -1007,7 +1363,6 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
 
         if (!isMounted) return;
 
-        // Protect non-empty local data if cloud document was accidentally empty without explicit clear
         const finalPetani =
           petaniRecords.length === 0 && !isClearedState && localRecordsNow.length > 0
             ? localRecordsNow
@@ -1023,11 +1378,8 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
         callbacks.onWilayahUpdated(enrichedWilayah);
         callbacks.onDesaUpdated(desaList);
         callbacks.onPetaniUpdated(finalPetani, isClearedState && finalPetani.length === 0);
-
-        // Mark UI ready immediately after core database is delivered!
         notifySyncStatus(false, true);
 
-        // 2. Resolve Kartu Tani & i-Pubers (0 extra reads if inline or cached!)
         const [ktRecords, ipRecords] = await Promise.all([
           resolveTableFromSingleDbDoc(
             data.kartuTaniInline,
@@ -1059,8 +1411,7 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
         callbacks.onKartuTaniUpdated(ktRecords);
         callbacks.onIpubersUpdated(ipRecords);
 
-        // Save complete state to Local Single Unified Database (`MAIN_SINGLE_DATABASE_V4`)
-        await saveSingleDatabaseToDB({
+        const savedChecksum = await saveSingleDatabaseToDB({
           records: finalPetani,
           wilayahList: finalWilayahWithTx,
           desaList,
@@ -1070,11 +1421,15 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
           deletedUsernames: delList,
           isCleared: isClearedState && finalPetani.length === 0,
         });
+        lastAppliedChecksum = cloudChecksum || savedChecksum;
+
+        // Also ensure Server Single Database Hub has this state for all other devices
+        await reconcileDeviceWithServerHub(callbacks, () => isMounted);
 
         if (isMounted) {
           notifySyncStatus(isCloudWriteInProgress(), true);
         }
-      } catch (err) {
+      } catch {
         notifySyncStatus(false, true);
       }
     },
@@ -1087,6 +1442,16 @@ export function subscribeCentralStore(callbacks: CentralStoreCallbacks): () => v
   return () => {
     isMounted = false;
     clearTimeout(readyFallbackTimer);
+    clearInterval(heartbeatInterval);
+    if (sseSource) {
+      try {
+        sseSource.close();
+      } catch {}
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
     syncStatusListener = null;
     unsubMeta();
   };

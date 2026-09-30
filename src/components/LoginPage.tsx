@@ -139,19 +139,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     setIsLoading(true);
+    const res = authenticateUser(username, password, activeKabupatenTarget);
+    setIsLoading(false);
 
-    setTimeout(() => {
-      const res = authenticateUser(username, password, activeKabupatenTarget);
-      setIsLoading(false);
-
-      if (res.success && res.user) {
-        onLoginSuccess(res.user);
-      } else {
-        setErrorMsg(
-          res.error || 'Autentikasi gagal. Periksa kembali kabupaten, username, dan password Anda.'
-        );
-      }
-    }, 200);
+    if (res.success && res.user) {
+      onLoginSuccess(res.user);
+    } else {
+      setErrorMsg(
+        res.error || 'Autentikasi gagal. Periksa kembali kabupaten, username, dan password Anda.'
+      );
+    }
   };
 
   return (

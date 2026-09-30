@@ -23,29 +23,47 @@ export class StringDictBuilder {
   private map = new Map<string, number>();
 
   public add(val?: string): number {
-    const s = (val || '')
-      .replace(/[\t\r\n]+/g, ' ')
-      .trim();
+    if (!val) {
+      const emptyExisting = this.map.get('');
+      if (emptyExisting !== undefined) return emptyExisting;
+      const idx = this.dict.length;
+      this.dict.push('');
+      this.map.set('', idx);
+      return idx;
+    }
+    const rawHit = this.map.get(val);
+    if (rawHit !== undefined) return rawHit;
+
+    const s =
+      val.indexOf('\t') === -1 && val.indexOf('\n') === -1 && val.indexOf('\r') === -1
+        ? val.trim()
+        : val.replace(/[\t\r\n]+/g, ' ').trim();
     const existing = this.map.get(s);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      this.map.set(val, existing);
+      return existing;
+    }
     const idx = this.dict.length;
     this.dict.push(s);
     this.map.set(s, idx);
+    if (val !== s) this.map.set(val, idx);
     return idx;
   }
 }
 
 function cleanTabStr(val?: string): string {
   if (!val) return '';
-  return String(val)
-    .replace(/[\t\r\n]+/g, ' ')
-    .trim();
+  const s = String(val);
+  if (s.indexOf('\t') === -1 && s.indexOf('\n') === -1 && s.indexOf('\r') === -1) {
+    return s.trim();
+  }
+  return s.replace(/[\t\r\n]+/g, ' ').trim();
 }
 
 function getDictByIdxStr(dict: string[], rawIdx: string | undefined, fallback = ''): string {
   if (rawIdx === undefined || rawIdx === '') return fallback;
-  const idx = Number(rawIdx);
-  if (!Number.isNaN(idx) && idx >= 0 && idx < dict.length) {
+  const idx = +rawIdx;
+  if (idx === idx && idx >= 0 && idx < dict.length) {
     return dict[idx] || fallback;
   }
   return rawIdx || fallback;
@@ -65,7 +83,11 @@ function fmtNum(val?: number): string {
 }
 
 function trimTrailingTabs(row: string): string {
-  return row.replace(/\t+$/, '');
+  let end = row.length;
+  while (end > 0 && row.charCodeAt(end - 1) === 9) {
+    end--;
+  }
+  return end === row.length ? row : row.slice(0, end);
 }
 
 export interface CompactTablePayload {
@@ -74,11 +96,20 @@ export interface CompactTablePayload {
   rows: string[];
 }
 
+// Bidirectional WeakMap caches so packing/unpacking the same dataset reference is O(1) (0ms)
+const packMemoCache = new WeakMap<object, CompactTablePayload>();
+const unpackMemoCache = new WeakMap<object, any[]>();
+
 // ============================================================================
 // 1. TRANSAKSI KARTU TANI COMPACT CODEC (v3 Tabular Tuple, 5,000 rows/doc)
 // ============================================================================
 
 export function packKartuTaniCompact(items: TransaksiKartuTani[]): CompactTablePayload {
+  if (items && typeof items === 'object') {
+    const cached = packMemoCache.get(items);
+    if (cached && cached.rows.length === items.length) return cached;
+  }
+
   const sb = new StringDictBuilder();
   const rows: string[] = new Array(items.length);
 
@@ -108,11 +139,20 @@ export function packKartuTaniCompact(items: TransaksiKartuTani[]): CompactTableP
     rows[i] = trimTrailingTabs(tuple);
   }
 
-  return { v: 3, dict: sb.dict, rows };
+  const payload: CompactTablePayload = { v: 3, dict: sb.dict, rows };
+  if (items && typeof items === 'object') {
+    packMemoCache.set(items, payload);
+    unpackMemoCache.set(payload, items);
+  }
+  return payload;
 }
 
 export function unpackKartuTaniCompact(data: Record<string, any> | null | undefined): TransaksiKartuTani[] {
   if (!data) return [];
+  if (typeof data === 'object') {
+    const cached = unpackMemoCache.get(data);
+    if (cached) return cached as TransaksiKartuTani[];
+  }
 
   // v3: Tabular Tuple Schema (dict + rows: string[])
   if (data.v === 3 && Array.isArray(data.dict) && Array.isArray(data.rows)) {
@@ -135,15 +175,17 @@ export function unpackKartuTaniCompact(data: Record<string, any> | null | undefi
         tglTebus: getDictByIdxStr(dict, c[9], ''),
         tglInput: getDictByIdxStr(dict, c[10], ''),
         status: getDictByIdxStr(dict, c[11], 'Berhasil'),
-        urea: Number(c[12]) || 0,
-        npk: Number(c[13]) || 0,
-        sp36: Number(c[14]) || 0,
-        za: Number(c[15]) || 0,
-        npkFormula: Number(c[16]) || 0,
-        organik: Number(c[17]) || 0,
-        organikCair: Number(c[18]) || 0,
+        urea: +c[12] || 0,
+        npk: +c[13] || 0,
+        sp36: +c[14] || 0,
+        za: +c[15] || 0,
+        npkFormula: +c[16] || 0,
+        organik: +c[17] || 0,
+        organikCair: +c[18] || 0,
       };
     }
+    unpackMemoCache.set(data, out);
+    packMemoCache.set(out, data as CompactTablePayload);
     return out;
   }
 
@@ -176,6 +218,7 @@ export function unpackKartuTaniCompact(data: Record<string, any> | null | undefi
         status: getDictFromAny(dict, p.s, 'Berhasil'),
       };
     }
+    unpackMemoCache.set(data, out);
     return out;
   }
 
@@ -188,6 +231,11 @@ export function unpackKartuTaniCompact(data: Record<string, any> | null | undefi
 // ============================================================================
 
 export function packIpubersCompact(items: TransaksiIpubers[]): CompactTablePayload {
+  if (items && typeof items === 'object') {
+    const cached = packMemoCache.get(items);
+    if (cached && cached.rows.length === items.length) return cached;
+  }
+
   const sb = new StringDictBuilder();
   const rows: string[] = new Array(items.length);
 
@@ -219,11 +267,20 @@ export function packIpubersCompact(items: TransaksiIpubers[]): CompactTablePaylo
     rows[i] = trimTrailingTabs(tuple);
   }
 
-  return { v: 3, dict: sb.dict, rows };
+  const payload: CompactTablePayload = { v: 3, dict: sb.dict, rows };
+  if (items && typeof items === 'object') {
+    packMemoCache.set(items, payload);
+    unpackMemoCache.set(payload, items);
+  }
+  return payload;
 }
 
 export function unpackIpubersCompact(data: Record<string, any> | null | undefined): TransaksiIpubers[] {
   if (!data) return [];
+  if (typeof data === 'object') {
+    const cached = unpackMemoCache.get(data);
+    if (cached) return cached as TransaksiIpubers[];
+  }
 
   // v3: Tabular Tuple Schema (dict + rows: string[])
   if (data.v === 3 && Array.isArray(data.dict) && Array.isArray(data.rows)) {
@@ -248,15 +305,17 @@ export function unpackIpubersCompact(data: Record<string, any> | null | undefine
         tglTebus: getDictByIdxStr(dict, c[11], ''),
         tglInput: getDictByIdxStr(dict, c[12], ''),
         status: getDictByIdxStr(dict, c[13], 'Tersalurkan'),
-        urea: Number(c[14]) || 0,
-        npk: Number(c[15]) || 0,
-        sp36: Number(c[16]) || 0,
-        za: Number(c[17]) || 0,
-        npkFormula: Number(c[18]) || 0,
-        organik: Number(c[19]) || 0,
-        organikCair: Number(c[20]) || 0,
+        urea: +c[14] || 0,
+        npk: +c[15] || 0,
+        sp36: +c[16] || 0,
+        za: +c[17] || 0,
+        npkFormula: +c[18] || 0,
+        organik: +c[19] || 0,
+        organikCair: +c[20] || 0,
       };
     }
+    unpackMemoCache.set(data, out);
+    packMemoCache.set(out, data as CompactTablePayload);
     return out;
   }
 
@@ -291,6 +350,7 @@ export function unpackIpubersCompact(data: Record<string, any> | null | undefine
         status: getDictFromAny(dict, p.s, 'Tersalurkan'),
       };
     }
+    unpackMemoCache.set(data, out);
     return out;
   }
 
@@ -302,6 +362,11 @@ export function unpackIpubersCompact(data: Record<string, any> | null | undefine
 // ============================================================================
 
 export function packPetaniCompact(items: PetaniRecord[]): CompactTablePayload {
+  if (items && typeof items === 'object') {
+    const cached = packMemoCache.get(items);
+    if (cached && cached.rows.length === items.length) return cached;
+  }
+
   const sb = new StringDictBuilder();
   const rows: string[] = new Array(items.length);
 
@@ -350,11 +415,20 @@ export function packPetaniCompact(items: PetaniRecord[]): CompactTablePayload {
     rows[i] = trimTrailingTabs(tuple);
   }
 
-  return { v: 3, dict: sb.dict, rows };
+  const payload: CompactTablePayload = { v: 3, dict: sb.dict, rows };
+  if (items && typeof items === 'object') {
+    packMemoCache.set(items, payload);
+    unpackMemoCache.set(payload, items);
+  }
+  return payload;
 }
 
 export function unpackPetaniCompact(data: Record<string, any> | null | undefined): PetaniRecord[] {
   if (!data) return [];
+  if (typeof data === 'object') {
+    const cached = unpackMemoCache.get(data);
+    if (cached) return cached as PetaniRecord[];
+  }
 
   // v3: Tabular Tuple Schema (dict + rows: string[])
   if (data.v === 3 && Array.isArray(data.dict) && Array.isArray(data.rows)) {
@@ -383,34 +457,36 @@ export function unpackPetaniCompact(data: Record<string, any> | null | undefined
         subsektor: getDictByIdxStr(dict, c[15], 'Tanaman Pangan'),
 
         komoditasMT1: getDictByIdxStr(dict, c[16], 'Padi'),
-        luasLahanMT1: Number(c[17]) || 0,
-        pupukUreaMT1: Number(c[18]) || 0,
-        pupukNpkMT1: Number(c[19]) || 0,
-        pupukNpkFormulaMT1: Number(c[20]) || 0,
-        pupukOrganikMT1: Number(c[21]) || 0,
-        pupukZaMT1: Number(c[22]) || 0,
+        luasLahanMT1: +c[17] || 0,
+        pupukUreaMT1: +c[18] || 0,
+        pupukNpkMT1: +c[19] || 0,
+        pupukNpkFormulaMT1: +c[20] || 0,
+        pupukOrganikMT1: +c[21] || 0,
+        pupukZaMT1: +c[22] || 0,
 
         komoditasMT2: getDictByIdxStr(dict, c[23], 'Padi'),
-        luasLahanMT2: Number(c[24]) || 0,
-        pupukUreaMT2: Number(c[25]) || 0,
-        pupukNpkMT2: Number(c[26]) || 0,
-        pupukNpkFormulaMT2: Number(c[27]) || 0,
-        pupukOrganikMT2: Number(c[28]) || 0,
-        pupukZaMT2: Number(c[29]) || 0,
+        luasLahanMT2: +c[24] || 0,
+        pupukUreaMT2: +c[25] || 0,
+        pupukNpkMT2: +c[26] || 0,
+        pupukNpkFormulaMT2: +c[27] || 0,
+        pupukOrganikMT2: +c[28] || 0,
+        pupukZaMT2: +c[29] || 0,
 
         komoditasMT3: c[30] !== undefined && c[30] !== '' ? getDictByIdxStr(dict, c[30], '') : '',
-        luasLahanMT3: Number(c[31]) || 0,
-        pupukUreaMT3: Number(c[32]) || 0,
-        pupukNpkMT3: Number(c[33]) || 0,
-        pupukNpkFormulaMT3: Number(c[34]) || 0,
-        pupukOrganikMT3: Number(c[35]) || 0,
-        pupukZaMT3: Number(c[36]) || 0,
+        luasLahanMT3: +c[31] || 0,
+        pupukUreaMT3: +c[32] || 0,
+        pupukNpkMT3: +c[33] || 0,
+        pupukNpkFormulaMT3: +c[34] || 0,
+        pupukOrganikMT3: +c[35] || 0,
+        pupukZaMT3: +c[36] || 0,
 
         statusVerifikasi: (c[37] !== undefined && c[37] !== ''
           ? getDictByIdxStr(dict, c[37], 'valid')
           : 'valid') as 'valid' | 'perlu_tinjauan' | 'ditolak',
       };
     }
+    unpackMemoCache.set(data, out);
+    packMemoCache.set(out, data as CompactTablePayload);
     return out;
   }
 
@@ -469,6 +545,7 @@ export function unpackPetaniCompact(data: Record<string, any> | null | undefined
           | 'ditolak',
       };
     }
+    unpackMemoCache.set(data, out);
     return out;
   }
 
@@ -480,6 +557,11 @@ export function unpackPetaniCompact(data: Record<string, any> | null | undefined
 // ============================================================================
 
 export function packDesaCompact(items: RegisteredDesa[]): CompactTablePayload {
+  if (items && typeof items === 'object') {
+    const cached = packMemoCache.get(items);
+    if (cached && cached.rows.length === items.length) return cached;
+  }
+
   const sb = new StringDictBuilder();
   const rows: string[] = new Array(items.length);
 
@@ -495,11 +577,20 @@ export function packDesaCompact(items: RegisteredDesa[]): CompactTablePayload {
     rows[i] = trimTrailingTabs(tuple);
   }
 
-  return { v: 3, dict: sb.dict, rows };
+  const payload: CompactTablePayload = { v: 3, dict: sb.dict, rows };
+  if (items && typeof items === 'object') {
+    packMemoCache.set(items, payload);
+    unpackMemoCache.set(payload, items);
+  }
+  return payload;
 }
 
 export function unpackDesaCompact(data: Record<string, any> | null | undefined): RegisteredDesa[] {
   if (!data) return [];
+  if (typeof data === 'object') {
+    const cached = unpackMemoCache.get(data);
+    if (cached) return cached as RegisteredDesa[];
+  }
 
   if (data.v === 3 && Array.isArray(data.dict) && Array.isArray(data.rows)) {
     const dict: string[] = data.dict;
@@ -515,19 +606,23 @@ export function unpackDesaCompact(data: Record<string, any> | null | undefined):
         namaDesa: c[4] || '',
       };
     }
+    unpackMemoCache.set(data, out);
+    packMemoCache.set(out, data as CompactTablePayload);
     return out;
   }
 
   const rawItems = Array.isArray(data.items) ? data.items : [];
   if (data.v === 2 && Array.isArray(data.dict)) {
     const dict: string[] = data.dict;
-    return rawItems.map((p: any, idx: number) => ({
+    const out = rawItems.map((p: any, idx: number) => ({
       id: String(p.i || `desa_${idx}`),
       namaKabupaten: getDictFromAny(dict, p.k, ''),
       namaKecamatan: getDictFromAny(dict, p.c, ''),
       kodeDesa: String(p.o || ''),
       namaDesa: String(p.n || ''),
     }));
+    unpackMemoCache.set(data, out);
+    return out;
   }
 
   return rawItems as RegisteredDesa[];

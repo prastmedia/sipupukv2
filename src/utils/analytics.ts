@@ -1,7 +1,7 @@
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { resolveKiosName } from './kiosUtils';
 
-export function aggregateFarmers(records: PetaniRecord[]): {
+export interface AggregateFarmersResult {
   farmers: FarmerAggregated[];
   byNikMap: Map<string, FarmerAggregated>;
   stats: {
@@ -19,17 +19,33 @@ export function aggregateFarmers(records: PetaniRecord[]): {
     grandTotalPupuk: number;
     totalLuasLahanHa: number;
   };
-} {
+}
+
+const aggregateFarmersCache = new WeakMap<PetaniRecord[], AggregateFarmersResult>();
+const aggregateCommoditiesCache = new WeakMap<PetaniRecord[], any[]>();
+const aggregateWilayahCache = new WeakMap<PetaniRecord[], WilayahSummary[]>();
+
+export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResult {
+  if (records && typeof records === 'object') {
+    const cached = aggregateFarmersCache.get(records);
+    if (cached && cached.stats.totalRecords === records.length) {
+      return cached;
+    }
+  }
+
   const nikMap = new Map<string, PetaniRecord[]>();
 
-  records.forEach((record) => {
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
     const rawKtp = (record.ktp || '').toString().trim();
-    const cleanKtp = rawKtp.replace(/\s+/g, '');
-    if (!nikMap.has(cleanKtp)) {
-      nikMap.set(cleanKtp, []);
+    const cleanKtp = rawKtp.indexOf(' ') === -1 ? rawKtp : rawKtp.replace(/\s+/g, '');
+    const arr = nikMap.get(cleanKtp);
+    if (arr) {
+      arr.push(record);
+    } else {
+      nikMap.set(cleanKtp, [record]);
     }
-    nikMap.get(cleanKtp)!.push(record);
-  });
+  }
 
   const aggregatedList: FarmerAggregated[] = [];
   const byNikMap = new Map<string, FarmerAggregated>();
@@ -235,7 +251,7 @@ export function aggregateFarmers(records: PetaniRecord[]): {
     totalLuasLahanHa += maxLuasLahanMT;
   });
 
-  return {
+  const result: AggregateFarmersResult = {
     farmers: aggregatedList,
     byNikMap,
     stats: {
@@ -254,9 +270,19 @@ export function aggregateFarmers(records: PetaniRecord[]): {
       totalLuasLahanHa,
     },
   };
+
+  if (records && typeof records === 'object') {
+    aggregateFarmersCache.set(records, result);
+  }
+  return result;
 }
 
 export function aggregateCommodities(records: PetaniRecord[]) {
+  if (records && typeof records === 'object') {
+    const cached = aggregateCommoditiesCache.get(records);
+    if (cached) return cached;
+  }
+
   const map = new Map<string, {
     komoditas: string;
     subsektor: string;
@@ -360,6 +386,9 @@ export function aggregateCommodities(records: PetaniRecord[]) {
   }));
 
   list.sort((a, b) => b.totalPupukKg - a.totalPupukKg);
+  if (records && typeof records === 'object') {
+    aggregateCommoditiesCache.set(records, list);
+  }
   return list;
 }
 
@@ -388,6 +417,11 @@ export interface WilayahSummary {
 }
 
 export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
+  if (records && typeof records === 'object') {
+    const cached = aggregateWilayahCache.get(records);
+    if (cached) return cached;
+  }
+
   const map = new Map<string, {
     kabupaten: string;
     kecamatan: string;
@@ -473,5 +507,8 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     return a.kecamatan.localeCompare(b.kecamatan);
   });
 
+  if (records && typeof records === 'object') {
+    aggregateWilayahCache.set(records, list);
+  }
   return list;
 }
