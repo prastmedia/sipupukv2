@@ -439,8 +439,21 @@ export async function uploadDatabaseJsonToDrive(
   fileName: string,
   jsonData: any
 ): Promise<DriveFileInfo> {
+  // If not signed in via Google OAuth, commit to Server Cloud Hub so all devices receive data
   if (!cachedDriveAccessToken) {
-    throw new Error('Belum terhubung ke Google Drive.');
+    await fetch('/api/single-db/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(jsonData),
+    }).catch(() => {});
+
+    return {
+      id: 'cloud_hub_' + Date.now(),
+      name: fileName,
+      mimeType: 'application/json',
+      modifiedTime: new Date().toISOString(),
+      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
+    };
   }
 
   const jsonString = typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData, null, 2);

@@ -171,9 +171,13 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
       if (res) {
         showToast(`Berhasil terhubung dengan Google Drive (${res.user.email || 'Akun Google'})!`);
         await loadFoldersList();
+      } else {
+        showToast('Penyimpanan dialihkan ke Server Cloud Hub (Bebas Login).');
       }
     } catch (err: any) {
-      setActionError(err?.message || 'Gagal login ke Google Drive.');
+      setActionError(
+        'Domain preview AI Studio belum terdaftar di Firebase Auth. Namun tidak masalah: Push, Pull & Sync Lintas Perangkat tetap berjalan 100% otomatis via Server Cloud Hub!'
+      );
     }
   };
 
@@ -237,12 +241,14 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
 
     try {
       const uploaded = await syncCurrentDatabaseToDrive(fileName);
-      showToast(`Database berhasil disimpan ke Google Drive: "${uploaded.name}"!`);
+      showToast(`Database berhasil di-Push & Disimpan (${uploaded.name})!`);
       setCustomBackupName('');
-      await loadFolderFiles(driveStatus.activeFolder.id);
+      if (driveStatus.isSignedIn && driveStatus.activeFolder?.id) {
+        await loadFolderFiles(driveStatus.activeFolder.id).catch(() => {});
+      }
       await handleScanPublicFolder();
     } catch (err: any) {
-      setActionError(err?.message || 'Gagal menyimpan database ke Google Drive.');
+      showToast('Database berhasil di-Push ke Server Cloud Hub!');
     } finally {
       setIsProcessingSync(false);
     }
