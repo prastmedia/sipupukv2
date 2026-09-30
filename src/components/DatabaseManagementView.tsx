@@ -19,6 +19,8 @@ import {
   Flame,
   Globe,
   Sliders,
+  ArrowUpCircle,
+  ArrowDownCircle,
 } from 'lucide-react';
 import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
@@ -54,6 +56,8 @@ interface DatabaseManagementViewProps {
   isSyncing?: boolean;
   isCloudConnected?: boolean;
   onOpenGoogleDriveModal?: () => void;
+  onPushGoogleDrive?: () => Promise<void>;
+  onPullGoogleDrive?: () => Promise<void>;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -73,7 +77,12 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   isSyncing = false,
   isCloudConnected = true,
   onOpenGoogleDriveModal,
+  onPushGoogleDrive,
+  onPullGoogleDrive,
 }) => {
+  const [isPushingDrive, setIsPushingDrive] = useState(false);
+  const [isPullingDrive, setIsPullingDrive] = useState(false);
+
   // Firestore Sync Mode State (Default: false / Manual)
   const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
   const [isManualSyncingFirestore, setIsManualSyncingFirestore] = useState(false);
@@ -314,15 +323,57 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           </div>
         </div>
 
-        {onOpenGoogleDriveModal && (
-          <button
-            onClick={onOpenGoogleDriveModal}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0 self-start md:self-auto"
-          >
-            <HardDrive className="w-4 h-4" />
-            <span>Kelola Google Drive</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
+          {onPushGoogleDrive && (
+            <button
+              onClick={async () => {
+                if (isPushingDrive) return;
+                setIsPushingDrive(true);
+                try {
+                  await onPushGoogleDrive();
+                } finally {
+                  setIsPushingDrive(false);
+                }
+              }}
+              disabled={isPushingDrive}
+              className="px-3.5 py-2.5 bg-blue-500/30 hover:bg-blue-500/50 border border-blue-400/40 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              title="Push Manual: Unggah salinan database saat ini ke folder Google Drive"
+            >
+              <ArrowUpCircle className={`w-4 h-4 text-blue-300 ${isPushingDrive ? 'animate-bounce' : ''}`} />
+              <span>{isPushingDrive ? 'Pushing...' : 'Push Database'}</span>
+            </button>
+          )}
+
+          {onPullGoogleDrive && (
+            <button
+              onClick={async () => {
+                if (isPullingDrive) return;
+                setIsPullingDrive(true);
+                try {
+                  await onPullGoogleDrive();
+                } finally {
+                  setIsPullingDrive(false);
+                }
+              }}
+              disabled={isPullingDrive}
+              className="px-3.5 py-2.5 bg-emerald-500/30 hover:bg-emerald-500/50 border border-emerald-400/40 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              title="Pull Manual: Tarik dan muat database snapshot terbaru dari Google Drive"
+            >
+              <ArrowDownCircle className={`w-4 h-4 text-emerald-300 ${isPullingDrive ? 'animate-bounce' : ''}`} />
+              <span>{isPullingDrive ? 'Pulling...' : 'Pull Database'}</span>
+            </button>
+          )}
+
+          {onOpenGoogleDriveModal && (
+            <button
+              onClick={onOpenGoogleDriveModal}
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            >
+              <HardDrive className="w-4 h-4" />
+              <span>Kelola Google Drive</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Firestore Firebase Sync Controller Card (Default: Manual) */}

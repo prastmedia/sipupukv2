@@ -654,3 +654,35 @@ export async function autoLoadLatestFromPublicDrive(
     return null;
   }
 }
+
+/**
+ * Manual Push Current Database to Google Drive Primary Folder
+ */
+export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Promise<DriveFileInfo> {
+  if (!cachedDriveAccessToken) {
+    const signedIn = await signInWithGoogleDrive();
+    if (!signedIn) {
+      throw new Error('Diperlukan login Google untuk mengunggah (Push) file database ke Google Drive.');
+    }
+  }
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const fileName = customName || `sipupuk_master_database_${timestamp}.json`;
+
+  return syncCurrentDatabaseToDrive(fileName);
+}
+
+/**
+ * Manual Pull Latest Database from Google Drive Primary Folder
+ */
+export async function pullLatestDatabaseFromGoogleDrive(
+  folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
+): Promise<{ file: { id: string; name: string }; snapshot: any }> {
+  const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
+  if (!result || !result.snapshot) {
+    throw new Error(
+      'Tidak ditemukan berkas database (.json) di folder Google Drive yang dituju. Pastikan folder berisi berkas snapshot JSON.'
+    );
+  }
+  return result;
+}

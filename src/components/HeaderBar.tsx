@@ -16,6 +16,8 @@ import {
   HardDrive,
   Flame,
   RefreshCw,
+  ArrowUpCircle,
+  ArrowDownCircle,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
@@ -40,6 +42,8 @@ interface HeaderBarProps {
   isSyncing?: boolean;
   isCloudConnected?: boolean;
   onOpenGoogleDriveModal?: () => void;
+  onPushGoogleDrive?: () => Promise<void>;
+  onPullGoogleDrive?: () => Promise<void>;
   showToast?: (msg: string) => void;
 }
 
@@ -57,10 +61,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   isSyncing = false,
   isCloudConnected = true,
   onOpenGoogleDriveModal,
+  onPushGoogleDrive,
+  onPullGoogleDrive,
   showToast,
 }) => {
   const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
   const [isManualSyncing, setIsManualSyncing] = useState(false);
+  const [isPushingDrive, setIsPushingDrive] = useState(false);
+  const [isPullingDrive, setIsPullingDrive] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeFirestoreSyncMode((enabled) => {
@@ -68,6 +76,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     });
     return unsub;
   }, []);
+
+  const handlePushClick = async () => {
+    if (!onPushGoogleDrive || isPushingDrive) return;
+    setIsPushingDrive(true);
+    try {
+      await onPushGoogleDrive();
+    } finally {
+      setIsPushingDrive(false);
+    }
+  };
+
+  const handlePullClick = async () => {
+    if (!onPullGoogleDrive || isPullingDrive) return;
+    setIsPullingDrive(true);
+    try {
+      await onPullGoogleDrive();
+    } finally {
+      setIsPullingDrive(false);
+    }
+  };
 
   const handleToggleFirestoreSync = () => {
     const nextVal = !firestoreAutoSync;
@@ -218,17 +246,43 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </button>
         )}
 
-        {/* Google Drive Storage Center Quick Button */}
-        {onOpenGoogleDriveModal && (
-          <button
-            onClick={onOpenGoogleDriveModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-800 text-xs font-bold transition shadow-2xs cursor-pointer"
-            title="Buka Pusat Penyimpanan Database Google Drive (OAuth & Drive API)"
-          >
-            <HardDrive className="w-3.5 h-3.5 text-blue-600" />
-            <span className="hidden sm:inline">Google Drive</span>
-          </button>
-        )}
+        {/* Google Drive Storage Center & Manual Push/Pull Group */}
+        <div className="flex items-center gap-1 bg-blue-50/70 p-1 rounded-xl border border-blue-200/80">
+          {onOpenGoogleDriveModal && (
+            <button
+              onClick={onOpenGoogleDriveModal}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+              title="Buka Pusat Penyimpanan Database Google Drive"
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Google Drive</span>
+            </button>
+          )}
+
+          {onPushGoogleDrive && (
+            <button
+              onClick={handlePushClick}
+              disabled={isPushingDrive}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 text-blue-800 border border-blue-200 text-xs font-extrabold transition shadow-2xs cursor-pointer disabled:opacity-50"
+              title="Push Manual: Unggah & simpan salinan database saat ini ke folder Google Drive"
+            >
+              <ArrowUpCircle className={`w-3.5 h-3.5 text-blue-600 ${isPushingDrive ? 'animate-bounce' : ''}`} />
+              <span className="hidden md:inline">{isPushingDrive ? 'Pushing...' : 'Push'}</span>
+            </button>
+          )}
+
+          {onPullGoogleDrive && (
+            <button
+              onClick={handlePullClick}
+              disabled={isPullingDrive}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-emerald-100/60 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition shadow-2xs cursor-pointer disabled:opacity-50"
+              title="Pull Manual: Tarik & terapkan snapshot database terbaru dari Google Drive"
+            >
+              <ArrowDownCircle className={`w-3.5 h-3.5 text-emerald-600 ${isPullingDrive ? 'animate-bounce' : ''}`} />
+              <span className="hidden md:inline">{isPullingDrive ? 'Pulling...' : 'Pull'}</span>
+            </button>
+          )}
+        </div>
 
         {/* Firestore Firebase Sync Controller Badge (Default: Manual) */}
         <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px]">

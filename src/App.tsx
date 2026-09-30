@@ -112,6 +112,8 @@ import {
   syncCurrentDatabaseToDrive,
   getAutoLoadOnLogin,
   autoLoadLatestFromPublicDrive,
+  pushCurrentDatabaseToGoogleDrive,
+  pullLatestDatabaseFromGoogleDrive,
 } from './utils/googleDriveService';
 import { LogOut } from 'lucide-react';
 
@@ -1459,6 +1461,28 @@ export default function App() {
     }
   };
 
+  // Manual Google Drive Push / Pull handlers
+  const handlePushGoogleDrive = async () => {
+    try {
+      showToast('Mengunggah snapshot database ke Google Drive...');
+      const uploaded = await pushCurrentDatabaseToGoogleDrive();
+      showToast(`Database berhasil di-Push ke Google Drive: "${uploaded.name}"!`);
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal melakukan Push ke Google Drive.');
+    }
+  };
+
+  const handlePullGoogleDrive = async () => {
+    try {
+      showToast('Mengunduh snapshot database terbaru dari Google Drive...');
+      const result = await pullLatestDatabaseFromGoogleDrive();
+      await handleApplyGoogleDriveSnapshot(result.snapshot);
+      showToast(`Database berhasil di-Pull dari Google Drive ("${result.file.name}")!`);
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal melakukan Pull dari Google Drive.');
+    }
+  };
+
   // Authentication handlers
   const handleLoginSuccess = (user: UserAccount) => {
     setCurrentUser(user);
@@ -1574,6 +1598,8 @@ export default function App() {
           isSyncing={isSyncing}
           isCloudConnected={isCloudConnected}
           onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
+          onPushGoogleDrive={handlePushGoogleDrive}
+          onPullGoogleDrive={handlePullGoogleDrive}
           showToast={showToast}
         />
 
@@ -1761,6 +1787,8 @@ export default function App() {
                 isSyncing={isSyncing}
                 isCloudConnected={isCloudConnected}
                 onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
+                onPushGoogleDrive={handlePushGoogleDrive}
+                onPullGoogleDrive={handlePullGoogleDrive}
               />
             )}
         </main>

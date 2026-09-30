@@ -442,6 +442,51 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
               </div>
             </div>
 
+            {/* Quick Push & Pull Manual Action Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="bg-white/80 p-3.5 rounded-xl border border-blue-200 flex flex-col justify-between gap-2 shadow-2xs">
+                <div>
+                  <div className="flex items-center gap-1.5 text-blue-900 font-extrabold text-xs">
+                    <ArrowUpCircle className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>Push Manual ke Drive</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Unggah dan simpan seluruh salinan database saat ini (Master e-RDKK, Transaksi, Desa, User) ke Google Drive.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleManualBackup}
+                  disabled={isProcessingSync}
+                  className="w-full py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs mt-1"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isProcessingSync ? 'Menyimpan...' : 'Push Database Sekarang'}</span>
+                </button>
+              </div>
+
+              <div className="bg-white/80 p-3.5 rounded-xl border border-emerald-200 flex flex-col justify-between gap-2 shadow-2xs">
+                <div>
+                  <div className="flex items-center gap-1.5 text-emerald-900 font-extrabold text-xs">
+                    <ArrowDownCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Pull Manual dari Drive</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tarik dan terapkan snapshot database terbaru dari folder Google Drive ke aplikasi ini.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleLoadDirectFileOrLatest()}
+                  disabled={isProcessingSync || isScanningFolder}
+                  className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs mt-1"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isProcessingSync ? 'Memuat...' : 'Pull Database Sekarang'}</span>
+                </button>
+              </div>
+            </div>
+
             {/* Auto-load upon login switch */}
             <div className="p-3.5 rounded-xl bg-white border border-indigo-200/80 flex items-center justify-between gap-3 shadow-2xs">
               <div className="flex items-center gap-2.5">
