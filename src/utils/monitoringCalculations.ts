@@ -373,8 +373,16 @@ export function computeKecamatanMonitoringData(
 
     const existingListForNik = bucketsByNik.get(cleanNik) || [];
 
-    // 1. Check exact 3-part composite key match ("NIK::NAME:nama_pengecer|CODE:kode_kios")
-    const directRowKey = `${cleanNik}::${candidateKiosKey}`;
+    const effectiveKec =
+      meta.kecamatan ||
+      (isErdkk ? selectedKecamatan : '') ||
+      fallbackBucket?.kecamatan ||
+      selectedKecamatan ||
+      'Rawamerta';
+    const effectiveKecKey = cleanKecamatanKey(effectiveKec);
+
+    // 1. Check exact composite key match ("NIK::KEC::NAME:nama_pengecer")
+    const directRowKey = `${cleanNik}::${effectiveKecKey}::${candidateKiosKey}`;
     const directMatch = identityMap.get(directRowKey);
     if (directMatch) {
       if (directMatch.kodeKios === '-' && cleanKode) directMatch.kodeKios = cleanKode;
@@ -382,10 +390,11 @@ export function computeKecamatanMonitoringData(
       return directMatch;
     }
 
-    // 2. If one of Kode Kios or Nama Pengecer was empty on one side, check if there is
-    //    a SINGLE unambiguous existing bucket for this NIK that matches via strict isSameKios
-    const matchingBuckets = existingListForNik.filter((b) =>
-      isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)
+    // 2. Check matching bucket within the same NIK and same Kecamatan via isSameKios
+    const matchingBuckets = existingListForNik.filter(
+      (b) =>
+        cleanKecamatanKey(b.kecamatan) === effectiveKecKey &&
+        isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)
     );
     if (matchingBuckets.length === 1) {
       const b = matchingBuckets[0];
@@ -395,20 +404,22 @@ export function computeKecamatanMonitoringData(
     }
 
     // 3. Only if incoming transaction has NO Kios Name and NO Kios Code at all ('DEFAULT_KIOS')
-    //    and this NIK has exactly 1 registered e-RDKK Kios, associate with that single bucket.
-    if (!isErdkk && candidateKiosKey === 'DEFAULT_KIOS' && existingListForNik.length === 1) {
-      return existingListForNik[0];
+    //    and this NIK has exactly 1 registered e-RDKK Kios in this kecamatan
+    const existingInSameKec = existingListForNik.filter(
+      (b) => cleanKecamatanKey(b.kecamatan) === effectiveKecKey
+    );
+    if (!isErdkk && candidateKiosKey === 'DEFAULT_KIOS' && existingInSameKec.length === 1) {
+      return existingInSameKec[0];
     }
 
-    // 4. Otherwise create a NEW distinct (NIK/KTP + Nama Pengecer + Kode Kios Pengecer) identity bucket!
-    //    (Ensures any difference in Nama Pengecer OR Kode Kios Pengecer is NEVER mixed into 1 bucket)
-    const fallbackBucket = existingListForNik[0];
+    // 4. Otherwise create a NEW distinct (NIK/KTP + Kecamatan + Nama Kios) identity bucket!
+    const fallbackInSameKec = existingInSameKec[0] || fallbackBucket;
     const newBucket: CompositeIdentityBucket = {
       rowKey: directRowKey,
       ktp: cleanNik,
       namaPetani:
         (meta.namaPetani && meta.namaPetani !== 'Petani' ? meta.namaPetani : '') ||
-        fallbackBucket?.namaPetani ||
+        fallbackInSameKec?.namaPetani ||
         meta.namaPetani ||
         '-',
       kiosKey: candidateKiosKey,
@@ -416,14 +427,10 @@ export function computeKecamatanMonitoringData(
       namaKios: resolvedNama,
       kabupaten:
         meta.kabupaten ||
-        fallbackBucket?.kabupaten ||
+        fallbackInSameKec?.kabupaten ||
         selectedKabupaten ||
         'Kabupaten Karawang',
-      kecamatan:
-        meta.kecamatan ||
-        fallbackBucket?.kecamatan ||
-        selectedKecamatan ||
-        'Rawamerta',
+      kecamatan: effectiveKec,
       isRegisteredInErdkk: isErdkk,
       erdkkRecordCount: 0,
       poktanSet: new Set<string>(),
@@ -525,7 +532,7 @@ export function computeKecamatanMonitoringData(
   }
 
   // ============================================================================
-  // STEP 2: Hitung Transaksi Kartu Tani berdasarkan (NIK/KTP + Nama Kios)
+  // STEP 2: Hitung Transaksi Kartu Tani berdasarkan (NIK/KTP + Nama Kios Per Kecamatan)
   //         Kode kios di kartu tani diabaikan (berbeda format/sistem dengan e-RDKK)
   //         Dikelompokkan per Bulan (Jan-Des) dan per Musim Tanam (MT1, MT2, MT3)
   // ============================================================================
@@ -537,15 +544,15 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(kt.nik);
     if (!txNik) continue;
 
-    const isKnownFarmerInScope = bucketsByNik.has(txNik);
-    if (!isKnownFarmerInScope) {
-      if (targetKecKey) {
-        const txKecKey = cleanKecamatanKey(kt.kecamatan);
-        const txKiosKey = getKiosIdentityKey(undefined, kt.namaKios);
-        if (txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
-          continue;
-        }
-      } else {
+    // Isolasi per kecamatan: jika sedang memonitor targetKecamatan tertentu,
+    // pastikan transaksi ini memang terjadi di kecamatan/kios kecamatan ini.
+    if (targetKecKey) {
+      const txKecKey = cleanKecamatanKey(kt.kecamatan);
+      const txKiosKey = getKiosIdentityKey(undefined, kt.namaKios);
+      if (txKecKey && txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
+        continue;
+      }
+      if (!txKecKey && kt.namaKios && !kecKiosKeys.has(txKiosKey)) {
         continue;
       }
     }
@@ -554,7 +561,7 @@ export function computeKecamatanMonitoringData(
     const bucket = getOrCreateIdentityBucket(txNik, undefined, kt.namaKios, false, {
       namaPetani: kt.namaPetani,
       kabupaten: kt.kabupaten,
-      kecamatan: kt.kecamatan,
+      kecamatan: kt.kecamatan || selectedKecamatan,
       poktan: kt.poktan,
     });
 
@@ -575,7 +582,7 @@ export function computeKecamatanMonitoringData(
   }
 
   // ============================================================================
-  // STEP 3: Hitung Transaksi i-Pubers berdasarkan (NIK/KTP + Nama Pengecer)
+  // STEP 3: Hitung Transaksi i-Pubers berdasarkan (NIK/KTP + Nama Kios Per Kecamatan)
   //         Dikelompokkan per Bulan (Jan-Des) dan per Musim Tanam (MT1, MT2, MT3)
   // ============================================================================
   for (let i = 0; i < ipubersRecords.length; i++) {
@@ -586,15 +593,15 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(ip.nik);
     if (!txNik) continue;
 
-    const isKnownFarmerInScope = bucketsByNik.has(txNik);
-    if (!isKnownFarmerInScope) {
-      if (targetKecKey) {
-        const txKecKey = cleanKecamatanKey(ip.kecamatan);
-        const txKiosKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
-        if (txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
-          continue;
-        }
-      } else {
+    // Isolasi per kecamatan: jika sedang memonitor targetKecamatan tertentu,
+    // pastikan transaksi ini memang terjadi di kecamatan/kios kecamatan ini.
+    if (targetKecKey) {
+      const txKecKey = cleanKecamatanKey(ip.kecamatan);
+      const txKiosKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
+      if (txKecKey && txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
+        continue;
+      }
+      if (!txKecKey && (ip.namaKios || ip.kodeKios) && !kecKiosKeys.has(txKiosKey)) {
         continue;
       }
     }
@@ -602,7 +609,7 @@ export function computeKecamatanMonitoringData(
     const bucket = getOrCreateIdentityBucket(txNik, ip.kodeKios, ip.namaKios, false, {
       namaPetani: ip.namaPetani,
       kabupaten: ip.kabupaten,
-      kecamatan: ip.kecamatan,
+      kecamatan: ip.kecamatan || selectedKecamatan,
       poktan: ip.poktan,
     });
 
