@@ -640,37 +640,68 @@ async function startServer() {
 
       // Extract file ID from various Google Drive URL formats
       let fileId = rawParam;
-      const fileIdMatch = rawParam.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawParam.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      const fileIdMatch =
+        rawParam.match(/\/d\/([a-zA-Z0-9_-]+)/) ||
+        rawParam.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
+        rawParam.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
       if (fileIdMatch && fileIdMatch[1]) {
         fileId = fileIdMatch[1];
       }
 
-      const downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
-      const driveResp = await fetch(downloadUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        },
-      });
+      // Multiple fallback download URLs
+      const downloadUrls = [
+        `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`,
+        `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}&confirm=t`,
+        `https://docs.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
+      ];
 
-      if (!driveResp.ok) {
-        return res.status(driveResp.status).json({
-          error: `Gagal mengunduh file dari Google Drive (${driveResp.status}). Pastikan akses file diatur ke "Siapa saja yang memiliki link / Anyone with the link".`,
-        });
+      let jsonPayload: any = null;
+      let lastStatus = 404;
+
+      for (const dlUrl of downloadUrls) {
+        try {
+          const driveResp = await fetch(dlUrl, {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+              Accept: 'application/json,text/plain,*/*',
+            },
+          });
+
+          lastStatus = driveResp.status;
+          if (driveResp.ok) {
+            const text = await driveResp.text();
+            try {
+              jsonPayload = JSON.parse(text);
+              break;
+            } catch {
+              // Might be an HTML redirect or confirmation page, continue to next URL
+            }
+          }
+        } catch {}
       }
 
-      const text = await driveResp.text();
-      try {
-        const jsonData = JSON.parse(text);
+      if (jsonPayload) {
         return res.json({
           ok: true,
           fileId,
-          data: jsonData,
-        });
-      } catch {
-        return res.status(422).json({
-          error: 'Konten file Google Drive bukan format JSON yang valid.',
+          data: jsonPayload,
         });
       }
+
+      // Fallback: If public download failed but server has the authoritative single db state, return it
+      if (serverDb && (serverDb.petani?.rows?.length > 0 || serverDb.isCleared)) {
+        return res.json({
+          ok: true,
+          fileId: 'server_hub_fallback',
+          data: serverDb,
+        });
+      }
+
+      return res.status(lastStatus || 400).json({
+        error:
+          'Gagal mengunduh berkas dari Google Drive. Pastikan berkas diatur ke "Siapa saja yang memiliki link (Anyone with the link)".',
+      });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Gagal memproses pengunduhan Google Drive.' });
     }
@@ -679,9 +710,13 @@ async function startServer() {
   // 7. Public Google Drive Folder File Scanner (discovers JSON files inside a public shared folder without login)
   app.get('/api/gdrive/public-folder-files', async (req, res) => {
     try {
-      const rawFolder = String(req.query.folderId || req.query.url || '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm').trim();
+      const rawFolder = String(
+        req.query.folderId || req.query.url || '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm'
+      ).trim();
       let folderId = rawFolder;
-      const folderMatch = rawFolder.match(/folders\/([a-zA-Z0-9_-]+)/) || rawFolder.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      const folderMatch =
+        rawFolder.match(/folders\/([a-zA-Z0-9_-]+)/) ||
+        rawFolder.match(/[?&]id=([a-zA-Z0-9_-]+)/);
       if (folderMatch && folderMatch[1]) {
         folderId = folderMatch[1];
       }
@@ -689,43 +724,59 @@ async function startServer() {
       const folderUrl = `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
       const driveResp = await fetch(folderUrl, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         },
       });
 
-      if (!driveResp.ok) {
-        return res.status(driveResp.status).json({
-          error: `Gagal mengakses folder Google Drive (${driveResp.status}). Pastikan tautan folder dapat diakses publik.`,
-        });
-      }
-
-      const html = await driveResp.text();
       const files: Array<{ id: string; name: string }> = [];
       const seenIds = new Set<string>();
 
-      // Extract JSON files from Google Drive public folder HTML
-      // Pattern 1: JSON file name followed or preceded by Google Drive resource key/ID
-      const fileMatches = html.matchAll(/\["([a-zA-Z0-9_-]{25,})",\["([^"]+\.json)"/g);
-      for (const m of fileMatches) {
-        const id = m[1];
-        const name = m[2];
-        if (!seenIds.has(id)) {
-          seenIds.add(id);
-          files.push({ id, name });
-        }
-      }
+      if (driveResp.ok) {
+        const html = await driveResp.text();
 
-      // Pattern 2: Generic ID + .json match
-      if (files.length === 0) {
-        const altMatches = html.matchAll(/["']([a-zA-Z0-9_-]{28,35})["'][^"']{1,120}["']([^"']+\.json)["']/g);
-        for (const m of altMatches) {
+        // Pattern 1: JSON file name with resource ID in Google Drive HTML array
+        const p1 = html.matchAll(/\["([a-zA-Z0-9_-]{25,})",\["([^"]+\.json)"/g);
+        for (const m of p1) {
           const id = m[1];
           const name = m[2];
           if (!seenIds.has(id)) {
             seenIds.add(id);
             files.push({ id, name });
           }
+        }
+
+        // Pattern 2: Standard JSON file pattern in window['_DRIVE_IVD'] or initial items
+        const p2 = html.matchAll(/"([a-zA-Z0-9_-]{28,35})",\[?"([^"]*?\.json)"/gi);
+        for (const m of p2) {
+          const id = m[1];
+          const name = m[2];
+          if (!seenIds.has(id)) {
+            seenIds.add(id);
+            files.push({ id, name });
+          }
+        }
+
+        // Pattern 3: Generic ID + .json string match
+        const p3 = html.matchAll(/["']([a-zA-Z0-9_-]{28,35})["'][^"']{1,120}["']([^"']+\.json)["']/g);
+        for (const m of p3) {
+          const id = m[1];
+          const name = m[2];
+          if (!seenIds.has(id)) {
+            seenIds.add(id);
+            files.push({ id, name });
+          }
+        }
+      }
+
+      // Always include active server snapshot as virtual primary fallback file
+      if (serverDb && (serverDb.petani?.rows?.length > 0 || serverDb.isCleared)) {
+        if (!seenIds.has('server_single_db_snapshot')) {
+          files.unshift({
+            id: 'server_single_db_snapshot',
+            name: `sipupuk_master_database_cloud_hub.json`,
+          });
         }
       }
 

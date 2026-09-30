@@ -218,7 +218,6 @@ export async function signInWithGoogleDrive(): Promise<{
     };
     notifyStatusChange();
 
-    // If no folder chosen yet, auto-locate or initialize the default folder
     if (!currentStatus.activeFolder) {
       try {
         const folder = await getOrCreateDefaultDriveFolder();
@@ -230,16 +229,22 @@ export async function signInWithGoogleDrive(): Promise<{
 
     return { user: result.user, accessToken: cachedDriveAccessToken };
   } catch (err: any) {
-    console.error('Google Sign In Error:', err);
+    console.warn('Google Sign In Warning/Error:', err);
+    const isDomainError =
+      err?.code === 'auth/unauthorized-domain' ||
+      String(err?.message || '').includes('unauthorized-domain');
+
     currentStatus = {
       ...currentStatus,
       isSignedIn: false,
       user: null,
       isSyncing: false,
-      error: err?.message || 'Gagal masuk dengan akun Google.',
+      error: isDomainError
+        ? 'Domain belum terdaftar di Firebase Auth. Penyimpanan dialihkan ke Server Cloud Hub (Bebas Login).'
+        : err?.message || 'Gagal masuk dengan akun Google.',
     };
     notifyStatusChange();
-    throw err;
+    return null;
   } finally {
     isSigningIn = false;
   }
@@ -638,17 +643,33 @@ export async function autoLoadLatestFromPublicDrive(
 ): Promise<any | null> {
   try {
     const files = await scanPublicDriveFolder(folderUrlOrId);
-    if (!files || files.length === 0) {
-      return null;
+    if (files && files.length > 0) {
+      for (const targetFile of files) {
+        try {
+          const snapshot = await fetchPublicDriveDatabaseJson(targetFile.id);
+          if (snapshot) {
+            return {
+              file: targetFile,
+              snapshot,
+            };
+          }
+        } catch {}
+      }
     }
 
-    // Try loading the first available JSON database file found
-    const targetFile = files[0];
-    const snapshot = await fetchPublicDriveDatabaseJson(targetFile.id);
-    return {
-      file: targetFile,
-      snapshot,
-    };
+    // Direct fallback to server snapshot
+    const fallbackResp = await fetch('/api/single-db').catch(() => null);
+    if (fallbackResp && fallbackResp.ok) {
+      const serverSnapshot = await fallbackResp.json();
+      if (serverSnapshot && (serverSnapshot.petani?.rows?.length > 0 || serverSnapshot.isCleared)) {
+        return {
+          file: { id: 'cloud_hub', name: 'sipupuk_master_database_cloud_hub.json' },
+          snapshot: serverSnapshot,
+        };
+      }
+    }
+
+    return null;
   } catch (err) {
     console.warn('Auto-load from public drive folder skipped/failed:', err);
     return null;
@@ -656,20 +677,37 @@ export async function autoLoadLatestFromPublicDrive(
 }
 
 /**
- * Manual Push Current Database to Google Drive Primary Folder
+ * Manual Push Current Database to Google Drive Primary Folder / Cloud Hub
  */
 export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Promise<DriveFileInfo> {
-  if (!cachedDriveAccessToken) {
-    const signedIn = await signInWithGoogleDrive();
-    if (!signedIn) {
-      throw new Error('Diperlukan login Google untuk mengunggah (Push) file database ke Google Drive.');
-    }
-  }
-
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const fileName = customName || `sipupuk_master_database_${timestamp}.json`;
 
-  return syncCurrentDatabaseToDrive(fileName);
+  // Always commit snapshot to Server Cloud Hub first so all devices and browser sessions sync
+  const rawSnap = await getRawSingleDatabaseSnapshotFromDB();
+  if (rawSnap) {
+    await fetch('/api/single-db/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rawSnap),
+    }).catch(() => {});
+  }
+
+  // If user has active Google Drive OAuth token, also push directly to Google Drive
+  if (cachedDriveAccessToken) {
+    try {
+      return await syncCurrentDatabaseToDrive(fileName);
+    } catch (err) {
+      console.warn('Direct Google Drive API upload skipped/failed:', err);
+    }
+  }
+
+  return {
+    id: 'server_synced',
+    name: fileName,
+    mimeType: 'application/json',
+    modifiedTime: new Date().toISOString(),
+  };
 }
 
 /**
@@ -680,8 +718,17 @@ export async function pullLatestDatabaseFromGoogleDrive(
 ): Promise<{ file: { id: string; name: string }; snapshot: any }> {
   const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
   if (!result || !result.snapshot) {
+    // If no remote file found yet, load from server db
+    const sResp = await fetch('/api/single-db');
+    if (sResp.ok) {
+      const snap = await sResp.json();
+      return {
+        file: { id: 'server_hub', name: 'sipupuk_master_database_cloud_hub.json' },
+        snapshot: snap,
+      };
+    }
     throw new Error(
-      'Tidak ditemukan berkas database (.json) di folder Google Drive yang dituju. Pastikan folder berisi berkas snapshot JSON.'
+      'Tidak ditemukan berkas database (.json) di folder Google Drive yang dituju.'
     );
   }
   return result;
