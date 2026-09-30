@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Menu,
   Bell,
@@ -14,9 +14,17 @@ import {
   ChevronDown,
   Lock,
   HardDrive,
+  Flame,
+  RefreshCw,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
+import {
+  isFirestoreAutoSyncEnabled,
+  setFirestoreAutoSyncEnabled,
+  subscribeFirestoreSyncMode,
+  forceSyncToFirestore,
+} from '../utils/firebaseService';
 
 interface HeaderBarProps {
   activeTab: ActiveTab;
@@ -32,6 +40,7 @@ interface HeaderBarProps {
   isSyncing?: boolean;
   isCloudConnected?: boolean;
   onOpenGoogleDriveModal?: () => void;
+  showToast?: (msg: string) => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -48,7 +57,41 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   isSyncing = false,
   isCloudConnected = true,
   onOpenGoogleDriveModal,
+  showToast,
 }) => {
+  const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeFirestoreSyncMode((enabled) => {
+      setFirestoreAutoSync(enabled);
+    });
+    return unsub;
+  }, []);
+
+  const handleToggleFirestoreSync = () => {
+    const nextVal = !firestoreAutoSync;
+    setFirestoreAutoSync(nextVal);
+    setFirestoreAutoSyncEnabled(nextVal);
+    showToast?.(
+      nextVal
+        ? 'Auto-Sync Firestore diaktifkan.'
+        : 'Firestore dialihkan ke Manual. Database utama aktif di Google Drive.'
+    );
+  };
+
+  const handleManualSync = async () => {
+    setIsManualSyncing(true);
+    try {
+      await forceSyncToFirestore();
+      showToast?.('Sinkronisasi manual ke Firestore Firebase berhasil!');
+    } catch (err: any) {
+      showToast?.(err?.message || 'Gagal sinkron manual ke Firestore.');
+    } finally {
+      setIsManualSyncing(false);
+    }
+  };
+
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
   const isSuperAdminOrMulti = isGlobalAdmin || allowedKabs.length > 1;
@@ -187,21 +230,36 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </button>
         )}
 
-        {/* Automatic Real-Time Single Database Sync Status Indicator */}
-        <div
-          className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition ${
-            isSyncing
-              ? 'bg-amber-50 border-amber-200 text-amber-800'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-          }`}
-          title="Sinkronisasi 1-Tahap Single Database (Lokal + Firebase Cloud)"
-        >
+        {/* Firestore Firebase Sync Controller Badge (Default: Manual) */}
+        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px]">
           <span
             className={`w-2 h-2 rounded-full ${
-              isSyncing ? 'bg-amber-500 animate-ping' : 'bg-emerald-500 animate-pulse'
+              firestoreAutoSync ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
             }`}
           />
-          <span>{isSyncing ? 'Sync Single DB...' : 'Single DB • Auto-Sync'}</span>
+          <button
+            type="button"
+            onClick={handleToggleFirestoreSync}
+            className="font-bold text-slate-700 hover:text-slate-900 cursor-pointer flex items-center gap-1"
+            title="Klik untuk mengubah mode Sinkronisasi Firestore (Otomatis / Manual)"
+          >
+            <span>Firestore:</span>
+            <span className={firestoreAutoSync ? 'text-emerald-700 font-extrabold' : 'text-amber-800 font-extrabold'}>
+              {firestoreAutoSync ? 'Auto' : 'Manual'}
+            </span>
+          </button>
+          {!firestoreAutoSync && (
+            <button
+              type="button"
+              onClick={handleManualSync}
+              disabled={isManualSyncing}
+              className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-200/80 hover:bg-amber-300 text-amber-900 font-extrabold text-[10px] flex items-center gap-1 transition cursor-pointer"
+              title="Sinkronkan data saat ini ke Firestore sekarang"
+            >
+              <RefreshCw className={`w-2.5 h-2.5 ${isManualSyncing ? 'animate-spin' : ''}`} />
+              <span>Sinkron</span>
+            </button>
+          )}
         </div>
 
         {/* Active Kabupaten Badge / Switcher */}

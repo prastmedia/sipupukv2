@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Database,
   Download,
@@ -16,12 +16,21 @@ import {
   X,
   RefreshCw,
   Info,
+  Flame,
+  Globe,
+  Sliders,
 } from 'lucide-react';
 import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
 import { exportMasterDataToExcel } from '../utils/excelHandler';
 import { RegisteredWilayah } from '../utils/wilayahUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import {
+  isFirestoreAutoSyncEnabled,
+  setFirestoreAutoSyncEnabled,
+  subscribeFirestoreSyncMode,
+  forceSyncToFirestore,
+} from '../utils/firebaseService';
 
 interface DatabaseManagementViewProps {
   records: PetaniRecord[];
@@ -65,6 +74,39 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   isCloudConnected = true,
   onOpenGoogleDriveModal,
 }) => {
+  // Firestore Sync Mode State (Default: false / Manual)
+  const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
+  const [isManualSyncingFirestore, setIsManualSyncingFirestore] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeFirestoreSyncMode((enabled) => {
+      setFirestoreAutoSync(enabled);
+    });
+    return unsub;
+  }, []);
+
+  const handleToggleFirestoreSync = () => {
+    const nextVal = !firestoreAutoSync;
+    setFirestoreAutoSync(nextVal);
+    setFirestoreAutoSyncEnabled(nextVal);
+    showToast(
+      nextVal
+        ? 'Sinkronisasi Otomatis Firestore Firebase diaktifkan.'
+        : 'Sinkronisasi Firestore Firebase dialihkan ke mode MANUAL. Database utama aktif di Google Drive.'
+    );
+  };
+
+  const handleManualSyncFirestore = async () => {
+    setIsManualSyncingFirestore(true);
+    try {
+      await forceSyncToFirestore();
+      showToast('Database berhasil disinkronkan secara manual ke Firestore Firebase!');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menyinkronkan ke Firestore Firebase.');
+    } finally {
+      setIsManualSyncingFirestore(false);
+    }
+  };
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [deleteSafetyInput, setDeleteSafetyInput] = useState('');
@@ -281,6 +323,73 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
             <span>Kelola Google Drive</span>
           </button>
         )}
+      </div>
+
+      {/* Firestore Firebase Sync Controller Card (Default: Manual) */}
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black text-slate-900">
+                  Sinkronisasi Firestore Firebase
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                    firestoreAutoSync
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-900 border border-amber-200'
+                  }`}
+                >
+                  {firestoreAutoSync ? 'Otomatis (Aktif)' : 'Manual (Default)'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed">
+                Penyimpanan database utama telah dialihkan ke <strong>Google Drive secara direct &amp; otomatis</strong>. Anda dapat mengaktifkan sinkronisasi Firestore otomatis jika diperlukan atau menekan tombol sinkron manual di bawah ini.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
+            <div className="flex items-center gap-2 bg-slate-50 p-2 px-3 rounded-xl border border-slate-200">
+              <span className="text-xs font-bold text-slate-700">Auto-Sync Firestore:</span>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={firestoreAutoSync}
+                  onChange={handleToggleFirestoreSync}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Manual Action & Guidance */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
+          <div className="flex items-center gap-2 text-slate-600">
+            <Info className="w-4 h-4 text-slate-400 shrink-0" />
+            <span>
+              {firestoreAutoSync
+                ? 'Mode Otomatis Aktif: Setiap perubahan data e-RDKK & transaksi akan otomatis dikirim ke Firestore Firebase.'
+                : 'Mode Manual Aktif: Sistem menghemat kuota Firestore. Tekan tombol di samping untuk menyinkronkan data ke Firestore secara manual.'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleManualSyncFirestore}
+            disabled={isManualSyncingFirestore}
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer shrink-0 self-stretch sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isManualSyncingFirestore ? 'animate-spin' : ''}`} />
+            <span>{isManualSyncingFirestore ? 'Menyinkronkan...' : 'Sinkronkan ke Firestore Sekarang'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Database Storage Metrics Overview */}

@@ -114,6 +114,45 @@ export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).
 const PENDING_CLOUD_SYNC_KEY = 'sipupuk_pending_cloud_sync_v4';
 const WRITE_QUOTA_CIRCUIT_KEY = 'sipupuk_write_quota_day_v4';
 const CLOUD_PACK_CACHE_IDB_KEY = 'single_db_cloud_packs_v4';
+const FIRESTORE_AUTO_SYNC_KEY = 'sipupuk_firestore_auto_sync_enabled';
+
+const firestoreSyncModeListeners = new Set<(enabled: boolean) => void>();
+
+/**
+ * Check if Firestore auto sync is active.
+ * DEFAULT: FALSE (Manual Sinkron) as storage is directly transferred to Google Drive.
+ */
+export function isFirestoreAutoSyncEnabled(): boolean {
+  try {
+    if (typeof window !== 'undefined') {
+      const val = localStorage.getItem(FIRESTORE_AUTO_SYNC_KEY);
+      if (val === null) return false; // Default is MANUAL (false)
+      return val === 'true';
+    }
+  } catch {}
+  return false;
+}
+
+export function setFirestoreAutoSyncEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(FIRESTORE_AUTO_SYNC_KEY, String(enabled));
+      firestoreSyncModeListeners.forEach((cb) => {
+        try {
+          cb(enabled);
+        } catch {}
+      });
+    }
+  } catch {}
+}
+
+export function subscribeFirestoreSyncMode(cb: (enabled: boolean) => void): () => void {
+  firestoreSyncModeListeners.add(cb);
+  cb(isFirestoreAutoSyncEnabled());
+  return () => {
+    firestoreSyncModeListeners.delete(cb);
+  };
+}
 
 function getCurrentUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
@@ -501,7 +540,7 @@ async function commitSingleDatabaseToCloud(payload: {
   usersList: UserAccount[];
   deletedUsernames: string[];
   isCleared: boolean;
-}): Promise<void> {
+}, forceFirestore: boolean = false): Promise<void> {
   await ensurePackCacheLoaded();
 
   const cleanWilayah = payload.isCleared
@@ -598,7 +637,12 @@ async function commitSingleDatabaseToCloud(payload: {
     }).catch(() => {});
   }
 
-  // 3. Also sync to Firestore `sipupuk_meta/state` if daily write quota is available
+  // 3. Sync to Firestore `sipupuk_meta/state` only if Auto-Sync is ON or explicitly Forced
+  if (!isFirestoreAutoSyncEnabled() && !forceFirestore) {
+    notifySyncStatus(false, true, 'Firestore: Manual (Tersimpan Lokal & Hub)');
+    return;
+  }
+
   if (isWriteQuotaCircuitOpen()) {
     markPendingCloudSync(true);
     return;
@@ -808,32 +852,66 @@ export async function syncIpubersToCloud(
   });
 }
 
-export async function syncFullStateToCloud(payload: {
-  records: PetaniRecord[];
-  wilayahList: RegisteredWilayah[];
-  desaList: RegisteredDesa[];
-  kartuTaniRecords: TransaksiKartuTani[];
-  ipubersRecords: TransaksiIpubers[];
-  usersList: UserAccount[];
-  deletedUsernames?: string[];
-  isCleared?: boolean;
-}): Promise<void> {
+export async function syncFullStateToCloud(
+  payload: {
+    records: PetaniRecord[];
+    wilayahList: RegisteredWilayah[];
+    desaList: RegisteredDesa[];
+    kartuTaniRecords: TransaksiKartuTani[];
+    ipubersRecords: TransaksiIpubers[];
+    usersList: UserAccount[];
+    deletedUsernames?: string[];
+    isCleared?: boolean;
+  },
+  forceFirestore: boolean = false
+): Promise<void> {
   return enqueueCloudWrite(async () => {
     try {
-      await commitSingleDatabaseToCloud({
-        records: payload.records,
-        wilayahList: payload.wilayahList,
-        desaList: payload.desaList,
-        kartuTaniRecords: payload.kartuTaniRecords,
-        ipubersRecords: payload.ipubersRecords,
-        usersList: payload.usersList,
-        deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
-        isCleared: Boolean(payload.isCleared),
-      });
+      await commitSingleDatabaseToCloud(
+        {
+          records: payload.records,
+          wilayahList: payload.wilayahList,
+          desaList: payload.desaList,
+          kartuTaniRecords: payload.kartuTaniRecords,
+          ipubersRecords: payload.ipubersRecords,
+          usersList: payload.usersList,
+          deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
+          isCleared: Boolean(payload.isCleared),
+        },
+        forceFirestore
+      );
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `${COL_META}/${DOC_META_STATE}`);
     }
   });
+}
+
+/**
+ * Manual Force Sync to Firestore (pushed on-demand when auto-sync is OFF/Manual)
+ */
+export async function forceSyncToFirestore(): Promise<void> {
+  const [records, kt, ip, wilayah, desa, users] = await Promise.all([
+    getStoredMasterRecords() || [],
+    getStoredTransaksiKartuTani() || [],
+    getStoredTransaksiIpubers() || [],
+    getStoredWilayahList() || [],
+    getStoredDesaList() || [],
+    getStoredUsers() || [],
+  ]);
+
+  await syncFullStateToCloud(
+    {
+      records,
+      wilayahList: wilayah,
+      desaList: desa,
+      kartuTaniRecords: kt,
+      ipubersRecords: ip,
+      usersList: deduplicateUsers(users),
+      deletedUsernames: getDeletedUsernames(),
+      isCleared: isDatabaseCleared(),
+    },
+    true
+  );
 }
 
 // ==================== CROSS-DEVICE SINGLE DATABASE RECONCILIATION & STREAM ====================

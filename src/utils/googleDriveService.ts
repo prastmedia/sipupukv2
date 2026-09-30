@@ -33,10 +33,30 @@ const DRIVE_FOLDER_ID_KEY = 'sipupuk_gdrive_active_folder_id';
 const DRIVE_FOLDER_NAME_KEY = 'sipupuk_gdrive_active_folder_name';
 const DRIVE_AUTO_SYNC_ENABLED_KEY = 'sipupuk_gdrive_auto_sync_enabled';
 const DRIVE_LAST_SYNC_TIME_KEY = 'sipupuk_gdrive_last_sync_time';
+const DRIVE_AUTO_LOAD_ON_LOGIN_KEY = 'sipupuk_gdrive_auto_load_on_login';
 
 export const DESIGNATED_DRIVE_FOLDER_ID = '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm';
 export const DESIGNATED_DRIVE_FOLDER_NAME = 'SiPupuk Database Pusat';
-export const DESIGNATED_DRIVE_FOLDER_LINK = 'https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=drive_link';
+export const DESIGNATED_DRIVE_FOLDER_LINK = 'https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=sharing';
+
+export function getAutoLoadOnLogin(): boolean {
+  try {
+    if (typeof window !== 'undefined') {
+      const val = localStorage.getItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY);
+      if (val === null) return true; // Default to TRUE so every login automatically pulls latest
+      return val === 'true';
+    }
+  } catch {}
+  return true;
+}
+
+export function setAutoLoadOnLogin(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY, String(enabled));
+    }
+  } catch {}
+}
 
 export interface DriveFolderInfo {
   id: string;
@@ -502,22 +522,43 @@ export async function uploadDatabaseJsonToDrive(
  * Read and Parse JSON Database from Google Drive file
  */
 export async function downloadDatabaseJsonFromDrive(fileId: string): Promise<any> {
-  if (!cachedDriveAccessToken) {
-    throw new Error('Belum terhubung ke Google Drive.');
+  if (cachedDriveAccessToken) {
+    try {
+      const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+      const resp = await fetch(downloadUrl, {
+        headers: {
+          Authorization: `Bearer ${cachedDriveAccessToken}`,
+        },
+      });
+
+      if (resp.ok) {
+        return resp.json();
+      }
+    } catch {}
   }
 
-  const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
-  const resp = await fetch(downloadUrl, {
-    headers: {
-      Authorization: `Bearer ${cachedDriveAccessToken}`,
-    },
-  });
+  // Direct public proxy fallback (works without OAuth login if file is shared)
+  return fetchPublicDriveDatabaseJson(fileId);
+}
 
-  if (!resp.ok) {
-    throw new Error(`Gagal mengunduh file dari Google Drive (${resp.status}): ${await resp.text()}`);
+/**
+ * Direct public Google Drive JSON reader (Works on ANY device without requiring Google login)
+ */
+export async function fetchPublicDriveDatabaseJson(fileIdOrUrl: string): Promise<any> {
+  const cleanInput = (fileIdOrUrl || '').trim();
+  if (!cleanInput) {
+    throw new Error('Masukkan Link atau ID File Google Drive terlebih dahulu.');
   }
 
-  return resp.json();
+  const endpoint = `/api/gdrive/download?url=${encodeURIComponent(cleanInput)}`;
+  const resp = await fetch(endpoint);
+  const json = await resp.json();
+
+  if (!resp.ok || !json.ok) {
+    throw new Error(json?.error || 'Gagal mengunduh berkas database dari Google Drive.');
+  }
+
+  return json.data;
 }
 
 /**
@@ -568,5 +609,48 @@ export async function syncCurrentDatabaseToDrive(customFileName?: string): Promi
     };
     notifyStatusChange();
     throw err;
+  }
+}
+
+/**
+ * Scan a public Google Drive folder for JSON files without requiring login
+ */
+export async function scanPublicDriveFolder(
+  folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
+): Promise<Array<{ id: string; name: string }>> {
+  try {
+    const res = await fetch(`/api/gdrive/public-folder-files?folderId=${encodeURIComponent(folderUrlOrId)}`);
+    const data = await res.json();
+    if (res.ok && data.ok && Array.isArray(data.files)) {
+      return data.files;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Automatically fetch and load the newest JSON snapshot file from the designated public Google Drive folder
+ */
+export async function autoLoadLatestFromPublicDrive(
+  folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
+): Promise<any | null> {
+  try {
+    const files = await scanPublicDriveFolder(folderUrlOrId);
+    if (!files || files.length === 0) {
+      return null;
+    }
+
+    // Try loading the first available JSON database file found
+    const targetFile = files[0];
+    const snapshot = await fetchPublicDriveDatabaseJson(targetFile.id);
+    return {
+      file: targetFile,
+      snapshot,
+    };
+  } catch (err) {
+    console.warn('Auto-load from public drive folder skipped/failed:', err);
+    return null;
   }
 }

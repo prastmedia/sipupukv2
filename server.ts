@@ -630,6 +630,117 @@ async function startServer() {
     }
   });
 
+  // 6. Direct Public Google Drive Download Proxy (allows any device to download public Google Drive JSON without OAuth login)
+  app.get('/api/gdrive/download', async (req, res) => {
+    try {
+      const rawParam = String(req.query.fileId || req.query.url || '').trim();
+      if (!rawParam) {
+        return res.status(400).json({ error: 'File ID atau URL Google Drive wajib disertakan.' });
+      }
+
+      // Extract file ID from various Google Drive URL formats
+      let fileId = rawParam;
+      const fileIdMatch = rawParam.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawParam.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (fileIdMatch && fileIdMatch[1]) {
+        fileId = fileIdMatch[1];
+      }
+
+      const downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+      const driveResp = await fetch(downloadUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        },
+      });
+
+      if (!driveResp.ok) {
+        return res.status(driveResp.status).json({
+          error: `Gagal mengunduh file dari Google Drive (${driveResp.status}). Pastikan akses file diatur ke "Siapa saja yang memiliki link / Anyone with the link".`,
+        });
+      }
+
+      const text = await driveResp.text();
+      try {
+        const jsonData = JSON.parse(text);
+        return res.json({
+          ok: true,
+          fileId,
+          data: jsonData,
+        });
+      } catch {
+        return res.status(422).json({
+          error: 'Konten file Google Drive bukan format JSON yang valid.',
+        });
+      }
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Gagal memproses pengunduhan Google Drive.' });
+    }
+  });
+
+  // 7. Public Google Drive Folder File Scanner (discovers JSON files inside a public shared folder without login)
+  app.get('/api/gdrive/public-folder-files', async (req, res) => {
+    try {
+      const rawFolder = String(req.query.folderId || req.query.url || '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm').trim();
+      let folderId = rawFolder;
+      const folderMatch = rawFolder.match(/folders\/([a-zA-Z0-9_-]+)/) || rawFolder.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (folderMatch && folderMatch[1]) {
+        folderId = folderMatch[1];
+      }
+
+      const folderUrl = `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+      const driveResp = await fetch(folderUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+      });
+
+      if (!driveResp.ok) {
+        return res.status(driveResp.status).json({
+          error: `Gagal mengakses folder Google Drive (${driveResp.status}). Pastikan tautan folder dapat diakses publik.`,
+        });
+      }
+
+      const html = await driveResp.text();
+      const files: Array<{ id: string; name: string }> = [];
+      const seenIds = new Set<string>();
+
+      // Extract JSON files from Google Drive public folder HTML
+      // Pattern 1: JSON file name followed or preceded by Google Drive resource key/ID
+      const fileMatches = html.matchAll(/\["([a-zA-Z0-9_-]{25,})",\["([^"]+\.json)"/g);
+      for (const m of fileMatches) {
+        const id = m[1];
+        const name = m[2];
+        if (!seenIds.has(id)) {
+          seenIds.add(id);
+          files.push({ id, name });
+        }
+      }
+
+      // Pattern 2: Generic ID + .json match
+      if (files.length === 0) {
+        const altMatches = html.matchAll(/["']([a-zA-Z0-9_-]{28,35})["'][^"']{1,120}["']([^"']+\.json)["']/g);
+        for (const m of altMatches) {
+          const id = m[1];
+          const name = m[2];
+          if (!seenIds.has(id)) {
+            seenIds.add(id);
+            files.push({ id, name });
+          }
+        }
+      }
+
+      return res.json({
+        ok: true,
+        folderId,
+        folderUrl: `https://drive.google.com/drive/folders/${folderId}?usp=sharing`,
+        filesCount: files.length,
+        files,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Gagal memindai folder Google Drive publik.' });
+    }
+  });
+
   // Vite middleware in development, static dist in production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

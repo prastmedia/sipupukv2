@@ -110,6 +110,8 @@ import {
   initGoogleDriveAuth,
   getGoogleDriveStatus,
   syncCurrentDatabaseToDrive,
+  getAutoLoadOnLogin,
+  autoLoadLatestFromPublicDrive,
 } from './utils/googleDriveService';
 import { LogOut } from 'lucide-react';
 
@@ -1464,6 +1466,17 @@ export default function App() {
       setSelectedKabupaten(user.activeKabupaten);
     }
     showToast(`Selamat datang, ${user.namaLengkap}! Akses: ${user.activeKabupaten || 'Semua Wilayah'}`);
+
+    // Auto-check and load latest database from primary Google Drive folder if enabled
+    if (getAutoLoadOnLogin()) {
+      autoLoadLatestFromPublicDrive()
+        .then((res) => {
+          if (res && res.snapshot) {
+            handleApplyGoogleDriveSnapshot(res.snapshot).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleLogout = () => {
@@ -1561,6 +1574,7 @@ export default function App() {
           isSyncing={isSyncing}
           isCloudConnected={isCloudConnected}
           onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
+          showToast={showToast}
         />
 
         {/* Main Content Area */}
