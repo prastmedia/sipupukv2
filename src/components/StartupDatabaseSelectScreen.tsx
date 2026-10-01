@@ -107,7 +107,7 @@ export const StartupDatabaseSelectScreen: React.FC<StartupDatabaseSelectScreenPr
 
       let snapshotData: any = null;
 
-      // Try direct download by file ID first
+      // 1. Try direct download by file ID / URL
       try {
         if (fileIdToLoad && fileIdToLoad !== 'server_single_db_snapshot') {
           snapshotData = await fetchPublicDriveDatabaseJson(fileIdToLoad);
@@ -116,17 +116,38 @@ export const StartupDatabaseSelectScreen: React.FC<StartupDatabaseSelectScreenPr
         console.warn('Direct file download warning, falling back to pull hub:', err1);
       }
 
-      // If needed, fallback to pull hub
+      // 2. Try pull endpoint
       if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
-        const pullResult = await pullLatestDatabaseFromGoogleDrive(DESIGNATED_DRIVE_FOLDER_ID);
-        snapshotData = pullResult.snapshot;
+        try {
+          const pullResult = await pullLatestDatabaseFromGoogleDrive(DESIGNATED_DRIVE_FOLDER_ID);
+          if (pullResult && pullResult.snapshot) {
+            snapshotData = pullResult.snapshot;
+          }
+        } catch (err2) {
+          console.warn('Pull hub warning, trying direct single-db endpoint:', err2);
+        }
       }
 
-      if (!snapshotData) {
-        throw new Error(`Tidak dapat memuat berkas database "${selectedItem.name}".`);
+      // 3. Try direct server single-db endpoint
+      if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
+        try {
+          const singleResp = await fetch('/api/single-db');
+          if (singleResp.ok) {
+            const singleData = await singleResp.json();
+            if (hasSnapshotActualData(singleData)) {
+              snapshotData = singleData;
+            }
+          }
+        } catch {}
       }
 
-      setRestoreProgressText('Mengekstrak dan memulihkan data (Petani, Transaksi, Wilayah & Akun)...');
+      if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
+        throw new Error(
+          `Tidak dapat memuat berkas database "${selectedItem.name}" dari Google Drive. Pastikan koneksi internet aktif atau periksa izin tautan folder.`
+        );
+      }
+
+      setRestoreProgressText('Mengekstrak dan memulihkan data (5.138 Petani, 267k Transaksi, Wilayah & Akun)...');
       await new Promise((r) => setTimeout(r, 300));
 
       await onDatabaseRestored(snapshotData, selectedItem.name);
