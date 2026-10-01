@@ -1,0 +1,96 @@
+{
+  "v": 4,
+  "dbChecksum": "compiled_baseline_v4",
+  "updatedAt": 1790870808284,
+  "deviceId": "compiled_default",
+  "isCleared": false,
+  "wilayahList": [
+    {
+      "namaKabupaten": "Kabupaten Karawang",
+      "namaKecamatan": "Rawamerta"
+    },
+    {
+      "namaKabupaten": "Kabupaten Karawang",
+      "namaKecamatan": "Kutawaluya"
+    },
+    {
+      "namaKabupaten": "Kabupaten Karawang",
+      "namaKecamatan": "Pedes"
+    },
+    {
+      "namaKabupaten": "Kabupaten Karawang",
+      "namaKecamatan": "Cibuaya"
+    },
+    {
+      "namaKabupaten": "Kabupaten Karawang",
+      "namaKecamatan": "Pacing"
+    },
+    {
+      "namaKabupaten": "Kabupaten Klaten",
+      "namaKecamatan": "Klaten Selatan"
+    },
+    {
+      "namaKabupaten": "Kabupaten Klaten",
+      "namaKecamatan": "Cawas"
+    },
+    {
+      "namaKabupaten": "Kabupaten Klaten",
+      "namaKecamatan": "Delanggu"
+    }
+  ],
+  "usersList": [
+    {
+      "id": "user_super_admin",
+      "username": "pihc_klt",
+      "password": "123",
+      "role": "super_admin",
+      "assignedKabupaten": [
+        "ALL"
+      ],
+      "activeKabupaten": "ALL",
+      "wilayahTugas": "Global / Semua Kabupaten",
+      "permissions": {
+        "canManageUsers": true,
+        "canManageWilayah": true,
+        "canManageDatabase": true
+      }
+    },
+    {
+      "id": "user_admin_karawang",
+      "username": "admin_krw",
+      "password": "123",
+      "role": "admin",
+      "assignedKabupaten": [
+        "Kabupaten Karawang"
+      ],
+      "activeKabupaten": "Kabupaten Karawang",
+      "wilayahTugas": "Kabupaten Karawang",
+      "permissions": {
+        "canManageUsers": false,
+        "canManageWilayah": true,
+        "canManageDatabase": true
+      }
+    }
+  ],
+  "deletedUsernames": [],
+  "desa": {
+    "v": 3,
+    "dict": [],
+    "rows": []
+  },
+  "petani": {
+    "v": 3,
+    "dict": [],
+    "rows": []
+  },
+  "kartuTani": {
+    "v": 3,
+    "dict": [],
+    "rows": []
+  },
+  "ipubers": {
+    "v": 3,
+    "dict": [],
+    "rows": []
+  }
+}

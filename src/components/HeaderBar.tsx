@@ -1,23 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   Menu,
-  Bell,
-  ShieldCheck,
-  User,
-  LogOut,
-  Sparkles,
-  HelpCircle,
-  Database,
-  Users,
   Building2,
+  Database,
   MapPin,
   ChevronDown,
   Lock,
   HardDrive,
-  Flame,
-  RefreshCw,
-  ArrowUpCircle,
-  ArrowDownCircle,
+  LogOut,
+  Download,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import {
@@ -25,12 +16,7 @@ import {
   getUserAllowedKabupatens,
   getSessionRemainingMinutes,
 } from '../utils/auth';
-import {
-  isFirestoreAutoSyncEnabled,
-  setFirestoreAutoSyncEnabled,
-  subscribeFirestoreSyncMode,
-  forceSyncToFirestore,
-} from '../utils/firebaseService';
+import { exportSingleDatabaseToFile } from '../utils/dbStorage';
 
 interface HeaderBarProps {
   activeTab: ActiveTab;
@@ -43,12 +29,6 @@ interface HeaderBarProps {
   onNavigateTab?: (tab: ActiveTab) => void;
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
-  isSyncing?: boolean;
-  isCloudConnected?: boolean;
-  onOpenGoogleDriveModal?: () => void;
-  onPushGoogleDrive?: () => Promise<void>;
-  onPullGoogleDrive?: () => Promise<void>;
-  onReloadStartupDatabase?: () => void;
   showToast?: (msg: string) => void;
 }
 
@@ -63,21 +43,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onNavigateTab,
   onChangeActiveKabupaten,
   availableKabupatens = [],
-  isSyncing = false,
-  isCloudConnected = true,
-  onOpenGoogleDriveModal,
-  onPushGoogleDrive,
-  onPullGoogleDrive,
-  onReloadStartupDatabase,
   showToast,
 }) => {
-  const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
-  const [isManualSyncing, setIsManualSyncing] = useState(false);
-  const [isPushingDrive, setIsPushingDrive] = useState(false);
-  const [isPullingDrive, setIsPullingDrive] = useState(false);
   const [remainingSessionMin, setRemainingSessionMin] = useState<number>(() =>
     getSessionRemainingMinutes()
   );
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -86,53 +57,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const unsub = subscribeFirestoreSyncMode((enabled) => {
-      setFirestoreAutoSync(enabled);
-    });
-    return unsub;
-  }, []);
-
-  const handlePushClick = async () => {
-    if (!onPushGoogleDrive || isPushingDrive) return;
-    setIsPushingDrive(true);
+  const handleQuickBackup = async () => {
+    setIsExporting(true);
     try {
-      await onPushGoogleDrive();
-    } finally {
-      setIsPushingDrive(false);
-    }
-  };
-
-  const handlePullClick = async () => {
-    if (!onPullGoogleDrive || isPullingDrive) return;
-    setIsPullingDrive(true);
-    try {
-      await onPullGoogleDrive();
-    } finally {
-      setIsPullingDrive(false);
-    }
-  };
-
-  const handleToggleFirestoreSync = () => {
-    const nextVal = !firestoreAutoSync;
-    setFirestoreAutoSync(nextVal);
-    setFirestoreAutoSyncEnabled(nextVal);
-    showToast?.(
-      nextVal
-        ? 'Auto-Sync Firestore diaktifkan.'
-        : 'Firestore dialihkan ke Manual. Database utama aktif di Google Drive.'
-    );
-  };
-
-  const handleManualSync = async () => {
-    setIsManualSyncing(true);
-    try {
-      await forceSyncToFirestore();
-      showToast?.('Sinkronisasi manual ke Firestore Firebase berhasil!');
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10);
+      const filename = `si_pupuk_db_${dateStr}.json`;
+      await exportSingleDatabaseToFile(filename);
+      showToast?.(`Database berhasil dicadangkan ke berkas "${filename}"`);
     } catch (err: any) {
-      showToast?.(err?.message || 'Gagal sinkron manual ke Firestore.');
+      showToast?.(`Gagal mencadangkan database: ${err?.message || 'Terjadi kesalahan'}`);
     } finally {
-      setIsManualSyncing(false);
+      setIsExporting(false);
     }
   };
 
@@ -146,6 +82,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     : allowedKabs.includes(currentUser?.activeKabupaten || '')
     ? currentUser!.activeKabupaten!
     : allowedKabs[0] || selectedKabupaten || 'Kabupaten Karawang';
+
   const getTabTitle = (tab: ActiveTab) => {
     switch (tab) {
       case 'dashboard':
@@ -195,8 +132,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         };
       case 'database_management':
         return {
-          title: 'Manajemen Database & Keamanan',
-          subtitle: 'Cadangkan data (Backup), pemulihan (Restore), dan pembersihan database',
+          title: 'Manajemen Database Lokal',
+          subtitle: 'Cadangkan data (Backup 1 JSON), pemulihan (Restore), dan pembersihan database lokal',
         };
       default:
         return {
@@ -255,63 +192,29 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 ? 'bg-emerald-700 text-white border-emerald-700'
                 : 'bg-emerald-50/80 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
             }`}
-            title="Buka Manajemen Database & Cadangan Lokal"
+            title="Buka Manajemen Database Lokal & Ekspor 1 File JSON"
           >
             <Database className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Database</span>
+            <span className="hidden sm:inline">Database Lokal</span>
           </button>
         )}
 
-        {/* Google Drive Storage Center & Manual Push/Pull Group */}
-        <div className="flex items-center gap-1 bg-blue-50/70 p-1 rounded-xl border border-blue-200/80">
-          {onReloadStartupDatabase && (
-            <button
-              onClick={onReloadStartupDatabase}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
-              title="Pilih & Muat Berkas Database Lain dari Folder Google Drive"
-            >
-              <HardDrive className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Pilih DB Drive</span>
-            </button>
-          )}
+        {/* Quick Backup 1 File JSON Button */}
+        <button
+          onClick={handleQuickBackup}
+          disabled={isExporting}
+          className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer disabled:opacity-50"
+          title="Unduh Cadangan Cepat (1 Berkas JSON Database)"
+        >
+          <Download className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{isExporting ? 'Mengekspor...' : 'Backup JSON'}</span>
+        </button>
 
-          {onPushGoogleDrive && (
-            <button
-              onClick={handlePushClick}
-              disabled={isPushingDrive}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-blue-100/60 text-blue-800 border border-blue-200 text-xs font-extrabold transition shadow-2xs cursor-pointer disabled:opacity-50"
-              title="Push Manual: Unggah & simpan salinan database saat ini ke folder Google Drive"
-            >
-              <ArrowUpCircle className={`w-3.5 h-3.5 text-blue-600 ${isPushingDrive ? 'animate-bounce' : ''}`} />
-              <span className="hidden md:inline">{isPushingDrive ? 'Pushing...' : 'Push'}</span>
-            </button>
-          )}
-
-          {onPullGoogleDrive && (
-            <button
-              onClick={handlePullClick}
-              disabled={isPullingDrive}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-emerald-100/60 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition shadow-2xs cursor-pointer disabled:opacity-50"
-              title="Pull Manual: Tarik & terapkan snapshot database terbaru dari Google Drive"
-            >
-              <ArrowDownCircle className={`w-3.5 h-3.5 text-emerald-600 ${isPullingDrive ? 'animate-bounce' : ''}`} />
-              <span className="hidden md:inline">{isPullingDrive ? 'Pulling...' : 'Pull'}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Google Drive Primary Sync Status Badge */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 text-[11px]">
-          <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-          <button
-            type="button"
-            onClick={onOpenGoogleDriveModal}
-            className="font-bold text-blue-900 hover:text-blue-950 cursor-pointer flex items-center gap-1"
-            title="Penyimpanan Utama Google Drive Pusat"
-          >
-            <span>Drive Repository:</span>
-            <span className="text-blue-700 font-black">Utama (Aktif)</span>
-          </button>
+        {/* Local Storage Indicator */}
+        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 text-[11px]">
+          <HardDrive className="w-3.5 h-3.5 text-emerald-700" />
+          <span className="text-emerald-900 font-bold">Local Storage:</span>
+          <span className="text-emerald-700 font-black">Aktif (Mandiri)</span>
         </div>
 
         {/* Active Kabupaten Badge / Switcher */}
