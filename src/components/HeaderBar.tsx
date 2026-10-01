@@ -48,6 +48,7 @@ interface HeaderBarProps {
   onOpenGoogleDriveModal?: () => void;
   onPushGoogleDrive?: () => Promise<void>;
   onPullGoogleDrive?: () => Promise<void>;
+  onReloadStartupDatabase?: () => void;
   showToast?: (msg: string) => void;
 }
 
@@ -67,6 +68,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenGoogleDriveModal,
   onPushGoogleDrive,
   onPullGoogleDrive,
+  onReloadStartupDatabase,
   showToast,
 }) => {
   const [firestoreAutoSync, setFirestoreAutoSync] = useState<boolean>(() => isFirestoreAutoSyncEnabled());
@@ -262,14 +264,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         {/* Google Drive Storage Center & Manual Push/Pull Group */}
         <div className="flex items-center gap-1 bg-blue-50/70 p-1 rounded-xl border border-blue-200/80">
-          {onOpenGoogleDriveModal && (
+          {onReloadStartupDatabase && (
             <button
-              onClick={onOpenGoogleDriveModal}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
-              title="Buka Pusat Penyimpanan Database Google Drive"
+              onClick={onReloadStartupDatabase}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+              title="Pilih & Muat Berkas Database Lain dari Folder Google Drive"
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Google Drive</span>
+              <span className="hidden sm:inline">Pilih DB Drive</span>
             </button>
           )}
 

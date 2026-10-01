@@ -17,8 +17,6 @@ import {
   getUserAllowedKabupatens,
   touchSessionActivity,
   isSessionExpiredByInactivity,
-  isSessionGoogleFlowDone,
-  setSessionGoogleFlowDone,
   setSessionExpiredNotice,
   SESSION_NAV_STATE_KEY,
 } from './utils/auth';
@@ -102,7 +100,7 @@ import { ModalImport } from './components/ModalImport';
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { GoogleDriveStorageModal } from './components/GoogleDriveStorageModal';
-import { PostLoginGoogleDriveFlow } from './components/PostLoginGoogleDriveFlow';
+import { StartupDatabaseSelectScreen } from './components/StartupDatabaseSelectScreen';
 import {
   unpackPetaniCompact,
   unpackDesaCompact,
@@ -128,15 +126,18 @@ import {
 import { LogOut, RefreshCw, Database } from 'lucide-react';
 
 export default function App() {
+  // Startup Database Selection State
+  const [isStartupDatabaseReady, setIsStartupDatabaseReady] = useState<boolean>(() => {
+    // If user has existing active session and records in memory/storage, ready by default
+    const session = getStoredSession();
+    const existingRecs = getStoredMasterRecords();
+    return Boolean(session && existingRecs && existingRecs.length > 0);
+  });
+
   // Authentication State - persisted in sessionStorage (survives page refresh, expires on browser close or 60m inactivity)
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-  const [isPostLoginGoogleFlowOpen, setIsPostLoginGoogleFlowOpen] = useState<boolean>(() => {
-    const activeUser = getStoredSession();
-    if (!activeUser) return false;
-    return !isSessionGoogleFlowDone();
-  });
   const [isModuleLoading, setIsModuleLoading] = useState(false);
   const [moduleLoadingText, setModuleLoadingText] = useState('Sedang memuat data modul...');
   const isFirstNavRenderRef = useRef(true);
@@ -179,7 +180,6 @@ export default function App() {
           'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
         );
         setCurrentUser(null);
-        setIsPostLoginGoogleFlowOpen(false);
         return;
       }
       touchSessionActivity();
@@ -197,7 +197,6 @@ export default function App() {
           'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
         );
         setCurrentUser(null);
-        setIsPostLoginGoogleFlowOpen(false);
       }
     }, 5000);
 
@@ -314,7 +313,7 @@ export default function App() {
       isFirstNavRenderRef.current = false;
       return;
     }
-    if (!currentUser || isPostLoginGoogleFlowOpen) return;
+    if (!currentUser) return;
 
     setModuleLoadingText('Sedang memuat & menyinkronkan data modul...');
     setIsModuleLoading(true);
@@ -329,7 +328,6 @@ export default function App() {
     selectedKabupaten,
     selectedKecamatan,
     currentUser,
-    isPostLoginGoogleFlowOpen,
   ]);
   const [kartuTaniRecords, setKartuTaniRecords] = useState<TransaksiKartuTani[]>(() =>
     getStoredTransaksiKartuTani()
@@ -1737,7 +1735,7 @@ export default function App() {
 
       const uploaded = await pushCurrentDatabaseToGoogleDrive(DEFAULT_DRIVE_DB_FILENAME);
       showToast(
-        `Berhasil Push Direct "${uploaded.name}" ke Google Drive (${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length.toLocaleString('id-ID')} Kartu Tani, ${ipubersRecords.length.toLocaleString('id-ID')} i-Pubers)!`
+        `Berhasil Push Direct "${uploaded?.file?.name || DEFAULT_DRIVE_DB_FILENAME}" ke Google Drive (${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length.toLocaleString('id-ID')} Kartu Tani, ${ipubersRecords.length.toLocaleString('id-ID')} i-Pubers)!`
       );
     } catch (err: any) {
       showToast(err?.message || 'Gagal melakukan Push ke Google Drive.');
@@ -1761,20 +1759,22 @@ export default function App() {
   // Authentication handlers
   const handleLoginSuccess = (user: UserAccount) => {
     setStoredSession(user);
-    setSessionGoogleFlowDone(false);
     setCurrentUser(user);
+    touchSessionActivity();
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
-    setIsPostLoginGoogleFlowOpen(true);
-    showToast(`Selamat datang, ${user.namaLengkap}! Silakan kaitkan akun Google untuk mengakses database.`);
+    showToast(`Selamat datang, ${user.namaLengkap}!`);
+  };
+
+  const handleStartupDatabaseRestored = async (snapshotData: any, fileName: string) => {
+    await handleApplyGoogleDriveSnapshot(snapshotData);
+    setIsStartupDatabaseReady(true);
   };
 
   const handleLogout = () => {
     setStoredSession(null);
-    setSessionGoogleFlowDone(false);
     setCurrentUser(null);
-    setIsPostLoginGoogleFlowOpen(false);
     setIsLogoutModalOpen(false);
     setIsMobileSidebarOpen(false);
     showToast('Anda telah berhasil keluar dari akun SI-PUPUK.');
@@ -1785,7 +1785,17 @@ export default function App() {
     setIsLogoutModalOpen(true);
   };
 
-  // If not authenticated, render Login Page (while real-time Firestore -> LocalStorage sync runs in background!)
+  // 1. Startup Gate: Select & Restore JSON Database from Google Drive folder first
+  if (!isStartupDatabaseReady) {
+    return (
+      <StartupDatabaseSelectScreen
+        onDatabaseRestored={handleStartupDatabaseRestored}
+        showToast={showToast}
+      />
+    );
+  }
+
+  // 2. Authentication Gate: If database loaded but not logged in, show Login Page
   if (!currentUser) {
     const totalUnifiedRows =
       records.length +
@@ -1800,20 +1810,6 @@ export default function App() {
         isSyncing={isSyncing}
         isCloudConnected={isCloudConnected}
         totalCloudRecords={totalUnifiedRows}
-      />
-    );
-  }
-
-  if (isPostLoginGoogleFlowOpen) {
-    return (
-      <PostLoginGoogleDriveFlow
-        currentUser={currentUser}
-        onApplyDatabaseSnapshot={handleApplyGoogleDriveSnapshot}
-        onComplete={() => {
-          setSessionGoogleFlowDone(true);
-          setIsPostLoginGoogleFlowOpen(false);
-        }}
-        showToast={showToast}
       />
     );
   }
@@ -1883,6 +1879,7 @@ export default function App() {
           onOpenGoogleDriveModal={() => setIsGoogleDriveModalOpen(true)}
           onPushGoogleDrive={handlePushGoogleDrive}
           onPullGoogleDrive={handlePullGoogleDrive}
+          onReloadStartupDatabase={() => setIsStartupDatabaseReady(false)}
           showToast={showToast}
         />
 
