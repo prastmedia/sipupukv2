@@ -368,13 +368,15 @@ export function hasSnapshotActualData(snap: any): boolean {
     const hasIp = Array.isArray(snap.ipubers?.rows) && snap.ipubers.rows.length > 0;
     const hasDesa = Array.isArray(snap.desa?.rows) && snap.desa.rows.length > 0;
     const hasWil = Array.isArray(snap.wilayahList) && snap.wilayahList.length > 0;
-    return hasPetani || hasKt || hasIp || hasDesa || hasWil;
+    return Boolean(hasPetani || hasKt || hasIp || hasDesa || hasWil);
   }
   if (Array.isArray(snap.records) && snap.records.length > 0) return true;
   if (Array.isArray(snap.kartuTaniRecords) && snap.kartuTaniRecords.length > 0) return true;
   if (Array.isArray(snap.ipubersRecords) && snap.ipubersRecords.length > 0) return true;
   if (Array.isArray(snap.wilayahList) && snap.wilayahList.length > 0) return true;
   if (Array.isArray(snap.desaList) && snap.desaList.length > 0) return true;
+  if (snap.data && hasSnapshotActualData(snap.data)) return true;
+  if (snap.snapshot && hasSnapshotActualData(snap.snapshot)) return true;
   return false;
 }
 
@@ -441,27 +443,60 @@ export async function pullLatestDatabaseFromGoogleDrive(
   folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
 ): Promise<{ file: { id: string; name: string }; snapshot: any }> {
   // 1. Direct Pull via Server Google Drive Hub (/api/gdrive/pull)
-  const pullResp = await fetch('/api/gdrive/pull').catch(() => null);
-  if (pullResp && pullResp.ok) {
-    const pullData = await pullResp.json().catch(() => null);
-    if (pullData?.ok && hasSnapshotActualData(pullData.data)) {
+  try {
+    const pullResp = await fetch('/api/gdrive/pull');
+    if (pullResp.ok) {
+      const pullData = await pullResp.json();
+      if (pullData?.ok && hasSnapshotActualData(pullData.data)) {
+        return {
+          file: {
+            id: pullData.fileId || 'server_single_db_snapshot',
+            name: pullData.fileName || DEFAULT_DRIVE_DB_FILENAME,
+          },
+          snapshot: pullData.data,
+        };
+      }
+    }
+  } catch {}
+
+  // 2. Direct Pull via Server Single Unified Database (/api/single-db)
+  try {
+    const singleDbResp = await fetch('/api/single-db');
+    if (singleDbResp.ok) {
+      const singleDbData = await singleDbResp.json();
+      if (hasSnapshotActualData(singleDbData)) {
+        return {
+          file: {
+            id: 'server_single_db',
+            name: DEFAULT_DRIVE_DB_FILENAME,
+          },
+          snapshot: singleDbData,
+        };
+      }
+    }
+  } catch {}
+
+  // 3. Direct Pull from known master file ID (1KID7n3LlfuewI6ztDfAn02RZulH-3Og-)
+  try {
+    const masterJson = await fetchPublicDriveDatabaseJson('1KID7n3LlfuewI6ztDfAn02RZulH-3Og-');
+    if (hasSnapshotActualData(masterJson)) {
       return {
         file: {
-          id: pullData.fileId || 'server_single_db_snapshot',
-          name: pullData.fileName || DEFAULT_DRIVE_DB_FILENAME,
+          id: '1KID7n3LlfuewI6ztDfAn02RZulH-3Og-',
+          name: DEFAULT_DRIVE_DB_FILENAME,
         },
-        snapshot: pullData.data,
+        snapshot: masterJson,
       };
     }
-  }
+  } catch {}
 
-  // 2. Scan public Google Drive folder and pull
+  // 4. Scan public Google Drive folder and pull
   const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
   if (result && hasSnapshotActualData(result.snapshot)) {
     return result;
   }
 
-  // 3. Fallback: local snapshot if non-empty
+  // 5. Fallback: local snapshot if non-empty
   const localSnap = await getRawSingleDatabaseSnapshotFromDB();
   if (localSnap && hasSnapshotActualData(localSnap)) {
     return {

@@ -435,6 +435,8 @@ async function scanGoogleDriveFolderFiles(
 
   if (files.length > 0) {
     lastExternalDriveFileId = files[0].id;
+  } else if (!lastExternalDriveFileId) {
+    lastExternalDriveFileId = '1KID7n3LlfuewI6ztDfAn02RZulH-3Og-';
   }
 
   return files;
