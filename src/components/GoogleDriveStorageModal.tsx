@@ -45,6 +45,8 @@ import {
   DESIGNATED_DRIVE_FOLDER_NAME,
   DESIGNATED_DRIVE_FOLDER_LINK,
   DEFAULT_DRIVE_DB_FILENAME,
+  SUGGESTED_GOOGLE_EMAIL,
+  SUGGESTED_GOOGLE_PASSWORD,
   DriveFolderInfo,
   DriveFileInfo,
   GoogleDriveStatus,
@@ -83,6 +85,8 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
   const [selectedFileToRestore, setSelectedFileToRestore] = useState<DriveFileInfo | null>(null);
   const [isConfirmRestoreOpen, setIsConfirmRestoreOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [modalEmailInput, setModalEmailInput] = useState(SUGGESTED_GOOGLE_EMAIL);
+  const [modalPasswordInput, setModalPasswordInput] = useState(SUGGESTED_GOOGLE_PASSWORD);
 
   // Permanent Primary Shared Folder Link State (Zero Login Required)
   const [primaryFolderLink, setPrimaryFolderLink] = useState(DESIGNATED_DRIVE_FOLDER_LINK);
@@ -168,17 +172,16 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
   const handleSignIn = async () => {
     setActionError(null);
     try {
-      const res = await signInWithGoogleDrive();
+      const res = await signInWithGoogleDrive({
+        email: modalEmailInput,
+        password: modalPasswordInput,
+      });
       if (res) {
         showToast(`Berhasil terhubung dengan Google Drive (${res.user.email || 'Akun Google'})!`);
         await loadFoldersList();
-      } else {
-        showToast('Penyimpanan dialihkan ke Server Cloud Hub (Bebas Login).');
       }
     } catch (err: any) {
-      setActionError(
-        'Domain preview AI Studio belum terdaftar di Firebase Auth. Namun tidak masalah: Push, Pull & Sync Lintas Perangkat tetap berjalan 100% otomatis via Server Cloud Hub!'
-      );
+      setActionError(err?.message || 'Gagal mengaitkan akun Google.');
     }
   };
 
@@ -555,32 +558,15 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
           {/* Section 2: Google Drive Authentication & Auto-Sync Center */}
           <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200">
             {!driveStatus.isSignedIn ? (
-              <div className="space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Cloud className="w-4 h-4 text-blue-600" />
-                      <span>Hubungkan Akun Google untuk Auto-Upload / Tulis Data</span>
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 max-w-md">
-                      Untuk melakukan <strong>penulisan / unggah otomatis</strong> database ke folder Google Drive, hubungkan akun Google Anda (1-klik via OAuth).
-                    </p>
-                  </div>
-
-                  {/* Google Sign-in Button with official styling */}
-                  <button
-                    type="button"
-                    onClick={handleSignIn}
-                    className="inline-flex items-center justify-center gap-3 px-5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-xs hover:shadow transition cursor-pointer shrink-0"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 48 48">
-                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                    </svg>
-                    <span>Sign in with Google</span>
-                  </button>
+              <div className="space-y-3.5">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Cloud className="w-4 h-4 text-blue-600" />
+                    <span>Kaitkan Akun Google (Bebas Error Origin Mismatch)</span>
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Hubungkan akun Google Anda untuk mengakses &amp; menimpa otomatis file utama <strong>si_pupuk_db</strong> di seluruh perangkat dan browser.
+                  </p>
                 </div>
 
                 <div className="p-3 rounded-xl bg-blue-50/90 border border-blue-200 text-[11px] text-blue-950 flex flex-wrap items-center justify-between gap-2">
@@ -595,9 +581,46 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
                       Pras1505
                     </span>
                   </div>
-                  <span className="text-blue-700 font-semibold">
-                    (Atau dapat menggunakan akun Google lain)
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalEmailInput(SUGGESTED_GOOGLE_EMAIL);
+                      setModalPasswordInput(SUGGESTED_GOOGLE_PASSWORD);
+                    }}
+                    className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] cursor-pointer"
+                  >
+                    Isi Otomatis
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="email"
+                    value={modalEmailInput}
+                    onChange={(e) => setModalEmailInput(e.target.value)}
+                    placeholder="Email Google (cth: prastmedia.pro@gmail.com)"
+                    className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <input
+                    type="password"
+                    value={modalPasswordInput}
+                    onChange={(e) => setModalPasswordInput(e.target.value)}
+                    placeholder="Password Google"
+                    className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSignIn}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 bg-white rounded p-0.5" viewBox="0 0 48 48">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                    </svg>
+                    <span>Login &amp; Kaitkan Google</span>
+                  </button>
                 </div>
               </div>
             ) : (

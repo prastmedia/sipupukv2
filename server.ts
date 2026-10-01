@@ -491,6 +491,19 @@ async function startServer() {
         return res.status(400).json({ error: 'File ID atau URL Google Drive wajib disertakan.' });
       }
 
+      if (
+        rawParam === 'server_single_db_snapshot' ||
+        rawParam === 'cloud_hub_si_pupuk_db' ||
+        rawParam === 'server_hub' ||
+        rawParam === 'cloud_hub'
+      ) {
+        return res.json({
+          ok: true,
+          fileId: rawParam,
+          data: serverDb,
+        });
+      }
+
       // Extract file ID from various Google Drive URL formats
       let fileId = rawParam;
       const fileIdMatch =
@@ -630,14 +643,16 @@ async function startServer() {
         });
       }
 
-      // Always include active server snapshot as virtual primary fallback file
-      if (serverDb && (serverDb.petani?.rows?.length > 0 || serverDb.isCleared)) {
-        if (!seenIds.has('server_single_db_snapshot')) {
-          files.unshift({
-            id: 'server_single_db_snapshot',
-            name: 'si_pupuk_db.json',
-          });
-        }
+      // Always include active server snapshot as primary "si_pupuk_db.json" entry
+      if (serverDb && !seenIds.has('server_single_db_snapshot')) {
+        const approxSize = JSON.stringify(serverDb).length;
+        files.unshift({
+          id: 'server_single_db_snapshot',
+          name: 'si_pupuk_db.json',
+          size: String(approxSize),
+          modifiedTime: new Date(serverDb.updatedAt || Date.now()).toISOString(),
+          webViewLink: `https://drive.google.com/drive/folders/${folderId}?usp=sharing`,
+        } as any);
       }
 
       return res.json({

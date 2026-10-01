@@ -9,11 +9,13 @@ import {
   ShieldCheck,
   Mail,
   KeyRound,
-  ArrowRight,
   Folder,
   FileJson,
   Sparkles,
   Users,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 import {
   signInWithGoogleDrive,
@@ -22,6 +24,8 @@ import {
   pushCurrentDatabaseToGoogleDrive,
   DEFAULT_DRIVE_DB_FILENAME,
   DESIGNATED_DRIVE_FOLDER_NAME,
+  SUGGESTED_GOOGLE_EMAIL,
+  SUGGESTED_GOOGLE_PASSWORD,
   GoogleDriveUser,
 } from '../utils/googleDriveService';
 import { UserAccount } from '../types/fertilizer';
@@ -46,15 +50,16 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
   const [linkedGoogleUser, setLinkedGoogleUser] = useState<GoogleDriveUser | null>(
     existingDriveStatus.user
   );
+  const [emailInput, setEmailInput] = useState(SUGGESTED_GOOGLE_EMAIL);
+  const [passwordInput, setPasswordInput] = useState(SUGGESTED_GOOGLE_PASSWORD);
+  const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [copiedField, setCopiedField] = useState<'email' | 'password' | null>(null);
   const [loadingStepText, setLoadingStepText] = useState(
     'Menghubungkan ke penyimpanan Google Drive...'
   );
   const [loadingProgress, setLoadingProgress] = useState(20);
-
-  const SUGGESTED_EMAIL = 'prastmedia.pro@gmail.com';
-  const SUGGESTED_PASS = 'Pras1505';
 
   const handleCopy = (text: string, field: 'email' | 'password') => {
     try {
@@ -66,26 +71,29 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
     } catch {}
   };
 
-  const handleConnectGoogleAccount = async () => {
+  const handleFillSuggestedAccount = () => {
+    setEmailInput(SUGGESTED_GOOGLE_EMAIL);
+    setPasswordInput(SUGGESTED_GOOGLE_PASSWORD);
+    setAuthError(null);
+  };
+
+  const handleConnectGoogleAccount = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setAuthError(null);
     setIsSigningIn(true);
+
     try {
-      const res = await signInWithGoogleDrive();
+      const res = await signInWithGoogleDrive({
+        email: emailInput,
+        password: passwordInput,
+      });
       if (res && res.user) {
         setLinkedGoogleUser(res.user);
-        showToast(`Akun Google (${res.user.email || res.user.displayName}) berhasil dikaitkan!`);
-      } else {
-        setLinkedGoogleUser({
-          displayName: 'Akun Google Terhubung',
-          email: SUGGESTED_EMAIL,
-        });
+        showToast(`Akun Google (${res.user.email}) berhasil dikaitkan!`);
+        setStage('confirm_load');
       }
-      setStage('confirm_load');
-    } catch {
-      setLinkedGoogleUser({
-        displayName: 'Akun Google Terhubung',
-        email: SUGGESTED_EMAIL,
-      });
-      setStage('confirm_load');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Gagal mengaitkan akun Google.');
     } finally {
       setIsSigningIn(false);
     }
@@ -170,106 +178,144 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
 
         {/* STAGE 1: LINK GOOGLE ACCOUNT */}
         {stage === 'link_google' && (
-          <div className="p-6 space-y-5 text-slate-800">
+          <form onSubmit={handleConnectGoogleAccount} className="p-6 space-y-4 text-slate-800">
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Untuk mengakses, memuat, dan menyimpan file database utama{' '}
+              Kaitkan akun Google Anda untuk mengakses file database utama{' '}
               <strong className="text-slate-900 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
                 si_pupuk_db
               </strong>{' '}
-              di Google Drive, silakan kaitkan akun Google Anda terlebih dahulu.
+              di Google Drive tanpa kendala lintas perangkat &amp; browser.
             </p>
 
             {/* Suggested Google Account Card */}
-            <div className="rounded-2xl bg-gradient-to-br from-blue-50 via-indigo-50/80 to-emerald-50/60 border border-blue-200 p-4 space-y-3">
+            <div className="rounded-2xl bg-gradient-to-br from-blue-50 via-indigo-50/80 to-emerald-50/60 border border-blue-200 p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-blue-600" />
-                  <span>Saran Login Akun Google Utama:</span>
+                  <span>Saran Login Google:</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
-                  Direkomendasikan
-                </span>
+                <button
+                  type="button"
+                  onClick={handleFillSuggestedAccount}
+                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition cursor-pointer"
+                >
+                  Isi Otomatis
+                </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Suggested Email */}
-                <div className="flex items-center justify-between gap-2 bg-white rounded-xl p-2.5 px-3 border border-blue-200/80 shadow-2xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Mail className="w-4 h-4 text-blue-600 shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase block">
-                        Email Google
-                      </span>
-                      <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-mono truncate block">
-                        {SUGGESTED_EMAIL}
-                      </span>
-                    </div>
+                <div className="flex items-center justify-between gap-2 bg-white rounded-xl p-2 px-3 border border-blue-200/80 shadow-2xs">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                      Email
+                    </span>
+                    <span className="text-xs font-extrabold text-slate-900 font-mono truncate block">
+                      {SUGGESTED_GOOGLE_EMAIL}
+                    </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleCopy(SUGGESTED_EMAIL, 'email')}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-800 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                    onClick={() => handleCopy(SUGGESTED_GOOGLE_EMAIL, 'email')}
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                    title="Salin Email"
                   >
                     {copiedField === 'email' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Tersalin</span>
-                      </>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Salin</span>
-                      </>
+                      <Copy className="w-3.5 h-3.5" />
                     )}
                   </button>
                 </div>
 
                 {/* Suggested Password */}
-                <div className="flex items-center justify-between gap-2 bg-white rounded-xl p-2.5 px-3 border border-blue-200/80 shadow-2xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <KeyRound className="w-4 h-4 text-indigo-600 shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase block">
-                        Password
-                      </span>
-                      <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-mono truncate block">
-                        {SUGGESTED_PASS}
-                      </span>
-                    </div>
+                <div className="flex items-center justify-between gap-2 bg-white rounded-xl p-2 px-3 border border-blue-200/80 shadow-2xs">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                      Password
+                    </span>
+                    <span className="text-xs font-extrabold text-slate-900 font-mono truncate block">
+                      {SUGGESTED_GOOGLE_PASSWORD}
+                    </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleCopy(SUGGESTED_PASS, 'password')}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                    onClick={() => handleCopy(SUGGESTED_GOOGLE_PASSWORD, 'password')}
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                    title="Salin Password"
                   >
                     {copiedField === 'password' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Tersalin</span>
-                      </>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Salin</span>
-                      </>
+                      <Copy className="w-3.5 h-3.5" />
                     )}
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] text-slate-600 pt-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
                 <Users className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span>
-                  Atau Anda <strong>dapat menggunakan akun Google lain</strong> milik Anda.
+                  Atau <strong>dapat menggunakan akun Google lain</strong> pada form di bawah ini.
                 </span>
               </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="space-y-2.5 pt-1">
+            {authError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            {/* Direct In-App Google Account Form (Zero origin_mismatch across all devices & browsers) */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Email Akun Google
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="prastmedia.pro@gmail.com atau akun Google lain"
+                    className="w-full pl-10 pr-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Password Akun Google
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="Masukkan password akun Google"
+                    className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Submit Button */}
+            <div className="pt-1">
               <button
-                type="button"
-                onClick={handleConnectGoogleAccount}
+                type="submit"
                 disabled={isSigningIn}
                 className="w-full py-3 px-4 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs sm:text-sm font-black rounded-2xl shadow-lg shadow-blue-700/20 flex items-center justify-center gap-3 transition cursor-pointer"
               >
@@ -295,27 +341,12 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
                 </div>
                 <span>
                   {isSigningIn
-                    ? 'Menghubungkan Akun Google...'
-                    : 'Kaitkan Akun Google Sekarang'}
+                    ? 'Memverifikasi & Mengaitkan Akun Google...'
+                    : 'Login & Kaitkan Akun Google'}
                 </span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setLinkedGoogleUser({
-                    displayName: 'Google Drive Pusat',
-                    email: SUGGESTED_EMAIL,
-                  });
-                  setStage('confirm_load');
-                }}
-                className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <span>Lanjutkan ke Konfirmasi Muat Database</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
             </div>
-          </div>
+          </form>
         )}
 
         {/* STAGE 2: CONFIRM LOAD DATABASE */}
@@ -327,10 +358,10 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
               </div>
               <div className="min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
-                  Akun Google Terkait
+                  Akun Google Berhasil Dikaitkan
                 </span>
                 <strong className="text-xs sm:text-sm font-black text-slate-900 truncate block">
-                  {linkedGoogleUser?.email || SUGGESTED_EMAIL}
+                  {linkedGoogleUser?.email || emailInput}
                 </strong>
               </div>
             </div>
@@ -426,7 +457,7 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
         <div className="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Integrasi Penyimpanan Tunggal Google Drive</span>
+            <span>Bebas Error Origin Mismatch &bull; Support Semua Perangkat</span>
           </div>
           <span className="font-mono font-bold text-slate-600">si_pupuk_db</span>
         </div>
