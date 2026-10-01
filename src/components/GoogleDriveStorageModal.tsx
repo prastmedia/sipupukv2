@@ -555,31 +555,50 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
           {/* Section 2: Google Drive Authentication & Auto-Sync Center */}
           <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200">
             {!driveStatus.isSignedIn ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Cloud className="w-4 h-4 text-blue-600" />
-                    <span>Hubungkan Akun Google untuk Auto-Upload / Tulis Data</span>
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-1 max-w-md">
-                    Untuk melakukan <strong>penulisan / unggah otomatis</strong> database ke folder Google Drive, hubungkan akun Google Anda (1-klik via OAuth).
-                  </p>
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Cloud className="w-4 h-4 text-blue-600" />
+                      <span>Hubungkan Akun Google untuk Auto-Upload / Tulis Data</span>
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1 max-w-md">
+                      Untuk melakukan <strong>penulisan / unggah otomatis</strong> database ke folder Google Drive, hubungkan akun Google Anda (1-klik via OAuth).
+                    </p>
+                  </div>
+
+                  {/* Google Sign-in Button with official styling */}
+                  <button
+                    type="button"
+                    onClick={handleSignIn}
+                    className="inline-flex items-center justify-center gap-3 px-5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-xs hover:shadow transition cursor-pointer shrink-0"
+                  >
+                    <svg className="w-4 h-4" viewBox="0 0 48 48">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                    </svg>
+                    <span>Sign in with Google</span>
+                  </button>
                 </div>
 
-                {/* Google Sign-in Button with official styling */}
-                <button
-                  type="button"
-                  onClick={handleSignIn}
-                  className="inline-flex items-center justify-center gap-3 px-5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-xs hover:shadow transition cursor-pointer shrink-0"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 48 48">
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                  </svg>
-                  <span>Sign in with Google</span>
-                </button>
+                <div className="p-3 rounded-xl bg-blue-50/90 border border-blue-200 text-[11px] text-blue-950 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold">Saran Login Google: </span>
+                    <span className="font-mono font-bold bg-white px-1.5 py-0.5 rounded border border-blue-200">
+                      prastmedia.pro@gmail.com
+                    </span>
+                    <span className="mx-1.5">&bull;</span>
+                    <span className="font-bold">Password: </span>
+                    <span className="font-mono font-bold bg-white px-1.5 py-0.5 rounded border border-blue-200">
+                      Pras1505
+                    </span>
+                  </div>
+                  <span className="text-blue-700 font-semibold">
+                    (Atau dapat menggunakan akun Google lain)
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

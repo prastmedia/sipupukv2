@@ -96,6 +96,7 @@ import { ModalImport } from './components/ModalImport';
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { GoogleDriveStorageModal } from './components/GoogleDriveStorageModal';
+import { PostLoginGoogleDriveFlow } from './components/PostLoginGoogleDriveFlow';
 import {
   unpackPetaniCompact,
   unpackDesaCompact,
@@ -123,6 +124,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isPostLoginGoogleFlowOpen, setIsPostLoginGoogleFlowOpen] = useState(false);
 
   // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
   useEffect(() => {
@@ -1514,23 +1516,14 @@ export default function App() {
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
-    showToast(`Selamat datang, ${user.namaLengkap}! Akses: ${user.activeKabupaten || 'Semua Wilayah'}`);
-
-    // Auto-check and load latest database from primary Google Drive folder if enabled
-    if (getAutoLoadOnLogin()) {
-      autoLoadLatestFromPublicDrive()
-        .then((res) => {
-          if (res && res.snapshot) {
-            handleApplyGoogleDriveSnapshot(res.snapshot).catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }
+    setIsPostLoginGoogleFlowOpen(true);
+    showToast(`Selamat datang, ${user.namaLengkap}! Silakan kaitkan akun Google untuk mengakses database.`);
   };
 
   const handleLogout = () => {
     setStoredSession(null);
     setCurrentUser(null);
+    setIsPostLoginGoogleFlowOpen(false);
     setIsLogoutModalOpen(false);
     setIsMobileSidebarOpen(false);
     showToast('Anda telah berhasil keluar dari akun SI-PUPUK.');
@@ -1556,6 +1549,17 @@ export default function App() {
         isSyncing={isSyncing}
         isCloudConnected={isCloudConnected}
         totalCloudRecords={totalUnifiedRows}
+      />
+    );
+  }
+
+  if (isPostLoginGoogleFlowOpen) {
+    return (
+      <PostLoginGoogleDriveFlow
+        currentUser={currentUser}
+        onApplyDatabaseSnapshot={handleApplyGoogleDriveSnapshot}
+        onComplete={() => setIsPostLoginGoogleFlowOpen(false)}
+        showToast={showToast}
       />
     );
   }
