@@ -59,6 +59,7 @@ import {
   saveRawSingleDatabaseSnapshotToDB,
   SingleDatabaseSnapshot,
 } from './dbStorage';
+import { scheduleAutoOverwriteGoogleDrive } from './googleDriveService';
 
 // Silence internal @firebase/firestore SDK console error spam on free-tier quota limits
 try {
@@ -635,6 +636,9 @@ async function commitSingleDatabaseToCloud(payload: {
         ipubers: ipPlan.fullCompact,
       }),
     }).catch(() => {});
+
+    // Automatically overwrite "si_pupuk_db.json" in Google Drive when data is updated
+    scheduleAutoOverwriteGoogleDrive();
   }
 
   // 3. Sync to Firestore `sipupuk_meta/state` only if Auto-Sync is ON or explicitly Forced

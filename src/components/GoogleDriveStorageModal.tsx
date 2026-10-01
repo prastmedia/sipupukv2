@@ -44,6 +44,7 @@ import {
   DESIGNATED_DRIVE_FOLDER_ID,
   DESIGNATED_DRIVE_FOLDER_NAME,
   DESIGNATED_DRIVE_FOLDER_LINK,
+  DEFAULT_DRIVE_DB_FILENAME,
   DriveFolderInfo,
   DriveFileInfo,
   GoogleDriveStatus,
@@ -229,19 +230,18 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
       return;
     }
 
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = customBackupName.trim()
       ? customBackupName.trim().endsWith('.json')
         ? customBackupName.trim()
         : `${customBackupName.trim()}.json`
-      : `sipupuk_master_database_${timestamp}.json`;
+      : DEFAULT_DRIVE_DB_FILENAME;
 
     setIsProcessingSync(true);
     setActionError(null);
 
     try {
       const uploaded = await syncCurrentDatabaseToDrive(fileName);
-      showToast(`Database berhasil di-Push & Disimpan (${uploaded.name})!`);
+      showToast(`Database utama "${uploaded.name}" berhasil diperbarui (ditimpa) di Google Drive!`);
       setCustomBackupName('');
       if (driveStatus.isSignedIn && driveStatus.activeFolder?.id) {
         await loadFolderFiles(driveStatus.activeFolder.id).catch(() => {});
@@ -454,10 +454,10 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
                 <div>
                   <div className="flex items-center gap-1.5 text-blue-900 font-extrabold text-xs">
                     <ArrowUpCircle className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>Push Manual ke Drive</span>
+                    <span>Push Manual ke Drive (si_pupuk_db)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Unggah dan simpan seluruh salinan database saat ini (Master e-RDKK, Transaksi, Desa, User) ke Google Drive.
+                    Unggah dan timpa langsung file utama <strong>si_pupuk_db.json</strong> (Master e-RDKK, Transaksi, Wilayah, Desa, User) di Google Drive.
                   </p>
                 </div>
                 <button
@@ -777,7 +777,7 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
                     type="text"
                     value={customBackupName}
                     onChange={(e) => setCustomBackupName(e.target.value)}
-                    placeholder="Nama file cadangan (cth: database_pupuk_2026.json)"
+                    placeholder="Default: si_pupuk_db.json (Langsung menimpa file utama)"
                     className="w-full sm:flex-1 px-3.5 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <button

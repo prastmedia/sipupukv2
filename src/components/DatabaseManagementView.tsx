@@ -136,7 +136,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   const [backupLogs, setBackupLogs] = useState<{ id: string; name: string; date: string; count: number }[]>(() => [
     {
       id: 'b-init',
-      name: 'Auto_Backup_System_Setup.json',
+      name: 'si_pupuk_db.json',
       date: new Date().toLocaleDateString('id-ID'),
       count: records.length,
     },
@@ -165,7 +165,6 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
 
   // Trigger Single Unified Database JSON Backup Download (contains ALL 6 datasets)
   const handleDownloadBackup = () => {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const dateFormatted = new Date().toLocaleDateString('id-ID');
 
     const singleDbBackup = {
@@ -191,7 +190,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const fileName = `sipupuk_master_database_${timestamp}.json`;
+    const fileName = 'si_pupuk_db.json';
     a.href = url;
     a.download = fileName;
     document.body.appendChild(a);

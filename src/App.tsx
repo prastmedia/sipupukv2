@@ -114,6 +114,7 @@ import {
   autoLoadLatestFromPublicDrive,
   pushCurrentDatabaseToGoogleDrive,
   pullLatestDatabaseFromGoogleDrive,
+  DEFAULT_DRIVE_DB_FILENAME,
 } from './utils/googleDriveService';
 import { LogOut } from 'lucide-react';
 
@@ -1484,9 +1485,9 @@ export default function App() {
         body: JSON.stringify(fullSnapshot),
       }).catch(() => {});
 
-      const uploaded = await pushCurrentDatabaseToGoogleDrive('sipupuk_master_database.json');
+      const uploaded = await pushCurrentDatabaseToGoogleDrive(DEFAULT_DRIVE_DB_FILENAME);
       showToast(
-        `Berhasil Push ke Google Drive: ${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length} Kartu Tani!`
+        `Berhasil memperbarui (menimpa) "${uploaded.name}" di Google Drive (${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length} Kartu Tani)!`
       );
     } catch (err: any) {
       showToast(err?.message || 'Gagal melakukan Push ke Google Drive.');

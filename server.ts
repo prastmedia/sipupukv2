@@ -40,6 +40,7 @@ export interface ServerSingleDbState {
 }
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
+const SI_PUPUK_DB_FILE_PATH = path.join(DATA_DIR, 'si_pupuk_db.json');
 const DB_FILE_PATH = path.join(DATA_DIR, 'single_unified_db_v4.json');
 
 function createEmptyServerDb(): ServerSingleDbState {
@@ -76,12 +77,15 @@ let serverDb: ServerSingleDbState = createEmptyServerDb();
 
 function loadServerDbFromDisk(): boolean {
   try {
-    if (fs.existsSync(DB_FILE_PATH)) {
-      const raw = fs.readFileSync(DB_FILE_PATH, 'utf-8');
-      const parsed = JSON.parse(raw) as ServerSingleDbState;
-      if (parsed && parsed.v === 4 && parsed.petani && parsed.desa) {
-        serverDb = parsed;
-        return true;
+    const candidatePaths = [SI_PUPUK_DB_FILE_PATH, DB_FILE_PATH];
+    for (const filePath of candidatePaths) {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf-8');
+        const parsed = JSON.parse(raw) as ServerSingleDbState;
+        if (parsed && parsed.v === 4 && parsed.petani && parsed.desa) {
+          serverDb = parsed;
+          return true;
+        }
       }
     }
   } catch {}
@@ -93,7 +97,9 @@ function saveServerDbToDisk(state: ServerSingleDbState): void {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    fs.writeFileSync(DB_FILE_PATH, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    fs.writeFileSync(SI_PUPUK_DB_FILE_PATH, serialized);
+    fs.writeFileSync(DB_FILE_PATH, serialized);
   } catch {}
 }
 
@@ -583,8 +589,8 @@ async function startServer() {
       if (driveResp.ok) {
         const html = await driveResp.text();
 
-        // Pattern 1: JSON file name with resource ID in Google Drive HTML array
-        const p1 = html.matchAll(/\["([a-zA-Z0-9_-]{25,})",\["([^"]+\.json)"/g);
+        // Pattern 1: JSON / si_pupuk_db file name with resource ID in Google Drive HTML array
+        const p1 = html.matchAll(/\["([a-zA-Z0-9_-]{25,})",\["(si_pupuk_db(?:\.json)?|[^"]+\.json)"/gi);
         for (const m of p1) {
           const id = m[1];
           const name = m[2];
@@ -594,8 +600,8 @@ async function startServer() {
           }
         }
 
-        // Pattern 2: Standard JSON file pattern in window['_DRIVE_IVD'] or initial items
-        const p2 = html.matchAll(/"([a-zA-Z0-9_-]{28,35})",\[?"([^"]*?\.json)"/gi);
+        // Pattern 2: Standard JSON / si_pupuk_db file pattern in window['_DRIVE_IVD'] or initial items
+        const p2 = html.matchAll(/"([a-zA-Z0-9_-]{28,35})",\[?"(si_pupuk_db(?:\.json)?|[^"]*?\.json)"/gi);
         for (const m of p2) {
           const id = m[1];
           const name = m[2];
@@ -605,8 +611,8 @@ async function startServer() {
           }
         }
 
-        // Pattern 3: Generic ID + .json string match
-        const p3 = html.matchAll(/["']([a-zA-Z0-9_-]{28,35})["'][^"']{1,120}["']([^"']+\.json)["']/g);
+        // Pattern 3: Generic ID + .json / si_pupuk_db string match
+        const p3 = html.matchAll(/["']([a-zA-Z0-9_-]{28,35})["'][^"']{1,120}["'](si_pupuk_db(?:\.json)?|[^"']+\.json)["']/gi);
         for (const m of p3) {
           const id = m[1];
           const name = m[2];
@@ -615,6 +621,13 @@ async function startServer() {
             files.push({ id, name });
           }
         }
+
+        // Prioritize "si_pupuk_db" / "si_pupuk_db.json" at the top of the list
+        files.sort((a, b) => {
+          const aMain = a.name.toLowerCase().startsWith('si_pupuk_db') ? 0 : 1;
+          const bMain = b.name.toLowerCase().startsWith('si_pupuk_db') ? 0 : 1;
+          return aMain - bMain;
+        });
       }
 
       // Always include active server snapshot as virtual primary fallback file
@@ -622,7 +635,7 @@ async function startServer() {
         if (!seenIds.has('server_single_db_snapshot')) {
           files.unshift({
             id: 'server_single_db_snapshot',
-            name: `sipupuk_master_database_cloud_hub.json`,
+            name: 'si_pupuk_db.json',
           });
         }
       }
