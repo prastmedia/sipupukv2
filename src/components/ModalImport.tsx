@@ -11,6 +11,7 @@ import {
   Building2,
   AlertTriangle,
   Info,
+  RefreshCw,
 } from 'lucide-react';
 import { PetaniRecord } from '../types/fertilizer';
 import { parseExcelOrCsvFile, downloadEmptyTemplate } from '../utils/excelHandler';
@@ -129,6 +130,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   const [file, setFile] = useState<File | null>(null);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSavingImport, setIsSavingImport] = useState(false);
   const [parseProgress, setParseProgress] = useState<{
     processed: number;
     total: number;
@@ -193,8 +195,10 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     setNamaKecamatan(val);
   };
 
-  const handleConfirmImport = () => {
-    if (previewRecords.length === 0) return;
+  const handleConfirmImport = async () => {
+    if (previewRecords.length === 0 || isSavingImport) return;
+    setIsSavingImport(true);
+    await new Promise((r) => setTimeout(r, 380));
 
     const fallbackKab =
       namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || 'Kabupaten Karawang';
@@ -243,6 +247,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     });
 
     onImportComplete(finalizedRecords, replaceMode);
+    setIsSavingImport(false);
     onClose();
   };
 
@@ -447,6 +452,32 @@ export const ModalImport: React.FC<ModalImportProps> = ({
             </p>
           </div>
 
+          {/* Animated Loading Card while Reading / Parsing Excel or Saving Import */}
+          {(isProcessing || isSavingImport) && (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5 animate-fade-in">
+              <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
+                <span className="flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
+                  <span>
+                    {isSavingImport
+                      ? `Sedang Memuat & Menyimpan ${previewRecords.length.toLocaleString('id-ID')} Data ke Sistem...`
+                      : parseProgress?.phase || 'Sedang membaca & memvalidasi file Excel e-RDKK...'}
+                  </span>
+                </span>
+                {parseProgress && parseProgress.total > 0 && !isSavingImport && (
+                  <span className="font-mono text-emerald-700">
+                    {Math.min(100, Math.round((parseProgress.processed / parseProgress.total) * 100))}%
+                  </span>
+                )}
+              </div>
+              <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-emerald-200">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 rounded-full transition-all duration-200 animate-progress-indeterminate"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Error Message */}
           {errorMsg && (
             <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
@@ -536,12 +567,27 @@ export const ModalImport: React.FC<ModalImportProps> = ({
               Batal
             </button>
             <button
-              disabled={previewRecords.length === 0 || isProcessing || !namaKabupaten.trim() || !namaKecamatan.trim()}
+              disabled={
+                previewRecords.length === 0 ||
+                isProcessing ||
+                isSavingImport ||
+                !namaKabupaten.trim() ||
+                !namaKecamatan.trim()
+              }
               onClick={handleConfirmImport}
-              className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+              className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Masukkan {previewRecords.length} Data ke Sistem</span>
+              {isSavingImport ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Sedang Memuat Data...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Masukkan {previewRecords.length} Data ke Sistem</span>
+                </>
+              )}
             </button>
           </div>
         </div>

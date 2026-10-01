@@ -36,6 +36,7 @@ import {
   setAutoSyncEnabled,
   listJsonFilesInFolder,
   syncCurrentDatabaseToDrive,
+  pullLatestDatabaseFromGoogleDrive,
   downloadDatabaseJsonFromDrive,
   fetchPublicDriveDatabaseJson,
   scanPublicDriveFolder,
@@ -228,11 +229,6 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
   };
 
   const handleManualBackup = async () => {
-    if (!driveStatus.activeFolder) {
-      setActionError('Pilih folder Google Drive terlebih dahulu.');
-      return;
-    }
-
     const fileName = customBackupName.trim()
       ? customBackupName.trim().endsWith('.json')
         ? customBackupName.trim()
@@ -244,14 +240,14 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
 
     try {
       const uploaded = await syncCurrentDatabaseToDrive(fileName);
-      showToast(`Database utama "${uploaded.name}" berhasil diperbarui (ditimpa) di Google Drive!`);
+      showToast(`Database utama "${uploaded.name}" berhasil di-Push secara direct ke Google Drive!`);
       setCustomBackupName('');
       if (driveStatus.isSignedIn && driveStatus.activeFolder?.id) {
         await loadFolderFiles(driveStatus.activeFolder.id).catch(() => {});
       }
       await handleScanPublicFolder();
     } catch (err: any) {
-      showToast('Database berhasil di-Push ke Server Cloud Hub!');
+      setActionError(err?.message || 'Gagal melakukan Push ke Google Drive.');
     } finally {
       setIsProcessingSync(false);
     }
@@ -263,10 +259,13 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
     setActionError(null);
 
     try {
+      await new Promise((r) => setTimeout(r, 400));
       const jsonContent = await downloadDatabaseJsonFromDrive(selectedFileToRestore.id);
+      await new Promise((r) => setTimeout(r, 450));
       if (onApplyDatabaseSnapshot) {
         await onApplyDatabaseSnapshot(jsonContent);
       }
+      await new Promise((r) => setTimeout(r, 250));
       showToast(`Database berhasil dimuat dari file Google Drive: "${selectedFileToRestore.name}"!`);
       setIsConfirmRestoreOpen(false);
       setSelectedFileToRestore(null);
@@ -301,7 +300,18 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
         return;
       }
 
-      // If a folder is passed, scan and pick first JSON
+      // Pull latest database directly from Google Drive folder / Server Hub
+      const pulled = await pullLatestDatabaseFromGoogleDrive(target);
+      if (pulled && pulled.snapshot) {
+        if (onApplyDatabaseSnapshot) {
+          await onApplyDatabaseSnapshot(pulled.snapshot);
+        }
+        showToast(`Database berhasil di-Pull & dimuat dari "${pulled.file?.name || DEFAULT_DRIVE_DB_FILENAME}" di Google Drive!`);
+        onClose();
+        return;
+      }
+
+      // Fallback: scan folder and pick first JSON
       const files = await scanPublicDriveFolder(target);
       if (!files || files.length === 0) {
         throw new Error('Belum ada berkas JSON yang ditemukan di folder Google Drive ini. Pastikan folder berisi berkas database (.json) dan izin berbagi diatur ke "Siapa saja yang memiliki link".');
@@ -950,26 +960,56 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-scale-in">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="p-3 bg-amber-100 rounded-xl">
-                <AlertTriangle className="w-6 h-6 text-amber-700" />
+                {isProcessingSync ? (
+                  <RefreshCw className="w-6 h-6 text-emerald-700 animate-spin" />
+                ) : (
+                  <AlertTriangle className="w-6 h-6 text-amber-700" />
+                )}
               </div>
               <div>
-                <h4 className="font-black text-slate-900 text-base">Konfirmasi Pemulihan Database</h4>
-                <p className="text-xs text-slate-500">Terapkan snapshot database dari Google Drive</p>
+                <h4 className="font-black text-slate-900 text-base">
+                  {isProcessingSync ? 'Sedang Memuat Database...' : 'Konfirmasi Pemulihan Database'}
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Terapkan snapshot database dari Google Drive
+                </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Anda akan memuat file <strong className="text-slate-900 font-bold">&quot;{selectedFileToRestore.name}&quot;</strong> dari Google Drive ke sistem. Seluruh data lokal dan server akan disinkronkan sesuai data dalam file ini.
-            </p>
+            {isProcessingSync ? (
+              <div className="p-5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-center space-y-3 animate-fade-in">
+                <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                  <div className="absolute inset-0 rounded-full border-4 border-emerald-200" />
+                  <div className="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
+                  <Database className="w-5 h-5 text-emerald-700 animate-pulse" />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-black text-slate-900">
+                    Sedang Memuat &amp; Memulihkan Data dari &quot;{selectedFileToRestore.name}&quot;...
+                  </div>
+                  <p className="text-[11px] text-emerald-800">
+                    Menyinkronkan Master Petani, Transaksi, Wilayah &amp; Desa ke aplikasi...
+                  </p>
+                </div>
+                <div className="w-full bg-white h-2.5 rounded-full overflow-hidden border border-emerald-200 relative">
+                  <div className="w-full h-full bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 rounded-full animate-progress-indeterminate" />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Anda akan memuat file <strong className="text-slate-900 font-bold">&quot;{selectedFileToRestore.name}&quot;</strong> dari Google Drive ke sistem. Seluruh data lokal dan server akan disinkronkan sesuai data dalam file ini.
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
+                disabled={isProcessingSync}
                 onClick={() => {
                   setIsConfirmRestoreOpen(false);
                   setSelectedFileToRestore(null);
                 }}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
               >
                 Batal
               </button>
@@ -977,10 +1017,19 @@ export const GoogleDriveStorageModal: React.FC<GoogleDriveStorageModalProps> = (
                 type="button"
                 onClick={handleTriggerRestore}
                 disabled={isProcessingSync}
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               >
-                <Check className="w-4 h-4" />
-                <span>{isProcessingSync ? 'Memuat Database...' : 'Terapkan Sekarang'}</span>
+                {isProcessingSync ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Sedang Memuat Database...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Terapkan Sekarang</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

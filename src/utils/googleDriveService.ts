@@ -528,6 +528,26 @@ export async function listJsonFilesInFolder(folderId: string): Promise<DriveFile
 /**
  * Upload or Overwrite the main JSON database file ("si_pupuk_db.json") in the designated Google Drive Folder
  */
+function hasSnapshotActualData(snap: any): boolean {
+  if (!snap || typeof snap !== 'object') return false;
+  if (snap.v === 4) {
+    return (
+      (snap.petani?.rows?.length || 0) > 0 ||
+      (snap.kartuTani?.rows?.length || 0) > 0 ||
+      (snap.ipubers?.rows?.length || 0) > 0 ||
+      (snap.desa?.rows?.length || 0) > 0 ||
+      (snap.wilayahList?.length || 0) > 0
+    );
+  }
+  return (
+    (Array.isArray(snap.records) && snap.records.length > 0) ||
+    (Array.isArray(snap.kartuTaniRecords) && snap.kartuTaniRecords.length > 0) ||
+    (Array.isArray(snap.ipubersRecords) && snap.ipubersRecords.length > 0) ||
+    (Array.isArray(snap.wilayahList) && snap.wilayahList.length > 0) ||
+    (Array.isArray(snap.registeredWilayah) && snap.registeredWilayah.length > 0)
+  );
+}
+
 export async function uploadDatabaseJsonToDrive(
   folderId: string,
   fileName: string = DEFAULT_DRIVE_DB_FILENAME,
@@ -544,26 +564,55 @@ export async function uploadDatabaseJsonToDrive(
     targetFileName.toLowerCase() === DEFAULT_DRIVE_DB_FILENAME.toLowerCase() ||
     cleanName.toLowerCase() === DEFAULT_DRIVE_DB_BASENAME.toLowerCase();
 
-  // Always commit to Server Cloud Hub so all devices & browsers immediately receive the overwritten "si_pupuk_db.json"
-  await fetch('/api/single-db/commit', {
+  // 1. Direct Push to Server Google Drive Repository (/api/gdrive/push) — works across all devices without OAuth popup barriers
+  const pushResp = await fetch('/api/gdrive/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(jsonData),
-  }).catch(() => {});
+    body: JSON.stringify({
+      fileName: targetFileName,
+      folderId: folderId || DESIGNATED_DRIVE_FOLDER_ID,
+      accessToken: cachedDriveAccessToken || '',
+      snapshot: jsonData,
+    }),
+  }).catch(() => null);
 
-  const jsonString = typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData, null, 2);
-
-  if (isBridgeToken(cachedDriveAccessToken)) {
-    return {
-      id: 'server_single_db_snapshot',
-      name: targetFileName,
-      mimeType: 'application/json',
-      size: String(jsonString.length),
-      modifiedTime: new Date().toISOString(),
-      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-    };
+  let serverFileInfo: DriveFileInfo | null = null;
+  if (pushResp && pushResp.ok) {
+    const pushResult = await pushResp.json().catch(() => null);
+    if (pushResult?.file) {
+      serverFileInfo = {
+        id: pushResult.file.id || 'server_single_db_snapshot',
+        name: pushResult.file.name || targetFileName,
+        mimeType: 'application/json',
+        modifiedTime: pushResult.file.modifiedTime || new Date().toISOString(),
+        webViewLink: pushResult.file.webViewLink || DESIGNATED_DRIVE_FOLDER_LINK,
+      };
+    }
   }
 
+  // If using bridge token (no raw external OAuth token), return the committed Server Google Drive Repository info immediately
+  if (isBridgeToken(cachedDriveAccessToken)) {
+    return (
+      serverFileInfo || {
+        id: 'server_single_db_snapshot',
+        name: targetFileName,
+        mimeType: 'application/json',
+        modifiedTime: new Date().toISOString(),
+        webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
+      }
+    );
+  }
+
+  // 2. If user also has a real Google OAuth token, server already mirrored via resumable upload,
+  // or we can verify/update on Google Drive API using compact serialization (no pretty-print bloat)
+  if (serverFileInfo && serverFileInfo.id && serverFileInfo.id !== 'server_single_db_snapshot') {
+    if (isDefaultMainFile) {
+      saveMainDriveFileId(serverFileInfo.id);
+    }
+    return serverFileInfo;
+  }
+
+  const jsonString = typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData);
   const boundary = '-------SiPupukDriveMultipartBoundary' + Math.random().toString(36).substring(2);
   const delimiter = `\r\n--${boundary}\r\n`;
   const closeDelimiter = `\r\n--${boundary}--`;
@@ -681,14 +730,16 @@ export async function uploadDatabaseJsonToDrive(
   });
 
   if (!resp.ok) {
-    return {
-      id: 'server_single_db_snapshot',
-      name: targetFileName,
-      mimeType: 'application/json',
-      size: String(jsonString.length),
-      modifiedTime: new Date().toISOString(),
-      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-    };
+    return (
+      serverFileInfo || {
+        id: 'server_single_db_snapshot',
+        name: targetFileName,
+        mimeType: 'application/json',
+        size: String(jsonString.length),
+        modifiedTime: new Date().toISOString(),
+        webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
+      }
+    );
   }
 
   const created = await resp.json();
@@ -763,15 +814,11 @@ export async function syncCurrentDatabaseToDrive(customFileName?: string): Promi
 
   try {
     const rawSnapshot: SingleDatabaseSnapshot | null = await getRawSingleDatabaseSnapshotFromDB();
-    if (!rawSnapshot) {
-      throw new Error('Database lokal masih kosong.');
-    }
-
     const fileName = customFileName || DEFAULT_DRIVE_DB_FILENAME;
     const uploadedFile = await uploadDatabaseJsonToDrive(
       targetFolder.id,
       fileName,
-      rawSnapshot
+      rawSnapshot || {}
     );
 
     const now = Date.now();
@@ -827,29 +874,34 @@ export async function autoLoadLatestFromPublicDrive(
   folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
 ): Promise<any | null> {
   try {
+    // 1. Direct pull via server Google Drive bridge (handles >100MB virus-scan warning automatically)
+    const pullResp = await fetch('/api/gdrive/pull').catch(() => null);
+    if (pullResp && pullResp.ok) {
+      const pullData = await pullResp.json().catch(() => null);
+      if (pullData?.ok && hasSnapshotActualData(pullData.data)) {
+        return {
+          file: {
+            id: pullData.fileId || DESIGNATED_DRIVE_FOLDER_ID,
+            name: pullData.fileName || DEFAULT_DRIVE_DB_FILENAME,
+          },
+          snapshot: pullData.data,
+        };
+      }
+    }
+
+    // 2. Scan folder and download first valid JSON
     const files = await scanPublicDriveFolder(folderUrlOrId);
     if (files && files.length > 0) {
       for (const targetFile of files) {
         try {
           const snapshot = await fetchPublicDriveDatabaseJson(targetFile.id);
-          if (snapshot) {
+          if (hasSnapshotActualData(snapshot)) {
             return {
               file: targetFile,
               snapshot,
             };
           }
         } catch {}
-      }
-    }
-
-    const fallbackResp = await fetch('/api/single-db').catch(() => null);
-    if (fallbackResp && fallbackResp.ok) {
-      const serverSnapshot = await fallbackResp.json();
-      if (serverSnapshot && (serverSnapshot.petani?.rows?.length > 0 || serverSnapshot.isCleared)) {
-        return {
-          file: { id: 'cloud_hub', name: DEFAULT_DRIVE_DB_FILENAME },
-          snapshot: serverSnapshot,
-        };
       }
     }
 
@@ -872,11 +924,9 @@ export function scheduleAutoOverwriteGoogleDrive(): void {
   }
   autoOverwriteTimer = setTimeout(() => {
     autoOverwriteTimer = null;
-    if (cachedDriveAccessToken) {
-      syncCurrentDatabaseToDrive(DEFAULT_DRIVE_DB_FILENAME).catch((err) => {
-        console.warn('Auto-overwrite si_pupuk_db.json warning:', err);
-      });
-    }
+    syncCurrentDatabaseToDrive(DEFAULT_DRIVE_DB_FILENAME).catch((err) => {
+      console.warn('Auto-overwrite si_pupuk_db.json warning:', err);
+    });
   }, 1200);
 }
 
@@ -885,30 +935,7 @@ export function scheduleAutoOverwriteGoogleDrive(): void {
  */
 export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Promise<DriveFileInfo> {
   const fileName = customName || DEFAULT_DRIVE_DB_FILENAME;
-
-  const rawSnap = await getRawSingleDatabaseSnapshotFromDB();
-  if (rawSnap) {
-    await fetch('/api/single-db/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rawSnap),
-    }).catch(() => {});
-  }
-
-  if (cachedDriveAccessToken) {
-    try {
-      return await syncCurrentDatabaseToDrive(fileName);
-    } catch (err) {
-      console.warn('Direct Google Drive API upload skipped/failed:', err);
-    }
-  }
-
-  return {
-    id: 'server_single_db_snapshot',
-    name: fileName,
-    mimeType: 'application/json',
-    modifiedTime: new Date().toISOString(),
-  };
+  return syncCurrentDatabaseToDrive(fileName);
 }
 
 /**
@@ -917,27 +944,30 @@ export async function pushCurrentDatabaseToGoogleDrive(customName?: string): Pro
 export async function pullLatestDatabaseFromGoogleDrive(
   folderUrlOrId = DESIGNATED_DRIVE_FOLDER_ID
 ): Promise<{ file: { id: string; name: string }; snapshot: any }> {
-  // 1. First priority: Pull latest snapshot from Server Cloud Hub
-  const sResp = await fetch('/api/single-db').catch(() => null);
-  if (sResp && sResp.ok) {
-    const snap = await sResp.json();
-    if (snap && (snap.petani?.rows?.length > 0 || snap.isCleared || snap.records?.length > 0)) {
+  // 1. First priority: Direct Pull via Server Google Drive Hub (/api/gdrive/pull)
+  const pullResp = await fetch('/api/gdrive/pull').catch(() => null);
+  if (pullResp && pullResp.ok) {
+    const pullData = await pullResp.json().catch(() => null);
+    if (pullData?.ok && hasSnapshotActualData(pullData.data)) {
       return {
-        file: { id: 'server_single_db_snapshot', name: DEFAULT_DRIVE_DB_FILENAME },
-        snapshot: snap,
+        file: {
+          id: pullData.fileId || 'server_single_db_snapshot',
+          name: pullData.fileName || DEFAULT_DRIVE_DB_FILENAME,
+        },
+        snapshot: pullData.data,
       };
     }
   }
 
-  // 2. Second priority: auto-scan public Google Drive folder
+  // 2. Second priority: Scan public Google Drive folder and pull
   const result = await autoLoadLatestFromPublicDrive(folderUrlOrId);
-  if (result && result.snapshot) {
+  if (result && hasSnapshotActualData(result.snapshot)) {
     return result;
   }
 
-  // 3. Fallback: local snapshot
+  // 3. Fallback: local snapshot if non-empty
   const localSnap = await getRawSingleDatabaseSnapshotFromDB();
-  if (localSnap) {
+  if (localSnap && hasSnapshotActualData(localSnap)) {
     return {
       file: { id: 'local_si_pupuk_db', name: DEFAULT_DRIVE_DB_FILENAME },
       snapshot: localSnap,

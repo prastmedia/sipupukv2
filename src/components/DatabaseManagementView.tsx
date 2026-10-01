@@ -26,6 +26,8 @@ import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilize
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
 import { exportMasterDataToExcel } from '../utils/excelHandler';
 import { RegisteredWilayah } from '../utils/wilayahUtils';
+import { getStoredDesaList } from '../utils/desaUtils';
+import { getRawSingleDatabaseSnapshotFromDB } from '../utils/dbStorage';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import {
   isFirestoreAutoSyncEnabled,
@@ -45,7 +47,7 @@ interface DatabaseManagementViewProps {
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
   onRestoreRecords: (records: PetaniRecord[], replaceMode: boolean) => void;
-  onRestoreSnapshot?: (snapshot: any) => Promise<void>;
+  onRestoreSnapshot?: (snapshot: any, replaceMode?: boolean) => Promise<void>;
   onClearDatabase: (options?: {
     master?: boolean;
     kartuTani?: boolean;
@@ -126,9 +128,17 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   const [clearIpubersChecked, setClearIpubersChecked] = useState(true);
   const [clearWilayahChecked, setClearWilayahChecked] = useState(true);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
-  const [restorePayload, setRestorePayload] = useState<FullBackupPayload | null>(null);
+  const [restorePayload, setRestorePayload] = useState<any | null>(null);
   const [restoreReplaceMode, setRestoreReplaceMode] = useState(true);
   const [restoreError, setRestoreError] = useState('');
+  const [isReadingRestoreFile, setIsReadingRestoreFile] = useState(false);
+  const [isRestoringData, setIsRestoringData] = useState(false);
+  const [restoreProgress, setRestoreProgress] = useState(0);
+  const [restoreStepText, setRestoreStepText] = useState('');
+  const [isDownloadingBackup, setIsDownloadingBackup] = useState(false);
+  const [isDownloadingExcel, setIsDownloadingExcel] = useState(false);
+  const [isResettingSample, setIsResettingSample] = useState(false);
+  const [isDeletingDatabase, setIsDeletingDatabase] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -163,30 +173,52 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
       Math.ceil(registeredDesaCount / 5000)
   );
 
-  // Trigger Single Unified Database JSON Backup Download (contains ALL 6 datasets)
-  const handleDownloadBackup = () => {
+  // Trigger Single Unified Database JSON Backup Download (contains ALL 6 datasets in Compact v4 format)
+  const handleDownloadBackup = async () => {
+    setIsDownloadingBackup(true);
+    await new Promise((r) => setTimeout(r, 150));
     const dateFormatted = new Date().toLocaleDateString('id-ID');
+    const desaList = getStoredDesaList();
 
-    const singleDbBackup = {
-      appName: 'SI-PUPUK Master Unified Database',
-      version: '4.0.0',
-      exportedAt: new Date().toISOString(),
-      exportedBy: currentUser?.username || 'admin',
-      meta: {
-        recordCount: records.length,
-        kartuTaniCount: kartuTaniRecords.length,
-        ipubersCount: ipubersRecords.length,
-        wilayahCount: registeredWilayah.length,
-        userCount: users.length,
-      },
-      records,
-      kartuTaniRecords,
-      ipubersRecords,
-      wilayahList: registeredWilayah,
-      usersList: users,
-    };
+    const compactSnap = await getRawSingleDatabaseSnapshotFromDB();
+    const singleDbBackup = compactSnap
+      ? {
+          ...compactSnap,
+          appName: 'SI-PUPUK Master Unified Database',
+          version: '4.0.0',
+          exportedAt: new Date().toISOString(),
+          exportedBy: currentUser?.username || 'admin',
+          meta: {
+            recordCount: records.length,
+            desaCount: desaList.length,
+            kartuTaniCount: kartuTaniRecords.length,
+            ipubersCount: ipubersRecords.length,
+            wilayahCount: registeredWilayah.length,
+            userCount: users.length,
+          },
+        }
+      : {
+          appName: 'SI-PUPUK Master Unified Database',
+          version: '4.0.0',
+          exportedAt: new Date().toISOString(),
+          exportedBy: currentUser?.username || 'admin',
+          meta: {
+            recordCount: records.length,
+            desaCount: desaList.length,
+            kartuTaniCount: kartuTaniRecords.length,
+            ipubersCount: ipubersRecords.length,
+            wilayahCount: registeredWilayah.length,
+            userCount: users.length,
+          },
+          records,
+          desaList,
+          kartuTaniRecords,
+          ipubersRecords,
+          wilayahList: registeredWilayah,
+          usersList: users,
+        };
 
-    const jsonString = JSON.stringify(singleDbBackup, null, 2);
+    const jsonString = JSON.stringify(singleDbBackup);
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -207,14 +239,18 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     };
     const updatedLogs = [newLog, ...backupLogs.slice(0, 9)];
     setBackupLogs(updatedLogs);
+    setIsDownloadingBackup(false);
 
     showToast(`File Single Database "${fileName}" berhasil diunduh (${records.length.toLocaleString('id-ID')} Petani)!`);
   };
 
   // Trigger Excel Backup download
-  const handleDownloadExcelBackup = () => {
+  const handleDownloadExcelBackup = async () => {
+    setIsDownloadingExcel(true);
+    await new Promise((r) => setTimeout(r, 250));
     const timestamp = new Date().toISOString().slice(0, 10);
     exportMasterDataToExcel(records, `Backup_MasterData_Petani_${timestamp}.xlsx`);
+    setIsDownloadingExcel(false);
     showToast('Cadangan format Excel berhasil diekspor.');
   };
 
@@ -224,9 +260,11 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     if (!file) return;
 
     setRestoreError('');
+    setIsReadingRestoreFile(true);
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
+        await new Promise((r) => setTimeout(r, 320));
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
 
@@ -238,45 +276,75 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
         }
       } catch (err: any) {
         setRestoreError(err?.message || 'Gagal membaca file JSON backup.');
+      } finally {
+        setIsReadingRestoreFile(false);
       }
+    };
+    reader.onerror = () => {
+      setIsReadingRestoreFile(false);
+      setRestoreError('Gagal membaca file dari perangkat.');
     };
     reader.readAsText(file);
     e.target.value = ''; // Reset input
   };
 
-  // Execute restore
+  // Execute restore with full animated loading state
   const handleExecuteRestore = async () => {
-    if (!restorePayload) return;
+    if (!restorePayload || isRestoringData) return;
+
+    setIsRestoringData(true);
+    setRestoreProgress(20);
+    setRestoreStepText('Tahap 1/4: Memvalidasi struktur & skema berkas cadangan database...');
 
     try {
+      await new Promise((r) => setTimeout(r, 380));
+      setRestoreProgress(50);
+      setRestoreStepText('Tahap 2/4: Sedang memuat & memulihkan Master Data Petani e-RDKK...');
+
+      await new Promise((r) => setTimeout(r, 420));
+      setRestoreProgress(75);
+      setRestoreStepText('Tahap 3/4: Memuat data Transaksi Kartu Tani, i-Pubers & Wilayah...');
+
       if (onRestoreSnapshot) {
-        await onRestoreSnapshot(restorePayload);
+        await onRestoreSnapshot(restorePayload, restoreReplaceMode);
+        setRestoreProgress(92);
+        setRestoreStepText('Tahap 4/4: Menyinkronkan perubahan ke penyimpanan lokal & Google Drive...');
+        await new Promise((r) => setTimeout(r, 380));
+        setRestoreProgress(100);
+        await new Promise((r) => setTimeout(r, 220));
         showToast('Pemulihan Single Database berhasil! Seluruh data petani, transaksi, dan wilayah dipulihkan.');
       } else if (Array.isArray(restorePayload.records)) {
         onRestoreRecords(restorePayload.records, restoreReplaceMode);
+        setRestoreProgress(100);
+        await new Promise((r) => setTimeout(r, 350));
         showToast(`Pemulihan berhasil! ${restorePayload.records.length} baris data dipulihkan ke dalam sistem.`);
       }
     } catch (err: any) {
       showToast(err?.message || 'Gagal memulihkan database.');
     } finally {
+      setIsRestoringData(false);
+      setRestoreProgress(0);
+      setRestoreStepText('');
       setIsRestoreModalOpen(false);
       setRestorePayload(null);
     }
   };
 
   // Execute Wipe / Clear Database
-  const handleExecuteDelete = () => {
-    if (deleteSafetyInput.trim() !== 'HAPUS DATABASE') {
-      alert('Harap ketik "HAPUS DATABASE" dengan benar untuk konfirmasi.');
+  const handleExecuteDelete = async () => {
+    if (deleteSafetyInput.trim() !== 'HAPUS DATABASE' || isDeletingDatabase) {
       return;
     }
 
+    setIsDeletingDatabase(true);
+    await new Promise((r) => setTimeout(r, 450));
     onClearDatabase({
       master: clearMasterChecked,
       kartuTani: clearKartuTaniChecked,
       ipubers: clearIpubersChecked,
       wilayah: clearWilayahChecked,
     });
+    setIsDeletingDatabase(false);
     setIsConfirmDeleteOpen(false);
     setDeleteSafetyInput('');
     showToast('Database berhasil dikosongkan. Data contoh tidak akan dimuat kembali!');
@@ -645,18 +713,38 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           <div className="space-y-2 pt-2">
             <button
               onClick={handleDownloadBackup}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              disabled={isDownloadingBackup}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
-              <FileJson className="w-4 h-4" />
-              <span>Download Backup JSON</span>
+              {isDownloadingBackup ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Menyiapkan File Backup JSON...</span>
+                </>
+              ) : (
+                <>
+                  <FileJson className="w-4 h-4" />
+                  <span>Download Backup JSON</span>
+                </>
+              )}
             </button>
 
             <button
               onClick={handleDownloadExcelBackup}
-              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isDownloadingExcel}
+              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 disabled:opacity-60 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-              <span>Download Backup Excel (.xlsx)</span>
+              {isDownloadingExcel ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
+                  <span>Mengekspor Excel...</span>
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                  <span>Download Backup Excel (.xlsx)</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -683,6 +771,13 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
                 Sistem akan memvalidasi struktur data secara otomatis sebelum disimpan.
               </p>
             </div>
+
+            {restoreError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 flex items-center gap-1.5 animate-fade-in">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{restoreError}</span>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 pt-2">
@@ -696,18 +791,43 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
 
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="w-full py-2.5 px-4 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              disabled={isReadingRestoreFile || isRestoringData}
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
-              <Upload className="w-4 h-4" />
-              <span>Unggah File Backup JSON</span>
+              {isReadingRestoreFile ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Membaca File Backup JSON...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-4 h-4" />
+                  <span>Unggah File Backup JSON</span>
+                </>
+              )}
             </button>
 
             <button
-              onClick={onResetSampleData}
-              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+              onClick={async () => {
+                setIsResettingSample(true);
+                await new Promise((r) => setTimeout(r, 350));
+                onResetSampleData();
+                setIsResettingSample(false);
+              }}
+              disabled={isResettingSample}
+              className="w-full py-2 px-4 rounded-xl border border-slate-300 hover:bg-slate-100 disabled:opacity-60 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4 text-indigo-700" />
-              <span>Muat Ulang Data Percontohan e-RDKK</span>
+              {isResettingSample ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin text-indigo-700" />
+                  <span>Memuat Data Percontohan...</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-4 h-4 text-indigo-700" />
+                  <span>Muat Ulang Data Percontohan e-RDKK</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -898,11 +1018,18 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={deleteSafetyInput.trim() !== 'HAPUS DATABASE'}
+                disabled={deleteSafetyInput.trim() !== 'HAPUS DATABASE' || isDeletingDatabase}
                 onClick={handleExecuteDelete}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold transition shadow-xs"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
-                Konfirmasi Hapus Sekarang
+                {isDeletingDatabase ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Mengosongkan Database...</span>
+                  </>
+                ) : (
+                  <span>Konfirmasi Hapus Sekarang</span>
+                )}
               </button>
             </div>
           </div>
@@ -915,86 +1042,176 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 animate-fade-in">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                <Upload className="w-6 h-6" />
+                {isRestoringData ? (
+                  <RefreshCw className="w-6 h-6 animate-spin text-indigo-700" />
+                ) : (
+                  <Upload className="w-6 h-6" />
+                )}
               </div>
               <div>
-                <h3 className="text-base font-extrabold text-slate-900">Konfirmasi Pemulihan Database (Restore)</h3>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {isRestoringData
+                    ? 'Sedang Memuat & Memulihkan Database...'
+                    : 'Konfirmasi Pemulihan Database (Restore)'}
+                </h3>
                 <p className="text-xs text-indigo-700 font-semibold">
-                  Ditemukan {restorePayload.records?.length || 0} baris data petani dalam file
+                  Ditemukan{' '}
+                  {(
+                    restorePayload.records?.length ??
+                    restorePayload.petani?.rows?.length ??
+                    (Array.isArray(restorePayload) ? restorePayload.length : 0)
+                  ).toLocaleString('id-ID')}{' '}
+                  baris data petani dalam file
                 </p>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
-              <div className="flex justify-between">
-                <span>Versi Cadangan:</span>
-                <strong className="font-mono">{restorePayload.version || '1.0.0'}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Tanggal Ekspor Cadangan:</span>
-                <strong>{restorePayload.exportedAt ? new Date(restorePayload.exportedAt).toLocaleString('id-ID') : '-'}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Diekspor Oleh:</span>
-                <strong className="text-emerald-800">{restorePayload.exportedBy || 'User'}</strong>
-              </div>
-            </div>
-
-            {/* Restore Mode Choice */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700">Pilih Metode Pemulihan:</label>
-              <div className="space-y-1.5">
-                <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="restoreMode"
-                    checked={restoreReplaceMode}
-                    onChange={() => setRestoreReplaceMode(true)}
-                    className="text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">Gantikan Seluruh Data (Replace All)</div>
-                    <div className="text-[11px] text-slate-500">
-                      Hapus data yang ada sekarang dan gantikan seluruhnya dengan data dari file ini ({restorePayload.records?.length} record).
-                    </div>
+            {isRestoringData ? (
+              <div className="p-6 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-center space-y-4 animate-fade-in">
+                <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+                  <div className="absolute inset-0 rounded-full border-4 border-indigo-200" />
+                  <div className="absolute inset-0 rounded-full border-4 border-indigo-600 border-t-transparent animate-spin" />
+                  <Database className="w-7 h-7 text-indigo-700 animate-pulse" />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm font-black text-slate-900">
+                    Sedang Memuat &amp; Memulihkan Data ke Sistem...
                   </div>
-                </label>
-
-                <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="restoreMode"
-                    checked={!restoreReplaceMode}
-                    onChange={() => setRestoreReplaceMode(false)}
-                    className="text-indigo-600 focus:ring-indigo-500"
+                  <p className="text-xs text-indigo-800 font-semibold">{restoreStepText}</p>
+                </div>
+                <div className="w-full bg-white h-3 rounded-full overflow-hidden border border-indigo-200 shadow-inner">
+                  <div
+                    className="bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-600 h-full rounded-full transition-all duration-300"
+                    style={{ width: `${restoreProgress}%` }}
                   />
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">Gabungkan / Tambahkan ke Data yang Ada (Append)</div>
-                    <div className="text-[11px] text-slate-500">
-                      Pertahankan data lama ({records.length} record) dan sisipkan record baru dari file backup.
-                    </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-left bg-white/90 p-3 rounded-xl border border-indigo-100 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    {restoreProgress >= 25 ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin shrink-0" />
+                    )}
+                    <span>Validasi Struktur JSON</span>
                   </div>
-                </label>
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    {restoreProgress >= 55 ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin shrink-0" />
+                    )}
+                    <span>Muat Data Petani e-RDKK</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    {restoreProgress >= 80 ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin shrink-0" />
+                    )}
+                    <span>Muat Transaksi &amp; Wilayah</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    {restoreProgress >= 95 ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin shrink-0" />
+                    )}
+                    <span>Sinkronisasi Database</span>
+                  </div>
+                </div>
+                <div className="text-[11px] font-extrabold text-indigo-700">
+                  Mohon tunggu sebentar, sedang memuat data ({restoreProgress}%)...
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+                  <div className="flex justify-between">
+                    <span>Versi Cadangan:</span>
+                    <strong className="font-mono">{restorePayload.version || (restorePayload.v ? `${restorePayload.v}.0` : '4.0.0')}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Tanggal Ekspor Cadangan:</span>
+                    <strong>
+                      {restorePayload.exportedAt
+                        ? new Date(restorePayload.exportedAt).toLocaleString('id-ID')
+                        : restorePayload.updatedAt
+                        ? new Date(restorePayload.updatedAt).toLocaleString('id-ID')
+                        : 'Siap Dipulihkan'}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Diekspor Oleh:</span>
+                    <strong className="text-emerald-800">{restorePayload.exportedBy || 'Admin SI-PUPUK'}</strong>
+                  </div>
+                </div>
+
+                {/* Restore Mode Choice */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">Pilih Metode Pemulihan:</label>
+                  <div className="space-y-1.5">
+                    <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="restoreMode"
+                        checked={restoreReplaceMode}
+                        onChange={() => setRestoreReplaceMode(true)}
+                        className="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">Gantikan Seluruh Data (Replace All)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Hapus data yang ada sekarang dan gantikan seluruhnya dengan data dari file ini.
+                        </div>
+                      </div>
+                    </label>
+
+                    <label className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="restoreMode"
+                        checked={!restoreReplaceMode}
+                        onChange={() => setRestoreReplaceMode(false)}
+                        className="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">Gabungkan / Tambahkan ke Data yang Ada (Append)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Pertahankan data lama ({records.length} record) dan sisipkan record baru dari file backup.
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={isRestoringData}
                 onClick={() => {
                   setIsRestoreModalOpen(false);
                   setRestorePayload(null);
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 text-xs font-bold transition cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
+                disabled={isRestoringData}
                 onClick={handleExecuteRestore}
-                className="px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold transition shadow-xs"
+                className="px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
-                Pulihkan Data Sekarang
+                {isRestoringData ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Sedang Memuat Data...</span>
+                  </>
+                ) : (
+                  <span>Pulihkan Data Sekarang</span>
+                )}
               </button>
             </div>
           </div>

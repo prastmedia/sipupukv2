@@ -11,6 +11,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  RefreshCw,
 } from 'lucide-react';
 import { PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa } from '../utils/analytics';
@@ -46,6 +47,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
   // Sorting state
   const [sortKey, setSortKey] = useState<string>('namaPetani');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [isExporting, setIsExporting] = useState(false);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -160,8 +162,12 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
     return sortedRecords.slice(start, start + itemsPerPage);
   }, [sortedRecords, currentPage]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    await new Promise((r) => setTimeout(r, 260));
     exportMasterDataToExcel(sortedRecords, 'Master_Data_e-RDKK_Pupuk_Subsidi.xlsx');
+    setIsExporting(false);
   };
 
   const handleResetFilters = () => {
@@ -202,10 +208,20 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
           )}
           <button
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            disabled={isExporting}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Excel</span>
+            {isExporting ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <span>Mengekspor Excel...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Excel</span>
+              </>
+            )}
           </button>
         </div>
       </div>

@@ -53,6 +53,7 @@ import {
   computeUnifiedDbChecksum,
   getLocalDatabaseChecksum,
   enrichWilayahFromDatasets,
+  enrichDesaFromRecords,
   saveSingleDatabaseToDB,
   loadSingleDatabaseFromDB,
   getRawSingleDatabaseSnapshotFromDB,
@@ -541,6 +542,7 @@ async function commitSingleDatabaseToCloud(payload: {
   usersList: UserAccount[];
   deletedUsernames: string[];
   isCleared: boolean;
+  explicitClear?: boolean;
 }, forceFirestore: boolean = false): Promise<void> {
   await ensurePackCacheLoaded();
 
@@ -571,6 +573,38 @@ async function commitSingleDatabaseToCloud(payload: {
     isCleared: payload.isCleared,
   });
   lastAppliedChecksum = localChecksum;
+
+  const now = Date.now();
+  const packedSnap = await getRawSingleDatabaseSnapshotFromDB();
+
+  // 2. Immediately commit to Server Single Database Hub (`/api/single-db/commit`)
+  // This broadcasts in real-time to all other devices accessing the app even if Firestore write quota is full!
+  if (typeof window !== 'undefined' && packedSnap) {
+    await fetch('/api/single-db/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...packedSnap,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        explicitClear: Boolean(payload.explicitClear),
+      }),
+    }).catch(() => {});
+
+    // Automatically overwrite "si_pupuk_db.json" in Google Drive when data is updated
+    scheduleAutoOverwriteGoogleDrive();
+  }
+
+  // 3. Sync to Firestore `sipupuk_meta/state` only if Auto-Sync is ON or explicitly Forced
+  if (!isFirestoreAutoSyncEnabled() && !forceFirestore) {
+    notifySyncStatus(false, true, 'Firestore: Manual (Tersimpan Lokal & Hub)');
+    return;
+  }
+
+  if (isWriteQuotaCircuitOpen()) {
+    markPendingCloudSync(true);
+    return;
+  }
 
   const desaPlan = buildTablePackPlan(
     'desa',
@@ -612,45 +646,6 @@ async function commitSingleDatabaseToCloud(payload: {
     ipubersChecksum: ipPlan.tableChecksum,
   });
   lastAppliedChecksum = dbChecksum;
-
-  const now = Date.now();
-
-  // 2. Immediately commit to Server Single Database Hub (`/api/single-db/commit`)
-  // This broadcasts in real-time to all other devices accessing the app even if Firestore write quota is full!
-  if (typeof window !== 'undefined') {
-    await fetch('/api/single-db/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        v: 4,
-        dbChecksum,
-        updatedAt: now,
-        deviceId: CLIENT_DEVICE_ID,
-        isCleared: Boolean(payload.isCleared),
-        wilayahList: cleanWilayah,
-        usersList: cleanUsers,
-        deletedUsernames: delUsers,
-        desa: desaPlan.fullCompact,
-        petani: petaniPlan.fullCompact,
-        kartuTani: ktPlan.fullCompact,
-        ipubers: ipPlan.fullCompact,
-      }),
-    }).catch(() => {});
-
-    // Automatically overwrite "si_pupuk_db.json" in Google Drive when data is updated
-    scheduleAutoOverwriteGoogleDrive();
-  }
-
-  // 3. Sync to Firestore `sipupuk_meta/state` only if Auto-Sync is ON or explicitly Forced
-  if (!isFirestoreAutoSyncEnabled() && !forceFirestore) {
-    notifySyncStatus(false, true, 'Firestore: Manual (Tersimpan Lokal & Hub)');
-    return;
-  }
-
-  if (isWriteQuotaCircuitOpen()) {
-    markPendingCloudSync(true);
-    return;
-  }
 
   const allPacksToWrite = [
     ...desaPlan.packsToWrite,
@@ -866,6 +861,7 @@ export async function syncFullStateToCloud(
     usersList: UserAccount[];
     deletedUsernames?: string[];
     isCleared?: boolean;
+    explicitClear?: boolean;
   },
   forceFirestore: boolean = false
 ): Promise<void> {
@@ -881,6 +877,7 @@ export async function syncFullStateToCloud(
           usersList: payload.usersList,
           deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
           isCleared: Boolean(payload.isCleared),
+          explicitClear: Boolean(payload.explicitClear),
         },
         forceFirestore
       );
@@ -985,7 +982,8 @@ async function applyServerSnapshotToApp(
 
   const isCleared = Boolean(serverSnap.isCleared);
   const petaniRecords = unpackPetaniCompact(serverSnap.petani);
-  const desaList = unpackDesaCompact(serverSnap.desa);
+  const rawDesaList = unpackDesaCompact(serverSnap.desa);
+  const desaList = isCleared ? rawDesaList : enrichDesaFromRecords(rawDesaList, petaniRecords);
   const ktRecords = unpackKartuTaniCompact(serverSnap.kartuTani);
   const ipRecords = unpackIpubersCompact(serverSnap.ipubers);
 
@@ -993,8 +991,21 @@ async function applyServerSnapshotToApp(
     ? serverSnap.deletedUsernames
     : getDeletedUsernames();
 
+  const rawSrvUsers: UserAccount[] = Array.isArray(serverSnap.usersList)
+    ? serverSnap.usersList.map((u: UserAccount) => {
+        if (u && u.username?.trim().toLowerCase() === 'verifikator_klt') {
+          return {
+            ...u,
+            wilayahTugas: 'Kabupaten Klaten',
+            assignedKabupaten: ['Klaten'],
+          };
+        }
+        return u;
+      })
+    : [];
+
   const cleanUsers = deduplicateUsers([
-    ...(Array.isArray(serverSnap.usersList) ? serverSnap.usersList : []),
+    ...rawSrvUsers,
     ...DEFAULT_USERS,
   ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
 

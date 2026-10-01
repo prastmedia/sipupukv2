@@ -21,6 +21,8 @@ import {
   getStoredUsers,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
+  getSessionExpiredNotice,
+  setSessionExpiredNotice,
 } from '../utils/auth';
 import { UserAccount } from '../types/fertilizer';
 import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
@@ -55,6 +57,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [password, setPassword] = useState('klt3310');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(() =>
+    getSessionExpiredNotice()
+  );
   const [isLoading, setIsLoading] = useState(false);
 
   const allUsersList = React.useMemo(
@@ -129,9 +134,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? customKabupatenInput.trim()
       : effectiveSelectedKabupaten;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrorMsg('');
+    setSessionExpiredMsg(null);
+    setSessionExpiredNotice(null);
 
     if (!activeKabupatenTarget) {
       setErrorMsg('Wajib memilih atau mengisi nama Kabupaten terlebih dahulu.');
@@ -139,6 +147,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     setIsLoading(true);
+    await new Promise((r) => setTimeout(r, 380));
     const res = authenticateUser(username, password, activeKabupatenTarget);
     setIsLoading(false);
 
@@ -223,6 +232,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Single DB v4
               </span>
             </div>
+
+            {/* Session Expired Notice Banner */}
+            {sessionExpiredMsg && !errorMsg && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2.5 animate-fade-in shadow-sm">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="font-semibold leading-relaxed">{sessionExpiredMsg}</div>
+              </div>
+            )}
 
             {/* Error Message */}
             {errorMsg && (
@@ -376,14 +393,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </div>
 
               {/* Submit Button */}
-              <div className="pt-2">
+              <div className="pt-2 space-y-2">
                 <button
                   type="submit"
                   disabled={isLoading}
                   className="w-full py-3 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black shadow-md shadow-emerald-700/30 flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer"
                 >
                   {isLoading ? (
-                    <span>Memvalidasi Akses Wilayah...</span>
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Memvalidasi Akses &amp; Memuat Sesi...</span>
+                    </>
                   ) : (
                     <>
                       <span>Masuk ke Sistem SI-PUPUK</span>
@@ -391,6 +411,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </>
                   )}
                 </button>
+                <div className="text-[10px] text-center text-slate-400 font-medium">
+                  Sesi login tetap aktif saat refresh halaman &amp; otomatis berakhir setelah 60 menit tanpa aktivitas atau saat browser ditutup.
+                </div>
               </div>
             </form>
           </div>

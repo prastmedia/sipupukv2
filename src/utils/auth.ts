@@ -180,8 +180,8 @@ export const DEFAULT_USERS: UserAccount[] = [
     email: 'ahmad.fauzi@distan.go.id',
     role: 'verifikator',
     jabatan: 'Tim Verifikasi & Validasi e-RDKK',
-    wilayahTugas: 'Kabupaten Karawang',
-    assignedKabupaten: ['Kabupaten Karawang'],
+    wilayahTugas: 'Kabupaten Klaten',
+    assignedKabupaten: ['Klaten'],
     isActive: true,
     createdAt: '2026-02-15 09:30:00',
     permissions: VERIFIKATOR_PERMISSIONS,
@@ -301,7 +301,16 @@ export function getUserAllowedKabupatens(
   }
 
   if (explicitAssigned.length > 0) {
-    return Array.from(new Set(explicitAssigned.map(resolveCanonical)));
+    const resolved = Array.from(new Set(explicitAssigned.map(resolveCanonical)));
+    // If knownKabupatens from the loaded database is non-empty and none of the user's seed Kabupatens
+    // exist in the loaded database, include the loaded database Kabupatens so pulled Google Drive data is accessible
+    if (
+      known.length > 0 &&
+      !resolved.some((rk) => known.some((kk) => isSameKabupaten(rk, kk)))
+    ) {
+      return Array.from(new Set([...known, ...resolved]));
+    }
+    return resolved;
   }
 
   if (isWtSpecific) {
@@ -361,18 +370,149 @@ export function saveStoredUsers(users: UserAccount[]): void {
   } catch {}
 }
 
+export const SESSION_LAST_ACTIVE_KEY = 'si_pupuk_session_last_active_v1';
+export const SESSION_GDRIVE_FLOW_DONE_KEY = 'si_pupuk_session_gdrive_done_v1';
+export const SESSION_NAV_STATE_KEY = 'si_pupuk_session_nav_state_v1';
+export const SESSION_EXPIRED_NOTICE_KEY = 'si_pupuk_session_expired_notice_v1';
+export const SESSION_INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 60 minutes
+
+let lastActivityUpdateTs = 0;
+
 /**
- * Get currently logged-in user from in-memory session
+ * Record user activity timestamp in sessionStorage (throttled for performance)
+ */
+export function touchSessionActivity(force = false): void {
+  const now = Date.now();
+  if (!force && now - lastActivityUpdateTs < 3000) return;
+  lastActivityUpdateTs = now;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(SESSION_LAST_ACTIVE_KEY, String(now));
+    }
+  } catch {}
+}
+
+/**
+ * Check if current session has exceeded 60 minutes of inactivity
+ */
+export function isSessionExpiredByInactivity(): boolean {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const rawLast = window.sessionStorage.getItem(SESSION_LAST_ACTIVE_KEY);
+      if (!rawLast) return false;
+      const lastActive = Number(rawLast);
+      if (!Number.isFinite(lastActive) || lastActive <= 0) return false;
+      return Date.now() - lastActive > SESSION_INACTIVITY_LIMIT_MS;
+    }
+  } catch {}
+  return false;
+}
+
+/**
+ * Returns remaining session minutes before 60-minute inactivity timeout (1..60)
+ */
+export function getSessionRemainingMinutes(): number {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const rawLast = window.sessionStorage.getItem(SESSION_LAST_ACTIVE_KEY);
+      if (!rawLast) return 60;
+      const lastActive = Number(rawLast);
+      if (!Number.isFinite(lastActive) || lastActive <= 0) return 60;
+      const elapsed = Date.now() - lastActive;
+      const remainingMs = Math.max(0, SESSION_INACTIVITY_LIMIT_MS - elapsed);
+      return Math.max(1, Math.ceil(remainingMs / (60 * 1000)));
+    }
+  } catch {}
+  return 60;
+}
+
+export function isSessionGoogleFlowDone(): boolean {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage.getItem(SESSION_GDRIVE_FLOW_DONE_KEY) === 'true';
+    }
+  } catch {}
+  return false;
+}
+
+export function setSessionGoogleFlowDone(done: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (done) {
+        window.sessionStorage.setItem(SESSION_GDRIVE_FLOW_DONE_KEY, 'true');
+      } else {
+        window.sessionStorage.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
+      }
+    }
+  } catch {}
+}
+
+export function getSessionExpiredNotice(): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage.getItem(SESSION_EXPIRED_NOTICE_KEY);
+    }
+  } catch {}
+  return null;
+}
+
+export function setSessionExpiredNotice(msg: string | null): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (msg) {
+        window.sessionStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, msg);
+      } else {
+        window.sessionStorage.removeItem(SESSION_EXPIRED_NOTICE_KEY);
+      }
+    }
+  } catch {}
+}
+
+/**
+ * Get currently logged-in user from browser sessionStorage (survives page refresh, cleared when browser closes or after 60m inactivity)
  */
 export function getStoredSession(): UserAccount | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (isSessionExpiredByInactivity()) {
+        setStoredSession(null);
+        setSessionExpiredNotice(
+          'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
+        );
+        return null;
+      }
+      const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as UserAccount;
+        if (parsed && parsed.username) {
+          memorySessionUser = parsed;
+          touchSessionActivity(true);
+          return { ...parsed };
+        }
+      }
+    }
+  } catch {}
   return memorySessionUser ? { ...memorySessionUser } : null;
 }
 
 /**
- * Set session user in memory
+ * Set session user in memory & browser sessionStorage (survives refresh, expires on browser close or 60m inactivity)
  */
 export function setStoredSession(user: UserAccount | null): void {
   memorySessionUser = user ? { ...user } : null;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (user) {
+        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
+        touchSessionActivity(true);
+      } else {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage.removeItem(SESSION_LAST_ACTIVE_KEY);
+        window.sessionStorage.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
+        window.sessionStorage.removeItem(SESSION_NAV_STATE_KEY);
+      }
+    }
+  } catch {}
 }
 
 /**

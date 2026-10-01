@@ -320,6 +320,62 @@ export function enrichWilayahFromDatasets(
   return result;
 }
 
+/**
+ * Automatically extracts RegisteredDesa entries from PetaniRecord kodeDesa (e.g. "3310162001 - Dukuh")
+ * so Master Desa stays complete even when a backup JSON only exported `records`.
+ */
+export function enrichDesaFromRecords(
+  baseDesa: RegisteredDesa[],
+  records: PetaniRecord[]
+): RegisteredDesa[] {
+  const seen = new Set<string>();
+  const result: RegisteredDesa[] = [];
+
+  for (let i = 0; i < baseDesa.length; i++) {
+    const d = baseDesa[i];
+    if (!d || !d.kodeDesa || !d.namaDesa) continue;
+    const key = `${(d.namaKabupaten || '').trim().toLowerCase()}__${d.kodeDesa.trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(d);
+  }
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (!r) continue;
+    const rawKd = (r.kodeDesa || '').trim();
+    if (!rawKd) continue;
+    const kab = (r.kabupaten || '').trim();
+    const kec = (r.kecamatan || '').trim();
+    if (!kab) continue;
+
+    let kode = rawKd;
+    let nama = '';
+    const dashIdx = rawKd.indexOf('-');
+    if (dashIdx > 0) {
+      kode = rawKd.slice(0, dashIdx).trim();
+      nama = rawKd.slice(dashIdx + 1).trim();
+    } else if (r.alamat) {
+      const commaIdx = r.alamat.indexOf(',');
+      nama = (commaIdx > 0 ? r.alamat.slice(0, commaIdx) : r.alamat).trim();
+    }
+    if (!kode || !nama) continue;
+
+    const key = `${kab.toLowerCase()}__${kode.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      id: `desa_${kab}_${kec}_${kode}`.replace(/[^a-zA-Z0-9_]/g, '_'),
+      namaKabupaten: kab,
+      namaKecamatan: kec,
+      kodeDesa: kode,
+      namaDesa: nama,
+    });
+  }
+
+  return result;
+}
+
 // ============================================================================
 // UNIFIED SINGLE DATABASE ENGINE (1-Operation Atomic Read/Write)
 // ============================================================================
@@ -363,8 +419,9 @@ export async function saveSingleDatabaseToDB(payload: {
     memoryIsCleared = Boolean(payload.isCleared);
   }
 
-  // Enrich wilayahList so any Kabupaten/Kecamatan in records/desa is always registered
+  // Enrich desaList & wilayahList so any Desa/Kabupaten/Kecamatan in records is always registered
   if (!memoryIsCleared) {
+    memoryDesaList = enrichDesaFromRecords(memoryDesaList, memoryMasterRecords);
     memoryWilayahList = enrichWilayahFromDatasets(
       memoryWilayahList,
       memoryMasterRecords,
@@ -440,17 +497,33 @@ export async function saveSingleDatabaseToDB(payload: {
     ipubers: compactIp,
   };
 
+  memoryLastSnapshot = snapshot;
   await idbSet(SINGLE_DB_IDB_KEY, snapshot);
   return dbChecksum;
 }
 
+let memoryLastSnapshot: SingleDatabaseSnapshot | null = null;
+
 /**
- * Reads the already-packed SingleDatabaseSnapshot directly from IndexedDB in 1 operation (0 unpacking overhead).
+ * Reads the already-packed SingleDatabaseSnapshot directly from IndexedDB or memory in 1 operation.
  */
 export async function getRawSingleDatabaseSnapshotFromDB(): Promise<SingleDatabaseSnapshot | null> {
+  if (memoryLastSnapshot && memoryLastSnapshot.v === 4) {
+    return memoryLastSnapshot;
+  }
   const snap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
   if (snap && snap.v === 4 && snap.petani && snap.desa) {
+    memoryLastSnapshot = snap;
     return snap;
+  }
+  if (
+    memoryMasterRecords.length > 0 ||
+    memoryKartuTaniRecords.length > 0 ||
+    memoryIpubersRecords.length > 0 ||
+    memoryWilayahList.length > 0
+  ) {
+    await saveSingleDatabaseToDB({});
+    return memoryLastSnapshot;
   }
   return null;
 }
@@ -472,6 +545,7 @@ export async function saveRawSingleDatabaseSnapshotToDB(
 ): Promise<string> {
   memoryIsCleared = Boolean(snapshot.isCleared);
   memoryDbChecksum = snapshot.dbChecksum || '';
+  memoryLastSnapshot = snapshot;
   if (unpacked) {
     memoryMasterRecords = unpacked.records;
     memoryWilayahList = unpacked.wilayahList;
@@ -526,10 +600,14 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
   // 1. Fast 1-read lookup from Unified Single Database key in IndexedDB
   const singleSnap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
   if (singleSnap && singleSnap.v === 4 && singleSnap.petani && singleSnap.desa) {
+    memoryLastSnapshot = singleSnap;
     const records = unpackPetaniCompact(singleSnap.petani);
     const kartuTaniRecords = unpackKartuTaniCompact(singleSnap.kartuTani);
     const ipubersRecords = unpackIpubersCompact(singleSnap.ipubers);
-    const desaList = unpackDesaCompact(singleSnap.desa);
+    const rawDesaList = unpackDesaCompact(singleSnap.desa);
+    const desaList = singleSnap.isCleared
+      ? rawDesaList
+      : enrichDesaFromRecords(rawDesaList, records);
     const rawWilayah = Array.isArray(singleSnap.wilayahList) ? singleSnap.wilayahList : [];
     const wilayahList = singleSnap.isCleared
       ? rawWilayah

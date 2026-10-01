@@ -20,7 +20,11 @@ import {
   ArrowDownCircle,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
-import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
+import {
+  isUserGlobalAdmin,
+  getUserAllowedKabupatens,
+  getSessionRemainingMinutes,
+} from '../utils/auth';
 import {
   isFirestoreAutoSyncEnabled,
   setFirestoreAutoSyncEnabled,
@@ -69,6 +73,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isManualSyncing, setIsManualSyncing] = useState(false);
   const [isPushingDrive, setIsPushingDrive] = useState(false);
   const [isPullingDrive, setIsPullingDrive] = useState(false);
+  const [remainingSessionMin, setRemainingSessionMin] = useState<number>(() =>
+    getSessionRemainingMinutes()
+  );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRemainingSessionMin(getSessionRemainingMinutes());
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const unsub = subscribeFirestoreSyncMode((enabled) => {
@@ -344,8 +358,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <div className="text-xs font-bold text-slate-800 leading-none">
               {currentUser?.username || 'pihc_klt'}
             </div>
-            <div className="text-[10px] text-emerald-700 font-semibold leading-none mt-1">
-              {currentUser?.role === 'super_admin' ? 'Super Administrator' : 'Petugas Wilayah'}
+            <div
+              className="text-[10px] text-emerald-700 font-semibold leading-none mt-1"
+              title="Sesi login aktif hingga browser ditutup (Batas tanpa aktivitas: 60 menit)"
+            >
+              Sesi Aktif ({remainingSessionMin}m)
             </div>
           </div>
 

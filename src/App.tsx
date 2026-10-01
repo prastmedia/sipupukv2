@@ -15,6 +15,12 @@ import {
   saveDeletedUsernames,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
+  touchSessionActivity,
+  isSessionExpiredByInactivity,
+  isSessionGoogleFlowDone,
+  setSessionGoogleFlowDone,
+  setSessionExpiredNotice,
+  SESSION_NAV_STATE_KEY,
 } from './utils/auth';
 import {
   saveMasterRecordsToDB,
@@ -105,7 +111,9 @@ import {
 } from './utils/compactCodec';
 import {
   saveSingleDatabaseToDB,
+  saveRawSingleDatabaseSnapshotToDB,
   enrichWilayahFromDatasets,
+  enrichDesaFromRecords,
 } from './utils/dbStorage';
 import {
   initGoogleDriveAuth,
@@ -117,23 +125,95 @@ import {
   pullLatestDatabaseFromGoogleDrive,
   DEFAULT_DRIVE_DB_FILENAME,
 } from './utils/googleDriveService';
-import { LogOut } from 'lucide-react';
+import { LogOut, RefreshCw, Database } from 'lucide-react';
 
 export default function App() {
-  // Authentication State - always starts at Login Page first
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  // Authentication State - persisted in sessionStorage (survives page refresh, expires on browser close or 60m inactivity)
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-  const [isPostLoginGoogleFlowOpen, setIsPostLoginGoogleFlowOpen] = useState(false);
+  const [isPostLoginGoogleFlowOpen, setIsPostLoginGoogleFlowOpen] = useState<boolean>(() => {
+    const activeUser = getStoredSession();
+    if (!activeUser) return false;
+    return !isSessionGoogleFlowDone();
+  });
+  const [isModuleLoading, setIsModuleLoading] = useState(false);
+  const [moduleLoadingText, setModuleLoadingText] = useState('Sedang memuat data modul...');
+  const isFirstNavRenderRef = useRef(true);
 
   // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
   useEffect(() => {
     purgeLegacyLocalCaches();
     const unsubDrive = initGoogleDriveAuth();
+
+    // Global tactile button click animation across all modules & components
+    const handleGlobalButtonPress = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+      const btn = target.closest('button, [role="button"]') as HTMLElement | null;
+      if (!btn || (btn as HTMLButtonElement).disabled) return;
+      btn.removeAttribute('data-btn-clicked');
+      // Force reflow so rapid clicks re-trigger animation
+      void btn.offsetWidth;
+      btn.setAttribute('data-btn-clicked', 'true');
+      window.setTimeout(() => {
+        btn.removeAttribute('data-btn-clicked');
+      }, 330);
+    };
+
+    window.addEventListener('pointerdown', handleGlobalButtonPress, { passive: true });
     return () => {
       unsubDrive?.();
+      window.removeEventListener('pointerdown', handleGlobalButtonPress);
     };
   }, []);
+
+  // Track user activity & enforce 60-minute inactivity session timeout
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const handleUserActivity = () => {
+      if (isSessionExpiredByInactivity()) {
+        setStoredSession(null);
+        setSessionExpiredNotice(
+          'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
+        );
+        setCurrentUser(null);
+        setIsPostLoginGoogleFlowOpen(false);
+        return;
+      }
+      touchSessionActivity();
+    };
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'pointerdown'];
+    activityEvents.forEach((evt) =>
+      window.addEventListener(evt, handleUserActivity, { passive: true })
+    );
+
+    const checkInterval = window.setInterval(() => {
+      if (isSessionExpiredByInactivity()) {
+        setStoredSession(null);
+        setSessionExpiredNotice(
+          'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
+        );
+        setCurrentUser(null);
+        setIsPostLoginGoogleFlowOpen(false);
+      }
+    }, 5000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleUserActivity();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      activityEvents.forEach((evt) => window.removeEventListener(evt, handleUserActivity));
+      window.clearInterval(checkInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [currentUser]);
 
   // Initial users list sanitize and purge any duplicate accounts
   useEffect(() => {
@@ -164,18 +244,37 @@ export default function App() {
     getStoredDesaList()
   );
 
-  // Navigation State
-  const [activeTab, setActiveTab] = useState<ActiveTab>('wilayah_kecamatan');
-  const [kecamatanSubTab, setKecamatanSubTab] = useState<KecamatanSubTab>('dashboard');
+  // Navigation State (persisted in sessionStorage so page refresh keeps active module & wilayah)
+  const initialNavState = useMemo(() => {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        const raw = window.sessionStorage.getItem(SESSION_NAV_STATE_KEY);
+        if (raw) {
+          return JSON.parse(raw);
+        }
+      }
+    } catch {}
+    return null;
+  }, []);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    () => initialNavState?.activeTab || 'wilayah_kecamatan'
+  );
+  const [kecamatanSubTab, setKecamatanSubTab] = useState<KecamatanSubTab>(
+    () => initialNavState?.kecamatanSubTab || 'dashboard'
+  );
   const [selectedFarmer, setSelectedFarmer] = useState<FarmerAggregated | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Selected Wilayah for Kecamatan Data View
   const [selectedKabupaten, setSelectedKabupaten] = useState<string>(() => {
+    if (initialNavState?.selectedKabupaten) return initialNavState.selectedKabupaten;
     const list = getAllKnownKabupatenList();
     return list[0] || '';
   });
-  const [selectedKecamatan, setSelectedKecamatan] = useState<string>('');
+  const [selectedKecamatan, setSelectedKecamatan] = useState<string>(
+    () => initialNavState?.selectedKecamatan || ''
+  );
   const [prefilledWilayah, setPrefilledWilayah] = useState<{
     kabupaten: string;
     kecamatan: string;
@@ -190,7 +289,48 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Transaksi Petani State (Kartu Tani & i-Pubers)
-  const [transaksiSubTab, setTransaksiSubTab] = useState<TransaksiSubTab>('kartu_tani');
+  const [transaksiSubTab, setTransaksiSubTab] = useState<TransaksiSubTab>(
+    () => initialNavState?.transaksiSubTab || 'kartu_tani'
+  );
+
+  // Persist navigation state to sessionStorage & trigger brief module loading animation on module/wilayah switch
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage && currentUser) {
+        window.sessionStorage.setItem(
+          SESSION_NAV_STATE_KEY,
+          JSON.stringify({
+            activeTab,
+            kecamatanSubTab,
+            transaksiSubTab,
+            selectedKabupaten,
+            selectedKecamatan,
+          })
+        );
+      }
+    } catch {}
+
+    if (isFirstNavRenderRef.current) {
+      isFirstNavRenderRef.current = false;
+      return;
+    }
+    if (!currentUser || isPostLoginGoogleFlowOpen) return;
+
+    setModuleLoadingText('Sedang memuat & menyinkronkan data modul...');
+    setIsModuleLoading(true);
+    const t = window.setTimeout(() => {
+      setIsModuleLoading(false);
+    }, 260);
+    return () => window.clearTimeout(t);
+  }, [
+    activeTab,
+    kecamatanSubTab,
+    transaksiSubTab,
+    selectedKabupaten,
+    selectedKecamatan,
+    currentUser,
+    isPostLoginGoogleFlowOpen,
+  ]);
   const [kartuTaniRecords, setKartuTaniRecords] = useState<TransaksiKartuTani[]>(() =>
     getStoredTransaksiKartuTani()
   );
@@ -432,11 +572,21 @@ export default function App() {
     if (!currentUser) return 'Kabupaten Karawang';
     const rawActive = currentUser.activeKabupaten || '';
     if (isGlobalAdmin) {
+      if (rawActive && rawActive !== 'ALL' && knownKabupatens.length > 0) {
+        const existsInKnown = knownKabupatens.some((kk) => isSameKabupaten(kk, rawActive));
+        if (!existsInKnown) return 'ALL';
+      }
       return rawActive || 'ALL';
     }
+    if (knownKabupatens.length > 0 && !knownKabupatens.some((kk) => isSameKabupaten(kk, rawActive))) {
+      const matchInKnown = userAllowedKabs.find((k) =>
+        knownKabupatens.some((kk) => isSameKabupaten(kk, k))
+      );
+      if (matchInKnown) return matchInKnown;
+    }
     const matched = userAllowedKabs.find((k) => isSameKabupaten(k, rawActive));
-    return matched || userAllowedKabs[0] || 'Kabupaten Karawang';
-  }, [currentUser, isGlobalAdmin, userAllowedKabs]);
+    return matched || userAllowedKabs[0] || knownKabupatens[0] || 'Kabupaten Karawang';
+  }, [currentUser, isGlobalAdmin, userAllowedKabs, knownKabupatens]);
 
   // Scoped Data by Kabupaten according to user access rights (using normalized Kabupaten comparison)
   const scopedRecords = useMemo(() => {
@@ -489,18 +639,34 @@ export default function App() {
     return getWilayahHierarchy(scopedRecords, farmers, scopedRegisteredWilayah);
   }, [scopedRecords, farmers, scopedRegisteredWilayah]);
 
-  // Auto-align activeKabupaten ONLY for Global Admin if current filter hides existing cloud data
+  // Auto-align activeKabupaten if current filter hides existing cloud / Google Drive data
   useEffect(() => {
-    if (!currentUser || !isGlobalAdmin) return;
+    if (!currentUser) return;
     if (
-      userActiveKab !== 'ALL' &&
       scopedRecords.length === 0 &&
       scopedRegisteredWilayah.length === 0 &&
       (records.length > 0 || registeredWilayah.length > 0)
     ) {
-      const updatedUser: UserAccount = { ...currentUser, activeKabupaten: 'ALL' };
-      setCurrentUser(updatedUser);
-      setStoredSession(updatedUser);
+      if (isGlobalAdmin && userActiveKab !== 'ALL') {
+        const updatedUser: UserAccount = { ...currentUser, activeKabupaten: 'ALL' };
+        setCurrentUser(updatedUser);
+        setStoredSession(updatedUser);
+      } else if (!isGlobalAdmin && knownKabupatens.length > 0) {
+        const targetKab = knownKabupatens[0];
+        if (!isSameKabupaten(currentUser.activeKabupaten, targetKab)) {
+          const nextAssigned = Array.from(
+            new Set([...(currentUser.assignedKabupaten || []), targetKab])
+          );
+          const updatedUser: UserAccount = {
+            ...currentUser,
+            assignedKabupaten: nextAssigned,
+            activeKabupaten: targetKab,
+          };
+          setCurrentUser(updatedUser);
+          setStoredSession(updatedUser);
+          setSelectedKabupaten(targetKab);
+        }
+      }
     }
   }, [
     currentUser,
@@ -510,6 +676,7 @@ export default function App() {
     scopedRegisteredWilayah.length,
     records.length,
     registeredWilayah.length,
+    knownKabupatens,
   ]);
 
   // Keep selectedKabupaten and selectedKecamatan in sync if current values don't exist
@@ -957,42 +1124,71 @@ export default function App() {
     }
   };
 
-  // Google Drive Snapshot Restore Handler
-  const handleApplyGoogleDriveSnapshot = async (snapshotData: any) => {
+  // Google Drive / Unified Snapshot Restore Handler (supports both Replace All and Append modes)
+  const handleApplyGoogleDriveSnapshot = async (
+    snapshotData: any,
+    replaceMode: boolean = true
+  ) => {
     if (!snapshotData || typeof snapshotData !== 'object') {
       throw new Error('Format berkas JSON dari Google Drive tidak dikenali.');
     }
 
     setDatabaseClearedFlag(false);
 
-    let nextRecords: PetaniRecord[] = [];
-    let nextDesa: RegisteredDesa[] = [];
-    let nextKt: TransaksiKartuTani[] = [];
-    let nextIp: TransaksiIpubers[] = [];
-    let nextWilayah: RegisteredWilayah[] = [];
-    let nextUsers: UserAccount[] = [];
+    let parsedRecords: PetaniRecord[] = [];
+    let parsedDesa: RegisteredDesa[] = [];
+    let parsedKt: TransaksiKartuTani[] = [];
+    let parsedIp: TransaksiIpubers[] = [];
+    let parsedWilayah: RegisteredWilayah[] = [];
+    let parsedUsers: UserAccount[] = [];
 
     // Compact v4 format
     if (snapshotData.v === 4) {
-      nextRecords = unpackPetaniCompact(snapshotData.petani);
-      nextDesa = unpackDesaCompact(snapshotData.desa);
-      nextKt = unpackKartuTaniCompact(snapshotData.kartuTani);
-      nextIp = unpackIpubersCompact(snapshotData.ipubers);
-      nextWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
-      nextUsers = Array.isArray(snapshotData.usersList) ? snapshotData.usersList : [];
+      parsedRecords = unpackPetaniCompact(snapshotData.petani);
+      parsedDesa = unpackDesaCompact(snapshotData.desa);
+      parsedKt = unpackKartuTaniCompact(snapshotData.kartuTani);
+      parsedIp = unpackIpubersCompact(snapshotData.ipubers);
+      parsedWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
+      parsedUsers = Array.isArray(snapshotData.usersList) ? snapshotData.usersList : [];
+    } else if (Array.isArray(snapshotData)) {
+      parsedRecords = snapshotData;
     } else {
       // Standard / legacy full backup format
-      nextRecords = Array.isArray(snapshotData.records) ? snapshotData.records : [];
-      nextDesa = Array.isArray(snapshotData.desaList) ? snapshotData.desaList : [];
-      nextKt = Array.isArray(snapshotData.kartuTaniRecords) ? snapshotData.kartuTaniRecords : [];
-      nextIp = Array.isArray(snapshotData.ipubersRecords) ? snapshotData.ipubersRecords : [];
-      nextWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
-      nextUsers = Array.isArray(snapshotData.users)
+      parsedRecords = Array.isArray(snapshotData.records) ? snapshotData.records : [];
+      parsedDesa = Array.isArray(snapshotData.desaList) ? snapshotData.desaList : [];
+      parsedKt = Array.isArray(snapshotData.kartuTaniRecords) ? snapshotData.kartuTaniRecords : [];
+      parsedIp = Array.isArray(snapshotData.ipubersRecords) ? snapshotData.ipubersRecords : [];
+      parsedWilayah = Array.isArray(snapshotData.wilayahList) ? snapshotData.wilayahList : [];
+      parsedUsers = Array.isArray(snapshotData.users)
         ? snapshotData.users
         : Array.isArray(snapshotData.usersList)
         ? snapshotData.usersList
         : [];
     }
+
+    const nextRecords = replaceMode
+      ? parsedRecords
+      : [...parsedRecords, ...records];
+    const rawNextDesa = replaceMode
+      ? parsedDesa
+      : parsedDesa.length > 0
+      ? [...parsedDesa, ...registeredDesa]
+      : registeredDesa;
+    const nextDesa = enrichDesaFromRecords(rawNextDesa, nextRecords);
+    const nextKt = replaceMode
+      ? parsedKt
+      : parsedKt.length > 0
+      ? mergeTransaksiKartuTani(kartuTaniRecords, parsedKt, 'upsert')
+      : kartuTaniRecords;
+    const nextIp = replaceMode
+      ? parsedIp
+      : parsedIp.length > 0
+      ? mergeTransaksiIpubers(ipubersRecords, parsedIp, 'upsert')
+      : ipubersRecords;
+    const nextWilayah = replaceMode
+      ? parsedWilayah
+      : [...parsedWilayah, ...registeredWilayah];
+    const nextUsers = parsedUsers;
 
     const cleanWilayah = enrichWilayahFromDatasets(
       nextWilayah.length > 0 ? nextWilayah : registeredWilayah,
@@ -1002,13 +1198,24 @@ export default function App() {
       nextIp
     );
 
+    const pulledKabs = getAllKnownKabupatenList(cleanWilayah, nextRecords);
+
     const cleanUsers = deduplicateUsers([
-      ...nextUsers,
+      ...nextUsers.map((u) => {
+        if (u && u.username?.trim().toLowerCase() === 'verifikator_klt') {
+          return {
+            ...u,
+            wilayahTugas: 'Kabupaten Klaten',
+            assignedKabupaten: pulledKabs.length > 0 ? [pulledKabs[0]] : ['Klaten'],
+          };
+        }
+        return u;
+      }),
       ...users,
       ...getStoredUsers(),
     ]);
 
-    // Update state & persistence
+    // Update state & persistence (pass false to transaksi storage to avoid redundant re-packing)
     setRecords(nextRecords);
     saveStoredMasterRecords(nextRecords);
 
@@ -1016,10 +1223,10 @@ export default function App() {
     saveStoredDesaList(nextDesa);
 
     setKartuTaniRecords(nextKt);
-    saveStoredTransaksiKartuTani(nextKt);
+    saveStoredTransaksiKartuTani(nextKt, false);
 
     setIpubersRecords(nextIp);
-    saveStoredTransaksiIpubers(nextIp);
+    saveStoredTransaksiIpubers(nextIp, false);
 
     setRegisteredWilayah(cleanWilayah);
     saveStoredWilayahList(cleanWilayah);
@@ -1029,29 +1236,76 @@ export default function App() {
 
     setSelectedFarmer(null);
 
-    // Save to local single DB
-    await saveSingleDatabaseToDB({
-      records: nextRecords,
-      wilayahList: cleanWilayah,
-      desaList: nextDesa,
-      kartuTaniRecords: nextKt,
-      ipubersRecords: nextIp,
-      usersList: cleanUsers,
-      deletedUsernames: getDeletedUsernames(),
-      isCleared: nextRecords.length === 0,
-    });
+    // Ensure the active user & selected wilayah immediately align with the pulled database
+    if (pulledKabs.length > 0) {
+      const firstKab = pulledKabs[0];
+      const firstKec =
+        cleanWilayah.find((w) => isSameKabupaten(w.namaKabupaten, firstKab))?.namaKecamatan || '';
+      if (!pulledKabs.some((k) => isSameKabupaten(k, selectedKabupaten))) {
+        setSelectedKabupaten(firstKab);
+        if (firstKec) setSelectedKecamatan(firstKec);
+      }
+      if (currentUser) {
+        const userGlobal = isUserGlobalAdmin(currentUser);
+        const curActive = currentUser.activeKabupaten || '';
+        if (userGlobal && curActive !== 'ALL' && !pulledKabs.some((k) => isSameKabupaten(k, curActive))) {
+          const updatedUser: UserAccount = { ...currentUser, activeKabupaten: 'ALL' };
+          setCurrentUser(updatedUser);
+          setStoredSession(updatedUser);
+        } else if (!userGlobal && !pulledKabs.some((k) => isSameKabupaten(k, curActive))) {
+          const nextAssigned = Array.from(
+            new Set([...(currentUser.assignedKabupaten || []), ...pulledKabs])
+          );
+          const updatedUser: UserAccount = {
+            ...currentUser,
+            assignedKabupaten: nextAssigned,
+            activeKabupaten: firstKab,
+          };
+          setCurrentUser(updatedUser);
+          setStoredSession(updatedUser);
+        }
+      }
+    }
 
-    // Broadcast sync to server & Firebase Cloud
-    await syncFullStateToCloud({
-      records: nextRecords,
-      wilayahList: cleanWilayah,
-      desaList: nextDesa,
-      kartuTaniRecords: nextKt,
-      ipubersRecords: nextIp,
-      usersList: cleanUsers,
-      deletedUsernames: getDeletedUsernames(),
-      isCleared: nextRecords.length === 0,
-    });
+    // Fast path: if snapshotData is already Compact v4 and replaceMode is true, save directly without re-packing 300k+ rows
+    if (
+      replaceMode &&
+      snapshotData.v === 4 &&
+      snapshotData.petani?.v === 3 &&
+      snapshotData.desa?.v === 3 &&
+      snapshotData. desa?.rows?.length > 0
+    ) {
+      await saveRawSingleDatabaseSnapshotToDB(
+        {
+          ...snapshotData,
+          wilayahList: cleanWilayah,
+          usersList: cleanUsers,
+          deletedUsernames: getDeletedUsernames(),
+          isCleared: nextRecords.length === 0,
+        },
+        {
+          records: nextRecords,
+          wilayahList: cleanWilayah,
+          desaList: nextDesa,
+          kartuTaniRecords: nextKt,
+          ipubersRecords: nextIp,
+          usersList: cleanUsers,
+          deletedUsernames: getDeletedUsernames(),
+        }
+      );
+    } else {
+      // Save to local single DB & sync to server
+      await syncFullStateToCloud({
+        records: nextRecords,
+        wilayahList: cleanWilayah,
+        desaList: nextDesa,
+        kartuTaniRecords: nextKt,
+        ipubersRecords: nextIp,
+        usersList: cleanUsers,
+        deletedUsernames: getDeletedUsernames(),
+        isCleared: nextRecords.length === 0,
+      });
+    }
   };
 
   // Master Desa handlers
@@ -1467,7 +1721,7 @@ export default function App() {
   // Manual Google Drive Push / Pull handlers
   const handlePushGoogleDrive = async () => {
     try {
-      showToast('Mengunggah snapshot database ke Google Drive Pusat...');
+      showToast('Mengunggah snapshot database secara direct ke Google Drive Pusat...');
       const fullSnapshot = {
         records,
         wilayahList: registeredWilayah,
@@ -1481,15 +1735,9 @@ export default function App() {
 
       await saveSingleDatabaseToDB(fullSnapshot);
 
-      await fetch('/api/single-db/commit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullSnapshot),
-      }).catch(() => {});
-
       const uploaded = await pushCurrentDatabaseToGoogleDrive(DEFAULT_DRIVE_DB_FILENAME);
       showToast(
-        `Berhasil memperbarui (menimpa) "${uploaded.name}" di Google Drive (${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length} Kartu Tani)!`
+        `Berhasil Push Direct "${uploaded.name}" ke Google Drive (${records.length.toLocaleString('id-ID')} Petani, ${registeredWilayah.length} Wilayah, ${kartuTaniRecords.length.toLocaleString('id-ID')} Kartu Tani, ${ipubersRecords.length.toLocaleString('id-ID')} i-Pubers)!`
       );
     } catch (err: any) {
       showToast(err?.message || 'Gagal melakukan Push ke Google Drive.');
@@ -1512,6 +1760,8 @@ export default function App() {
 
   // Authentication handlers
   const handleLoginSuccess = (user: UserAccount) => {
+    setStoredSession(user);
+    setSessionGoogleFlowDone(false);
     setCurrentUser(user);
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
@@ -1522,6 +1772,7 @@ export default function App() {
 
   const handleLogout = () => {
     setStoredSession(null);
+    setSessionGoogleFlowDone(false);
     setCurrentUser(null);
     setIsPostLoginGoogleFlowOpen(false);
     setIsLogoutModalOpen(false);
@@ -1558,7 +1809,10 @@ export default function App() {
       <PostLoginGoogleDriveFlow
         currentUser={currentUser}
         onApplyDatabaseSnapshot={handleApplyGoogleDriveSnapshot}
-        onComplete={() => setIsPostLoginGoogleFlowOpen(false)}
+        onComplete={() => {
+          setSessionGoogleFlowDone(true);
+          setIsPostLoginGoogleFlowOpen(false);
+        }}
         showToast={showToast}
       />
     );
@@ -1633,7 +1887,33 @@ export default function App() {
         />
 
         {/* Main Content Area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 relative">
+          {/* Universal Module & Data Sync Loading Indicator */}
+          {(isModuleLoading || isSyncing || !isDataLoaded) && (
+            <div className="bg-white/95 backdrop-blur-xs rounded-2xl p-3 px-4 border border-emerald-200 shadow-sm flex items-center justify-between gap-3 animate-fade-in">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 truncate">
+                    {!isDataLoaded
+                      ? 'Sedang Memuat Database Utama SI-PUPUK...'
+                      : isSyncing
+                      ? 'Sedang Menyinkronkan & Memuat Data dari Cloud / Google Drive...'
+                      : moduleLoadingText}
+                  </div>
+                  <div className="text-[10px] text-emerald-700 font-semibold truncate">
+                    Memproses tampilan data, alokasi pupuk, dan transaksi petani...
+                  </div>
+                </div>
+              </div>
+              <div className="w-28 sm:w-40 h-2 bg-emerald-100 rounded-full overflow-hidden shrink-0">
+                <div className="h-full bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 rounded-full animate-progress-indeterminate" />
+              </div>
+            </div>
+          )}
+
           {/* ============================================================ */}
           {/* HIERARCHICAL VIEW: KECAMATAN DATA VIEW                      */}
           {/* ============================================================ */}

@@ -81,6 +81,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   const [rawIpubers, setRawIpubers] = useState<TransaksiIpubers[]>(initialParsedIpubers);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
+  const [isSavingImport, setIsSavingImport] = useState<boolean>(false);
   const [parseProgress, setParseProgress] = useState<{
     processed: number;
     total: number;
@@ -214,7 +215,8 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (isSavingImport) return;
     if (!selectedKabupaten.trim()) {
       setErrorMsg('Silakan pilih atau ketik nama Kabupaten terlebih dahulu.');
       return;
@@ -228,13 +230,19 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
         setErrorMsg('Silakan pilih file Excel Transaksi Kartu Tani terlebih dahulu.');
         return;
       }
+      setIsSavingImport(true);
+      await new Promise((r) => setTimeout(r, 380));
       onConfirmKartuTani(effectiveKartuTani, importMode);
+      setIsSavingImport(false);
     } else {
       if (effectiveIpubers.length === 0) {
         setErrorMsg('Silakan pilih file Excel Transaksi i-Pubers terlebih dahulu.');
         return;
       }
+      setIsSavingImport(true);
+      await new Promise((r) => setTimeout(r, 380));
       onConfirmIpubers(effectiveIpubers, importMode);
+      setIsSavingImport(false);
     }
     onClose();
   };
@@ -442,20 +450,26 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
               </div>
             </div>
 
-            {/* Live Progress Bar for Large Excel Files */}
-            {isParsing && parseProgress && (
-              <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-1.5">
+            {/* Live Progress Bar for Large Excel Files or Saving */}
+            {(isParsing || isSavingImport) && (
+              <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-1.5 animate-fade-in">
                 <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
                   <span className="flex items-center gap-1.5">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                    <span>{parseProgress.phase}</span>
+                    <span>
+                      {isSavingImport
+                        ? `Sedang memuat & menyimpan ${stats.total.toLocaleString('id-ID')} transaksi ke database...`
+                        : parseProgress?.phase || 'Membaca & memproses file Excel...'}
+                    </span>
                   </span>
-                  <span className="font-mono text-emerald-700">{progressPercent}%</span>
+                  {!isSavingImport && <span className="font-mono text-emerald-700">{progressPercent}%</span>}
                 </div>
                 <div className="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 transition-all duration-150"
-                    style={{ width: `${Math.max(5, progressPercent)}%` }}
+                    className={`h-full bg-gradient-to-r from-emerald-500 to-teal-600 transition-all duration-150 ${
+                      isSavingImport ? 'w-full animate-progress-indeterminate' : ''
+                    }`}
+                    style={isSavingImport ? undefined : { width: `${Math.max(5, progressPercent)}%` }}
                   />
                 </div>
               </div>
@@ -676,13 +690,22 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
             </button>
             <button
               onClick={handleConfirm}
-              disabled={!hasRecords || isParsing}
+              disabled={!hasRecords || isParsing || isSavingImport}
               className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-emerald-950/20 transition cursor-pointer"
             >
-              <Upload className="w-4 h-4" />
-              <span>
-                Simpan &amp; Sinkronkan ({stats.total.toLocaleString('id-ID')} Baris)
-              </span>
+              {isSavingImport ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sedang Memuat &amp; Menyimpan...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    Simpan &amp; Sinkronkan ({stats.total.toLocaleString('id-ID')} Baris)
+                  </span>
+                </>
+              )}
             </button>
           </div>
         </div>
