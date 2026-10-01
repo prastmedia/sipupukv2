@@ -534,6 +534,11 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
             stats={kecamatanStats}
             onNavigateTab={handleDashboardNavigate}
             onSelectFarmer={onSelectFarmer}
+            kartuTaniRecords={kartuTaniRecords}
+            ipubersRecords={ipubersRecords}
+            kabupaten={activeKabupaten}
+            kecamatan={activeKecamatan}
+            isKecamatanView={true}
           />
         </div>
       )}

@@ -110,26 +110,20 @@ export const PostLoginGoogleDriveFlow: React.FC<PostLoginGoogleDriveFlowProps> =
       setLoadingStepText('Mengunduh file database utama "si_pupuk_db.json" dari Google Drive...');
 
       let loadedFileName = DEFAULT_DRIVE_DB_FILENAME;
-      try {
-        const result = await pullLatestDatabaseFromGoogleDrive();
-        if (result && result.snapshot) {
-          loadedFileName = result.file?.name || DEFAULT_DRIVE_DB_FILENAME;
-          setLoadingProgress(85);
-          setLoadingStepText(
-            'Sedang memuat database ke aplikasi (Master Petani, Transaksi, Wilayah & Desa)...'
-          );
-          await new Promise((r) => setTimeout(r, 450));
-          await onApplyDatabaseSnapshot(result.snapshot);
-        }
-      } catch {
+      const result = await pullLatestDatabaseFromGoogleDrive();
+      if (result && result.snapshot) {
+        loadedFileName = result.file?.name || DEFAULT_DRIVE_DB_FILENAME;
         setLoadingProgress(85);
-        setLoadingStepText('Menyiapkan & menyinkronkan file database "si_pupuk_db.json"...');
-        await pushCurrentDatabaseToGoogleDrive(DEFAULT_DRIVE_DB_FILENAME).catch(() => {});
+        setLoadingStepText(
+          'Sedang memuat database ke aplikasi (Master Petani, Transaksi, Wilayah & Desa)...'
+        );
+        await new Promise((r) => setTimeout(r, 350));
+        await onApplyDatabaseSnapshot(result.snapshot);
       }
 
       setLoadingProgress(100);
       setLoadingStepText('Database aplikasi selesai dimuat!');
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 300));
 
       showToast(`Database aplikasi (${loadedFileName}) berhasil dimuat dari Google Drive!`);
       onComplete();

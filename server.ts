@@ -458,6 +458,8 @@ async function downloadGoogleDriveFileJson(fileId: string): Promise<any | null> 
       },
     });
 
+    const setCookie = r1.headers.get('set-cookie') || '';
+
     if (r1.ok) {
       const text1 = await r1.text();
       const trimmed1 = text1.trim();
@@ -482,6 +484,7 @@ async function downloadGoogleDriveFileJson(fileId: string): Promise<any | null> 
           headers: {
             'User-Agent': GDRIVE_USER_AGENT,
             Accept: 'application/json,text/plain,*/*',
+            ...(setCookie ? { Cookie: setCookie } : {}),
           },
         });
         if (r2.ok) {
@@ -500,6 +503,7 @@ async function downloadGoogleDriveFileJson(fileId: string): Promise<any | null> 
       headers: {
         'User-Agent': GDRIVE_USER_AGENT,
         Accept: 'application/json,text/plain,*/*',
+        ...(setCookie ? { Cookie: setCookie } : {}),
       },
     });
     if (r3.ok) {
@@ -664,9 +668,9 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // High-capacity JSON body parser for large Single Database snapshots (up to 500MB)
-  app.use(express.json({ limit: '500mb' }));
-  app.use(express.urlencoded({ limit: '500mb', extended: true }));
+  // High-capacity JSON body parser for massive Single Database snapshots (up to 1GB / 1024MB)
+  app.use(express.json({ limit: '1024mb' }));
+  app.use(express.urlencoded({ limit: '1024mb', extended: true }));
 
   // 1. Lightweight checksum & metadata endpoint
   app.get('/api/single-db/checksum', (_req, res) => {

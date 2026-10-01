@@ -1959,6 +1959,10 @@ export default function App() {
               stats={stats}
               onNavigateTab={setActiveTab}
               onSelectFarmer={handleSelectFarmer}
+              kartuTaniRecords={scopedKartuTaniRecords}
+              ipubersRecords={scopedIpubersRecords}
+              kabupaten={userActiveKab !== 'ALL' ? userActiveKab : ''}
+              isKecamatanView={false}
             />
           )}
 
