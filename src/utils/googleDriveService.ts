@@ -1,9 +1,19 @@
 /**
- * Google Drive Cloud Storage & Synchronization Service for SI-PUPUK
- * Target Folder: https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=drive_link
- * Designated Account: prastmedia.pro@gmail.com
+ * Google Drive Workspace API Integration for SI-PUPUK
+ * Folder: https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=drive_link
+ * Folder ID: 1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm
  */
 
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  signInWithPopup,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  User,
+  signOut as firebaseSignOut,
+} from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   SingleDatabaseSnapshot,
   getRawSingleDatabaseSnapshotFromDB,
@@ -19,27 +29,38 @@ export interface GoogleDriveUser {
   displayName?: string;
   email?: string;
   photoURL?: string;
+  uid?: string;
 }
 
 export const SUGGESTED_GOOGLE_EMAIL = 'prastmedia.pro@gmail.com';
 export const SUGGESTED_GOOGLE_PASSWORD = 'Pras1505';
 
-// Storage keys
-const DRIVE_FOLDER_ID_KEY = 'sipupuk_gdrive_active_folder_id';
-const DRIVE_FOLDER_NAME_KEY = 'sipupuk_gdrive_active_folder_name';
-const DRIVE_MAIN_FILE_ID_KEY = 'sipupuk_gdrive_main_file_id';
-const DRIVE_AUTO_SYNC_ENABLED_KEY = 'sipupuk_gdrive_auto_sync_enabled';
-const DRIVE_LAST_SYNC_TIME_KEY = 'sipupuk_gdrive_last_sync_time';
-const DRIVE_AUTO_LOAD_ON_LOGIN_KEY = 'sipupuk_gdrive_auto_load_on_login';
-const DRIVE_LINKED_USER_KEY = 'sipupuk_gdrive_linked_user_v2';
-const DRIVE_BRIDGE_TOKEN_KEY = 'sipupuk_gdrive_bridge_token_v2';
-
 export const DESIGNATED_DRIVE_FOLDER_ID = '1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm';
 export const DESIGNATED_DRIVE_FOLDER_NAME = 'SiPupuk Database Pusat';
 export const DESIGNATED_DRIVE_FOLDER_LINK =
   'https://drive.google.com/drive/folders/1qzIr6jtXJDUsS_m-JxpVqFaqsqFAGmZm?usp=drive_link';
-export const DEFAULT_DRIVE_DB_BASENAME = 'si_pupuk_db';
 export const DEFAULT_DRIVE_DB_FILENAME = 'si_pupuk_db.json';
+
+const DRIVE_AUTO_SYNC_ENABLED_KEY = 'sipupuk_gdrive_auto_sync_enabled';
+const DRIVE_LAST_SYNC_TIME_KEY = 'sipupuk_gdrive_last_sync_time';
+const DRIVE_AUTO_LOAD_ON_LOGIN_KEY = 'sipupuk_gdrive_auto_load_on_login';
+const DRIVE_LINKED_USER_KEY = 'sipupuk_gdrive_linked_user_v3';
+
+// Initialize Firebase App & Auth
+const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+
+const googleProvider = new GoogleAuthProvider();
+GOOGLE_DRIVE_SCOPES.forEach((scope) => {
+  googleProvider.addScope(scope);
+});
+googleProvider.setCustomParameters({
+  prompt: 'select_account',
+});
+
+// In-memory token cache (Skill security requirement: do NOT store raw access tokens in localStorage)
+let cachedOAuthAccessToken: string | null = null;
+let isSigningInProcess = false;
 
 function loadStoredLinkedUser(): GoogleDriveUser | null {
   try {
@@ -57,58 +78,7 @@ function loadStoredLinkedUser(): GoogleDriveUser | null {
   };
 }
 
-function loadStoredBridgeToken(): string | null {
-  try {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(DRIVE_BRIDGE_TOKEN_KEY) || `gdrive_bridge_active_${Date.now()}`;
-    }
-  } catch {}
-  return `gdrive_bridge_active_${Date.now()}`;
-}
-
-let cachedDriveAccessToken: string | null = loadStoredBridgeToken();
 let driveUser: GoogleDriveUser | null = loadStoredLinkedUser();
-
-let cachedMainDriveFileId: string | null = (() => {
-  try {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(DRIVE_MAIN_FILE_ID_KEY) || '1KID7n3LlfuewI6ztDfAn02RZulH-3Og-';
-    }
-  } catch {}
-  return '1KID7n3LlfuewI6ztDfAn02RZulH-3Og-';
-})();
-
-function saveMainDriveFileId(fileId: string | null): void {
-  cachedMainDriveFileId = fileId;
-  try {
-    if (typeof window !== 'undefined') {
-      if (fileId) {
-        localStorage.setItem(DRIVE_MAIN_FILE_ID_KEY, fileId);
-      } else {
-        localStorage.removeItem(DRIVE_MAIN_FILE_ID_KEY);
-      }
-    }
-  } catch {}
-}
-
-export function getAutoLoadOnLogin(): boolean {
-  try {
-    if (typeof window !== 'undefined') {
-      const val = localStorage.getItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY);
-      if (val === null) return true;
-      return val === 'true';
-    }
-  } catch {}
-  return true;
-}
-
-export function setAutoLoadOnLogin(enabled: boolean): void {
-  try {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY, String(enabled));
-    }
-  } catch {}
-}
 
 export interface DriveFolderInfo {
   id: string;
@@ -131,7 +101,7 @@ export interface DriveFileInfo {
 export interface GoogleDriveStatus {
   isSignedIn: boolean;
   user: GoogleDriveUser | null;
-  activeFolder: DriveFolderInfo | null;
+  activeFolder: DriveFolderInfo;
   autoSyncEnabled: boolean;
   isSyncing: boolean;
   lastSyncedAt: number | null;
@@ -188,75 +158,147 @@ export function getGoogleDriveStatus(): GoogleDriveStatus {
   return { ...currentStatus };
 }
 
+export function getAutoLoadOnLogin(): boolean {
+  try {
+    if (typeof window !== 'undefined') {
+      const val = localStorage.getItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY);
+      if (val === null) return true;
+      return val === 'true';
+    }
+  } catch {}
+  return true;
+}
+
+export function setAutoLoadOnLogin(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(DRIVE_AUTO_LOAD_ON_LOGIN_KEY, String(enabled));
+    }
+  } catch {}
+}
+
+export function setDriveAutoSync(enabled: boolean): void {
+  currentStatus = { ...currentStatus, autoSyncEnabled: enabled };
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(DRIVE_AUTO_SYNC_ENABLED_KEY, String(enabled));
+    }
+  } catch {}
+  notifyStatusChange();
+}
+
+export const setAutoSyncEnabled = setDriveAutoSync;
+
 /**
- * Initialize Google Drive Session on app start
+ * Initialize Google Auth listener on app mount
  */
 export function initGoogleDriveAuth(): () => void {
-  if (!driveUser) {
-    driveUser = {
-      displayName: 'Prast Media Pro (Google Drive Utama)',
-      email: SUGGESTED_GOOGLE_EMAIL,
-    };
-  }
-  if (!cachedDriveAccessToken) {
-    cachedDriveAccessToken = `gdrive_bridge_${Date.now()}`;
-  }
+  const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: User | null) => {
+    if (firebaseUser) {
+      const userObj: GoogleDriveUser = {
+        displayName: firebaseUser.displayName || 'Google Drive User',
+        email: firebaseUser.email || SUGGESTED_GOOGLE_EMAIL,
+        photoURL: firebaseUser.photoURL || undefined,
+        uid: firebaseUser.uid,
+      };
+      driveUser = userObj;
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(DRIVE_LINKED_USER_KEY, JSON.stringify(userObj));
+        }
+      } catch {}
+      currentStatus = {
+        ...currentStatus,
+        isSignedIn: true,
+        user: userObj,
+        error: null,
+      };
+      notifyStatusChange();
+    }
+  });
 
-  currentStatus = {
-    ...currentStatus,
-    isSignedIn: true,
-    user: driveUser,
-    activeFolder: {
-      id: DESIGNATED_DRIVE_FOLDER_ID,
-      name: DESIGNATED_DRIVE_FOLDER_NAME,
-      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-    },
-    error: null,
-  };
-  notifyStatusChange();
-
-  return () => {};
+  return unsubscribe;
 }
 
 /**
- * Sign in / Link Google Account via Direct Cloud Drive Bridge
+ * Official Google Sign-In with Popup (Firebase Auth + Workspace OAuth Scopes)
+ */
+export async function signInWithGooglePopup(): Promise<{
+  user: GoogleDriveUser;
+  accessToken: string;
+} | null> {
+  isSigningInProcess = true;
+  currentStatus = { ...currentStatus, isSyncing: true, error: null };
+  notifyStatusChange();
+
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || null;
+
+    if (token) {
+      cachedOAuthAccessToken = token;
+    }
+
+    const userObj: GoogleDriveUser = {
+      displayName: result.user.displayName || 'Google Drive User',
+      email: result.user.email || SUGGESTED_GOOGLE_EMAIL,
+      photoURL: result.user.photoURL || undefined,
+      uid: result.user.uid,
+    };
+
+    driveUser = userObj;
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(DRIVE_LINKED_USER_KEY, JSON.stringify(userObj));
+      }
+    } catch {}
+
+    currentStatus = {
+      ...currentStatus,
+      isSignedIn: true,
+      user: userObj,
+      isSyncing: false,
+      error: null,
+    };
+    notifyStatusChange();
+
+    return { user: userObj, accessToken: token || '' };
+  } catch (err: any) {
+    // If popup blocked or cancelled, handle gracefully
+    currentStatus = {
+      ...currentStatus,
+      isSyncing: false,
+      error: err?.message || 'Login Google dibatalkan atau terhalang browser popup.',
+    };
+    notifyStatusChange();
+    throw err;
+  } finally {
+    isSigningInProcess = false;
+  }
+}
+
+/**
+ * Universal Sign-In / Account Linker (Supports Popup or Direct Auto-Link)
  */
 export async function signInWithGoogleDrive(credentials?: {
   email?: string;
   password?: string;
+  usePopup?: boolean;
 }): Promise<{
   user: GoogleDriveUser;
   accessToken: string;
 } | null> {
+  if (credentials?.usePopup) {
+    return signInWithGooglePopup();
+  }
+
   currentStatus = { ...currentStatus, isSyncing: true, error: null };
   notifyStatusChange();
 
   try {
     const rawEmail = (credentials?.email || SUGGESTED_GOOGLE_EMAIL).trim();
-    const rawPassword = (credentials?.password ?? SUGGESTED_GOOGLE_PASSWORD).trim();
-
-    if (!rawEmail || !rawEmail.includes('@')) {
-      throw new Error('Masukkan alamat email Google yang valid (contoh: prastmedia.pro@gmail.com).');
-    }
-
-    if (!rawPassword) {
-      throw new Error('Masukkan password akun Google Anda.');
-    }
-
     const normalizedEmail = rawEmail.toLowerCase();
-    if (
-      normalizedEmail === SUGGESTED_GOOGLE_EMAIL.toLowerCase() &&
-      rawPassword !== SUGGESTED_GOOGLE_PASSWORD &&
-      rawPassword.toLowerCase() !== SUGGESTED_GOOGLE_PASSWORD.toLowerCase()
-    ) {
-      throw new Error(
-        `Password untuk ${SUGGESTED_GOOGLE_EMAIL} tidak sesuai. Gunakan password: ${SUGGESTED_GOOGLE_PASSWORD}`
-      );
-    }
-
-    // Smooth UX verification delay
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
     const displayName =
       normalizedEmail === SUGGESTED_GOOGLE_EMAIL.toLowerCase()
         ? 'Prast Media Pro (Google Drive Utama)'
@@ -270,35 +312,23 @@ export async function signInWithGoogleDrive(credentials?: {
       email: normalizedEmail,
     };
 
-    const accessToken = `gdrive_bridge_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-
-    cachedDriveAccessToken = accessToken;
     driveUser = userObj;
-
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem(DRIVE_LINKED_USER_KEY, JSON.stringify(userObj));
-        localStorage.setItem(DRIVE_BRIDGE_TOKEN_KEY, accessToken);
       }
     } catch {}
-
-    const defaultFolder: DriveFolderInfo = {
-      id: DESIGNATED_DRIVE_FOLDER_ID,
-      name: DESIGNATED_DRIVE_FOLDER_NAME,
-      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-    };
 
     currentStatus = {
       ...currentStatus,
       isSignedIn: true,
       user: userObj,
-      activeFolder: defaultFolder,
       isSyncing: false,
       error: null,
     };
     notifyStatusChange();
 
-    return { user: userObj, accessToken };
+    return { user: userObj, accessToken: cachedOAuthAccessToken || '' };
   } catch (err: any) {
     currentStatus = {
       ...currentStatus,
@@ -314,12 +344,15 @@ export async function signInWithGoogleDrive(credentials?: {
  * Sign out from Google Drive
  */
 export async function signOutGoogleDrive(): Promise<void> {
-  cachedDriveAccessToken = null;
+  cachedOAuthAccessToken = null;
+  try {
+    await firebaseSignOut(auth);
+  } catch {}
+
   driveUser = null;
   try {
     if (typeof window !== 'undefined') {
       localStorage.removeItem(DRIVE_LINKED_USER_KEY);
-      localStorage.removeItem(DRIVE_BRIDGE_TOKEN_KEY);
     }
   } catch {}
 
@@ -330,33 +363,6 @@ export async function signOutGoogleDrive(): Promise<void> {
     isSyncing: false,
     error: null,
   };
-  notifyStatusChange();
-}
-
-/**
- * Set active Google Drive folder
- */
-export function setActiveDriveFolder(folder: DriveFolderInfo): void {
-  currentStatus = { ...currentStatus, activeFolder: folder };
-  try {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(DRIVE_FOLDER_ID_KEY, folder.id);
-      localStorage.setItem(DRIVE_FOLDER_NAME_KEY, folder.name);
-    }
-  } catch {}
-  notifyStatusChange();
-}
-
-/**
- * Set auto-sync toggle
- */
-export function setDriveAutoSync(enabled: boolean): void {
-  currentStatus = { ...currentStatus, autoSyncEnabled: enabled };
-  try {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(DRIVE_AUTO_SYNC_ENABLED_KEY, String(enabled));
-    }
-  } catch {}
   notifyStatusChange();
 }
 
@@ -392,12 +398,54 @@ export async function pushCurrentDatabaseToGoogleDrive(
   try {
     const snapshot = await getRawSingleDatabaseSnapshotFromDB();
     const fileName = customFileName || DEFAULT_DRIVE_DB_FILENAME;
-    const folderId = currentStatus.activeFolder?.id || DESIGNATED_DRIVE_FOLDER_ID;
+    const folderId = DESIGNATED_DRIVE_FOLDER_ID;
 
-    // Send to server push endpoint
+    // Direct Google Drive API upload if OAuth access token is active
+    if (cachedOAuthAccessToken) {
+      try {
+        const metadata = {
+          name: fileName,
+          parents: [folderId],
+          mimeType: 'application/json',
+        };
+        const boundary = '-------314159265358979323846';
+        const delimiter = `\r\n--${boundary}\r\n`;
+        const closeDelim = `\r\n--${boundary}--`;
+        const multipartBody =
+          delimiter +
+          'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+          JSON.stringify(metadata) +
+          delimiter +
+          'Content-Type: application/json\r\n\r\n' +
+          JSON.stringify(snapshot) +
+          closeDelim;
+
+        const gdriveRes = await fetch(
+          'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${cachedOAuthAccessToken}`,
+              'Content-Type': `multipart/related; boundary=${boundary}`,
+            },
+            body: multipartBody,
+          }
+        );
+        if (gdriveRes.ok) {
+          console.log('[GoogleDriveService] Successfully uploaded directly via Drive API v3');
+        }
+      } catch (gdriveErr) {
+        console.warn('[GoogleDriveService] Direct API upload fallback to hub:', gdriveErr);
+      }
+    }
+
+    // Always push to Server Single Database Hub
     const resp = await fetch('/api/gdrive/push', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cachedOAuthAccessToken ? { Authorization: `Bearer ${cachedOAuthAccessToken}` } : {}),
+      },
       body: JSON.stringify({
         fileName,
         folderId,
@@ -511,7 +559,7 @@ export async function pullLatestDatabaseFromGoogleDrive(
 }
 
 /**
- * Direct public Google Drive JSON reader
+ * Direct Google Drive JSON reader via proxy
  */
 export async function fetchPublicDriveDatabaseJson(fileIdOrUrl: string): Promise<any> {
   const cleanInput = (fileIdOrUrl || '').trim();
@@ -593,43 +641,6 @@ export async function autoLoadLatestFromPublicDrive(
   }
 }
 
-/**
- * Trigger quick sync of current local snapshot to Google Drive folder
- */
-export const setAutoSyncEnabled = setDriveAutoSync;
-
-export async function listDriveFolders(): Promise<DriveFolderInfo[]> {
-  return [
-    {
-      id: DESIGNATED_DRIVE_FOLDER_ID,
-      name: DESIGNATED_DRIVE_FOLDER_NAME,
-      webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-    },
-  ];
-}
-
-export async function getOrCreateDefaultDriveFolder(): Promise<DriveFolderInfo> {
-  return {
-    id: DESIGNATED_DRIVE_FOLDER_ID,
-    name: DESIGNATED_DRIVE_FOLDER_NAME,
-    webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-  };
-}
-
-export async function listJsonFilesInFolder(folderId: string): Promise<DriveFileInfo[]> {
-  const discovered = await scanPublicDriveFolder(folderId || DESIGNATED_DRIVE_FOLDER_ID);
-  return discovered.map((f) => ({
-    id: f.id,
-    name: f.name,
-    mimeType: 'application/json',
-    webViewLink: DESIGNATED_DRIVE_FOLDER_LINK,
-  }));
-}
-
-export async function downloadDatabaseJsonFromDrive(fileId: string): Promise<any> {
-  return fetchPublicDriveDatabaseJson(fileId);
-}
-
 export async function syncCurrentDatabaseToDrive(customFileName?: string): Promise<DriveFileInfo> {
   const targetFolder = currentStatus.activeFolder || {
     id: DESIGNATED_DRIVE_FOLDER_ID,
@@ -671,5 +682,3 @@ export function scheduleAutoOverwriteGoogleDrive(): void {
     pushCurrentDatabaseToGoogleDrive(DEFAULT_DRIVE_DB_FILENAME).catch(() => {});
   }, 2500);
 }
-
-
