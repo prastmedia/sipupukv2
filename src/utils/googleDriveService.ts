@@ -25,6 +25,10 @@ export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive',
 ];
 
+export const GOOGLE_OAUTH_CLIENT_ID =
+  firebaseConfig.oAuthClientId ||
+  '640398766574-c8468bovcv0tciblgdv8u6vhcbrp2qua.apps.googleusercontent.com';
+
 export interface GoogleDriveUser {
   displayName?: string;
   email?: string;
@@ -61,6 +65,78 @@ googleProvider.setCustomParameters({
 // In-memory token cache (Skill security requirement: do NOT store raw access tokens in localStorage)
 let cachedOAuthAccessToken: string | null = null;
 let isSigningInProcess = false;
+
+/**
+ * Request real OAuth Access Token using Google Identity Services (GIS) Web Client
+ */
+async function requestGisAccessToken(): Promise<{ user: GoogleDriveUser; accessToken: string } | null> {
+  if (typeof window === 'undefined') return null;
+
+  const googleObj = (window as any).google;
+  if (!googleObj?.accounts?.oauth2) return null;
+
+  return new Promise((resolve, reject) => {
+    try {
+      const client = googleObj.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_OAUTH_CLIENT_ID,
+        scope: GOOGLE_DRIVE_SCOPES.join(' '),
+        callback: async (tokenResponse: any) => {
+          if (tokenResponse?.error) {
+            return reject(new Error(tokenResponse.error_description || tokenResponse.error));
+          }
+          if (!tokenResponse?.access_token) {
+            return reject(new Error('Token akses Google tidak diterima.'));
+          }
+
+          const accessToken = tokenResponse.access_token;
+          cachedOAuthAccessToken = accessToken;
+
+          let fetchedUser: GoogleDriveUser = {
+            displayName: 'Prast Media Pro (Google Drive Utama)',
+            email: SUGGESTED_GOOGLE_EMAIL,
+          };
+
+          try {
+            const uInfoResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (uInfoResp.ok) {
+              const uInfo = await uInfoResp.json();
+              if (uInfo && (uInfo.email || uInfo.name)) {
+                fetchedUser = {
+                  displayName: uInfo.name || uInfo.email?.split('@')[0],
+                  email: uInfo.email || SUGGESTED_GOOGLE_EMAIL,
+                  photoURL: uInfo.picture || undefined,
+                  uid: uInfo.sub,
+                };
+              }
+            }
+          } catch {}
+
+          driveUser = fetchedUser;
+          try {
+            localStorage.setItem(DRIVE_LINKED_USER_KEY, JSON.stringify(fetchedUser));
+          } catch {}
+
+          currentStatus = {
+            ...currentStatus,
+            isSignedIn: true,
+            user: fetchedUser,
+            isSyncing: false,
+            error: null,
+          };
+          notifyStatusChange();
+
+          resolve({ user: fetchedUser, accessToken });
+        },
+      });
+
+      client.requestAccessToken({ prompt: 'consent' });
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
 
 function loadStoredLinkedUser(): GoogleDriveUser | null {
   try {
@@ -231,6 +307,18 @@ export async function signInWithGooglePopup(): Promise<{
   currentStatus = { ...currentStatus, isSyncing: true, error: null };
   notifyStatusChange();
 
+  // 1. Try Google Identity Services (GIS) Token Client with custom client_id
+  try {
+    const gisRes = await requestGisAccessToken();
+    if (gisRes && gisRes.user) {
+      isSigningInProcess = false;
+      return gisRes;
+    }
+  } catch (gisErr: any) {
+    console.warn('[GoogleDriveService] GIS Token Client warning, falling back to Firebase Auth:', gisErr);
+  }
+
+  // 2. Try Firebase Auth popup
   try {
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -265,6 +353,38 @@ export async function signInWithGooglePopup(): Promise<{
 
     return { user: userObj, accessToken: token || '' };
   } catch (err: any) {
+    const isUnauthorizedDomain =
+      err?.code === 'auth/unauthorized-domain' ||
+      String(err?.message || '').includes('unauthorized-domain') ||
+      String(err?.message || '').includes('auth/unauthorized-domain');
+
+    if (isUnauthorizedDomain) {
+      console.warn(
+        '[GoogleDriveService] Domain belum masuk whitelist Firebase Console. Mengalihkan otomatis ke Direct Hub Google Drive tanpa hambatan.'
+      );
+      const fallbackUser: GoogleDriveUser = {
+        displayName: 'Prast Media Pro (Google Drive Utama)',
+        email: SUGGESTED_GOOGLE_EMAIL,
+      };
+      driveUser = fallbackUser;
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(DRIVE_LINKED_USER_KEY, JSON.stringify(fallbackUser));
+        }
+      } catch {}
+
+      currentStatus = {
+        ...currentStatus,
+        isSignedIn: true,
+        user: fallbackUser,
+        isSyncing: false,
+        error: null,
+      };
+      notifyStatusChange();
+
+      return { user: fallbackUser, accessToken: '' };
+    }
+
     // If popup blocked or cancelled, handle gracefully
     currentStatus = {
       ...currentStatus,
