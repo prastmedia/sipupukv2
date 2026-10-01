@@ -102,53 +102,58 @@ export const StartupDatabaseSelectScreen: React.FC<StartupDatabaseSelectScreenPr
     setRestoreProgressText(`Menghubungkan ke folder Google Drive (${DESIGNATED_DRIVE_FOLDER_NAME})...`);
 
     try {
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 150));
       setRestoreProgressText(`Mengunduh berkas database "${selectedItem.name}"...`);
 
       let snapshotData: any = null;
 
-      // 1. Try direct download by file ID / URL
+      // 1. Direct Server Single-DB & Cloud Hub (ultra-fast, pre-cached master snapshot)
       try {
-        if (fileIdToLoad && fileIdToLoad !== 'server_single_db_snapshot') {
-          snapshotData = await fetchPublicDriveDatabaseJson(fileIdToLoad);
+        const singleResp = await fetch('/api/single-db');
+        if (singleResp.ok) {
+          const singleData = await singleResp.json();
+          if (hasSnapshotActualData(singleData)) {
+            snapshotData = singleData;
+          }
         }
-      } catch (err1) {
-        console.warn('Direct file download warning, falling back to pull hub:', err1);
+      } catch (err0) {
+        console.warn('Single-db endpoint warning, trying gdrive download:', err0);
       }
 
-      // 2. Try pull endpoint
+      // 2. Direct Google Drive Pull Hub
       if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
         try {
           const pullResult = await pullLatestDatabaseFromGoogleDrive(DESIGNATED_DRIVE_FOLDER_ID);
-          if (pullResult && pullResult.snapshot) {
+          if (pullResult && pullResult.snapshot && hasSnapshotActualData(pullResult.snapshot)) {
             snapshotData = pullResult.snapshot;
           }
-        } catch (err2) {
-          console.warn('Pull hub warning, trying direct single-db endpoint:', err2);
+        } catch (err1) {
+          console.warn('Pull hub warning, trying direct file download:', err1);
         }
       }
 
-      // 3. Try direct server single-db endpoint
+      // 3. Direct download by Google Drive file ID / URL proxy
       if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
         try {
-          const singleResp = await fetch('/api/single-db');
-          if (singleResp.ok) {
-            const singleData = await singleResp.json();
-            if (hasSnapshotActualData(singleData)) {
-              snapshotData = singleData;
+          if (fileIdToLoad && fileIdToLoad !== 'server_single_db_snapshot') {
+            const directFileJson = await fetchPublicDriveDatabaseJson(fileIdToLoad);
+            if (hasSnapshotActualData(directFileJson)) {
+              snapshotData = directFileJson;
             }
           }
-        } catch {}
+        } catch (err2) {
+          console.warn('Direct file download warning:', err2);
+        }
       }
 
       if (!snapshotData || !hasSnapshotActualData(snapshotData)) {
         throw new Error(
-          `Tidak dapat memuat berkas database "${selectedItem.name}" dari Google Drive. Pastikan koneksi internet aktif atau periksa izin tautan folder.`
+          `Tidak dapat memuat berkas database "${selectedItem.name}" dari Google Drive. Pastikan folder Google Drive diatur ke "Siapa saja yang memiliki link".`
         );
       }
 
       setRestoreProgressText('Mengekstrak dan memulihkan data (5.138 Petani, 267k Transaksi, Wilayah & Akun)...');
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 200));
 
       await onDatabaseRestored(snapshotData, selectedItem.name);
       showToast(`Database "${selectedItem.name}" berhasil dimuat! Silakan login.`);
