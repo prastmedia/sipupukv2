@@ -51,8 +51,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [isCustomKabupaten, setIsCustomKabupaten] = useState(false);
   const [customKabupatenInput, setCustomKabupatenInput] = useState('');
 
-  const [username, setUsername] = useState('pihc_klt');
-  const [password, setPassword] = useState('klt3310');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -289,7 +289,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           )}
                           <optgroup label="Akses Khusus Administrator">
                             <option value="ALL">
-                              Semua Kabupaten (Akses Administrator Global / admin)
+                              Semua Kabupaten (Akses Administrator Global)
                             </option>
                           </optgroup>
                         </>
@@ -339,6 +339,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <input
                     type="text"
                     required
+                    autoComplete="off"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="Masukkan username akun Anda"
@@ -360,6 +361,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan kata sandi"
@@ -376,7 +378,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </div>
 
               {/* Submit Button */}
-              <div className="pt-2">
+              <div className="pt-2 space-y-3">
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -391,6 +393,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </>
                   )}
                 </button>
+
+                <div className="text-center pt-1">
+                  <span className="text-xs text-slate-500">Belum memiliki akun petugas? </span>
+                  <a
+                    href="https://wa.me/+6282374444249"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 transition"
+                  >
+                    Hubungi developer untuk mendapatkan akses
+                  </a>
+                </div>
               </div>
             </form>
           </div>
