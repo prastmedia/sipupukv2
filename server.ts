@@ -2,18 +2,181 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
-import { createServer as createViteServer } from 'vite';
 import { MongoClient, Collection, Binary } from 'mongodb';
-import {
-  CompactTablePayload,
-} from './src/utils/compactCodec';
-import {
-  computeCompactTableChecksum,
-  computeUnifiedDbChecksum,
-} from './src/utils/dbStorage';
-import { DEFAULT_USERS, deduplicateUsers } from './src/utils/auth';
-import { UserAccount } from './src/types/fertilizer';
-import { RegisteredWilayah } from './src/utils/wilayahUtils';
+
+// ============================================================================
+// SELF-CONTAINED TYPES & CHECKSUM / AUTH HELPERS (FOR NATIVE `node server.ts`)
+// ============================================================================
+
+export interface CompactTablePayload {
+  v: 3;
+  dict: string[];
+  rows: string[];
+}
+
+export interface RegisteredWilayah {
+  namaKabupaten: string;
+  namaKecamatan: string;
+}
+
+export interface UserPermissions {
+  canViewDashboard: boolean;
+  canViewAudit: boolean;
+  canViewByNameNik: boolean;
+  canViewRekapitulasi: boolean;
+  canViewMasterData: boolean;
+  canAddFarmer: boolean;
+  canEditFarmer: boolean;
+  canDeleteFarmer: boolean;
+  canImportExcel: boolean;
+  canExportExcel: boolean;
+  canManageWilayah: boolean;
+  canManageUsers: boolean;
+  canManageDatabase: boolean;
+}
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  password?: string;
+  namaLengkap: string;
+  email: string;
+  role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
+  jabatan: string;
+  wilayahTugas: string;
+  assignedKabupaten?: string[];
+  activeKabupaten?: string;
+  isActive: boolean;
+  createdAt: string;
+  lastLogin?: string;
+  permissions?: UserPermissions;
+}
+
+const ALL_PERMISSIONS_GRANTED: UserPermissions = {
+  canViewDashboard: true,
+  canViewAudit: true,
+  canViewByNameNik: true,
+  canViewRekapitulasi: true,
+  canViewMasterData: true,
+  canAddFarmer: true,
+  canEditFarmer: true,
+  canDeleteFarmer: true,
+  canImportExcel: true,
+  canExportExcel: true,
+  canManageWilayah: true,
+  canManageUsers: true,
+  canManageDatabase: true,
+};
+
+const DEFAULT_USERS: UserAccount[] = [
+  {
+    id: 'user-pihc-klt',
+    username: 'pihc_klt',
+    password: 'klt3310',
+    namaLengkap: 'Administrator Admin PUD Kalimantan Timur',
+    email: 'admin.pihc.klt@pupuk-indonesia.co.id',
+    role: 'super_admin',
+    jabatan: 'Koordinator Distribusi Wilayah Admin PUD',
+    wilayahTugas: 'Provinsi Kalimantan Timur & Seluruh Wilayah',
+    assignedKabupaten: ['ALL'],
+    isActive: true,
+    createdAt: '2026-01-01 08:00:00',
+    permissions: ALL_PERMISSIONS_GRANTED,
+  },
+];
+
+function deduplicateUsers(users: UserAccount[]): UserAccount[] {
+  if (!Array.isArray(users)) return [...DEFAULT_USERS];
+  const seenIds = new Set<string>();
+  const seenUsernames = new Set<string>();
+  const result: UserAccount[] = [];
+
+  for (const rawUser of users) {
+    if (!rawUser || typeof rawUser !== 'object') continue;
+    const username = String(rawUser.username || '').trim();
+    if (!username) continue;
+    const lowerUsername = username.toLowerCase();
+    const id = String(rawUser.id || '').trim() || `user-${lowerUsername}`;
+
+    if (seenIds.has(id) || seenUsernames.has(lowerUsername)) {
+      continue;
+    }
+    seenIds.add(id);
+    seenUsernames.add(lowerUsername);
+
+    const isSuper = rawUser.role === 'super_admin' || lowerUsername === 'pihc_klt';
+    result.push({
+      ...rawUser,
+      id,
+      username,
+      role: isSuper ? 'super_admin' : rawUser.role || 'verifikator',
+      isActive: isSuper ? true : rawUser.isActive !== false,
+      permissions: isSuper ? ALL_PERMISSIONS_GRANTED : rawUser.permissions,
+    });
+  }
+
+  return result;
+}
+
+function fnv1aHash(str: string, seed = 2166136261): number {
+  let h = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function computeCompactTableChecksum(compact: CompactTablePayload): string {
+  const dict = Array.isArray(compact?.dict) ? compact.dict : [];
+  const rows = Array.isArray(compact?.rows) ? compact.rows : [];
+  let h = fnv1aHash(`v3:${dict.length}:${rows.length}`);
+  const dLen = dict.length;
+  const rLen = rows.length;
+  for (let i = 0; i < dLen; i++) {
+    h = fnv1aHash(String(dict[i] || ''), h);
+  }
+  const step = rLen > 10000 ? Math.max(1, Math.floor(rLen / 5000)) : 1;
+  for (let i = 0; i < rLen; i += step) {
+    h = fnv1aHash(String(rows[i] || ''), h);
+  }
+  if (rLen > 0) {
+    h = fnv1aHash(String(rows[rLen - 1] || ''), h);
+  }
+  return `${rLen}_${h.toString(16)}`;
+}
+
+function computeUnifiedDbChecksum(params: {
+  isCleared: boolean;
+  wilayahList: RegisteredWilayah[];
+  usersList: UserAccount[];
+  deletedUsernames: string[];
+  desaChecksum: string;
+  petaniChecksum: string;
+  kartuTaniChecksum: string;
+  ipubersChecksum: string;
+}): string {
+  let h = fnv1aHash(params.isCleared ? 'CLR1' : 'CLR0');
+  for (let i = 0; i < params.wilayahList.length; i++) {
+    const w = params.wilayahList[i];
+    h = fnv1aHash(`${w.namaKabupaten}|${w.namaKecamatan}`, h);
+  }
+  for (let i = 0; i < params.usersList.length; i++) {
+    const u = params.usersList[i];
+    h = fnv1aHash(
+      `${u.username}|${u.password}|${u.role}|${(u.assignedKabupaten || []).join(',')}`,
+      h
+    );
+  }
+  for (let i = 0; i < params.deletedUsernames.length; i++) {
+    h = fnv1aHash(params.deletedUsernames[i], h);
+  }
+  h = fnv1aHash(params.desaChecksum, h);
+  h = fnv1aHash(params.petaniChecksum, h);
+  h = fnv1aHash(params.kartuTaniChecksum, h);
+  h = fnv1aHash(params.ipubersChecksum, h);
+  return `v4_${h.toString(16)}_${params.petaniChecksum}_${params.kartuTaniChecksum}_${params.ipubersChecksum}`;
+}
 
 // ============================================================================
 // MONGODB ATLAS SINGLE UNIFIED DATABASE CONFIGURATION (GZIP LEVEL-9 COMPRESSED)
@@ -235,7 +398,7 @@ async function performMongoWrite(
       if (gzBuffer.byteLength <= MONGO_GZ_SLICE_BYTES) {
         const mainDoc = {
           _id: MONGO_MAIN_DOC_ID,
-          v: 4 as const,
+          v: 4,
           format: 'gzip_v4',
           dbChecksum: state.dbChecksum,
           updatedAt: state.updatedAt || Date.now(),
@@ -277,7 +440,7 @@ async function performMongoWrite(
 
         const mainDoc = {
           _id: MONGO_MAIN_DOC_ID,
-          v: 4 as const,
+          v: 4,
           format: 'gzip_v4',
           dbChecksum: state.dbChecksum,
           updatedAt: state.updatedAt || Date.now(),
@@ -509,7 +672,20 @@ async function startServer() {
   bootstrapServerDatabase().catch(() => {});
 
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
+
+  // Enable CORS for all /api/* routes so deployed/preview frontends can always reach the server
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin || '*';
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    next();
+  });
 
   // High-capacity JSON body parser
   app.use(express.json({ limit: '100mb' }));
@@ -590,7 +766,6 @@ async function startServer() {
         });
       }
 
-      // Clean up stale push sessions older than 15 minutes
       const now = Date.now();
       for (const [k, v] of activePushSessions.entries()) {
         if (now - v.createdAt > 15 * 60 * 1000) {
@@ -686,7 +861,9 @@ async function startServer() {
       const { pushId } = body;
       const session = activePushSessions.get(String(pushId || ''));
       if (!session) {
-        return res.status(400).json({ error: 'Sesi Push tidak ditemukan atau sudah selesai. Silakan klik Push sekali lagi.' });
+        return res.status(400).json({
+          error: 'Sesi Push tidak ditemukan atau sudah selesai. Silakan klik Push sekali lagi.',
+        });
       }
 
       const effectiveTotalChunks = Math.max(
@@ -781,7 +958,6 @@ async function startServer() {
       serverDb = nextState;
       saveServerDbToDisk(serverDb);
 
-      // Re-compress with Level-9 GZIP on server for maximum MongoDB storage savings
       const writeResult = await saveServerDbToMongo(serverDb, undefined, rawByteLen);
       if (!writeResult.ok) {
         return res.status(500).json({
@@ -897,24 +1073,30 @@ async function startServer() {
     }
   });
 
-  // Vite middleware in development, static dist in production
-  if (process.env.NODE_ENV !== 'production') {
+  // Determine whether to run in production (static dist/) or development (Vite middleware)
+  const distPath = path.join(process.cwd(), 'dist');
+  const isProdMode =
+    process.env.NODE_ENV === 'production' ||
+    process.env.npm_lifecycle_event === 'start' ||
+    process.env.npm_lifecycle_event === 'preview';
+
+  if (!isProdMode) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `[SI-PUPUK MongoDB Atlas GZIP Server] Running on http://localhost:${PORT} (Cluster0: ${MONGO_DB_NAME}.${MONGO_COL_NAME})`
+      `[SI-PUPUK MongoDB Atlas GZIP Server] Running on http://0.0.0.0:${PORT} (Mode: ${isProdMode ? 'PRODUCTION' : 'DEV'} | Cluster0: ${MONGO_DB_NAME}.${MONGO_COL_NAME})`
     );
   });
 }
