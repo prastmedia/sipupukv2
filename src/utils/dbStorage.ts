@@ -2,6 +2,7 @@ import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { RegisteredWilayah } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
+import { DEFAULT_USERS, deduplicateUsers } from './auth';
 import {
   CompactTablePayload,
   fnv1aHash,
@@ -330,7 +331,8 @@ export function unpackSingleDatabaseSnapshot(snap: SingleDatabaseSnapshot): Unpa
   const ipubersRecords = unpackIpubersCompact(snap.ipubers);
   const rawWilayah = Array.isArray(snap.wilayahList) ? snap.wilayahList : [];
   const wilayahList = enrichWilayahFromDatasets(rawWilayah, records, desaList, kartuTaniRecords, ipubersRecords);
-  const usersList = Array.isArray(snap.usersList) ? snap.usersList : [];
+  const rawUsers = Array.isArray(snap.usersList) ? snap.usersList : [];
+  const usersList = deduplicateUsers([...rawUsers, ...DEFAULT_USERS]);
   const deletedUsernames = Array.isArray(snap.deletedUsernames) ? snap.deletedUsernames : [];
 
   return {

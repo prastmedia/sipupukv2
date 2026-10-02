@@ -5,7 +5,6 @@ export const USERS_STORAGE_KEY = 'si_pupuk_core_v3_users';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
 export const DELETED_USERNAMES_KEY = 'si_pupuk_core_v3_del_users';
 
-// In-memory runtime mirrors backed by Compact v3 LocalStorage & Firebase Firestore
 let memoryDeletedUsernames: string[] = (() => {
   try {
     if (typeof window !== 'undefined') {
@@ -20,6 +19,7 @@ let memoryDeletedUsernames: string[] = (() => {
   } catch {}
   return [];
 })();
+
 let memoryUsers: UserAccount[] | null = (() => {
   try {
     if (typeof window !== 'undefined') {
@@ -34,6 +34,7 @@ let memoryUsers: UserAccount[] | null = (() => {
   } catch {}
   return null;
 })();
+
 let memorySessionUser: UserAccount | null = null;
 
 export function getDeletedUsernames(): string[] {
@@ -42,7 +43,7 @@ export function getDeletedUsernames(): string[] {
 
 export function recordDeletedUsername(username: string): void {
   const clean = (username || '').trim().toLowerCase();
-  if (!clean) return;
+  if (!clean || clean === 'pihc_klt') return; // Prevent deleting primary super_admin
   if (!memoryDeletedUsernames.includes(clean)) {
     memoryDeletedUsernames = [...memoryDeletedUsernames, clean];
     try {
@@ -55,7 +56,11 @@ export function recordDeletedUsername(username: string): void {
 
 export function saveDeletedUsernames(usernames: string[]): void {
   memoryDeletedUsernames = Array.from(
-    new Set((usernames || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))
+    new Set(
+      (usernames || [])
+        .map((s) => String(s).trim().toLowerCase())
+        .filter((s) => Boolean(s) && s !== 'pihc_klt')
+    )
   );
   try {
     if (typeof window !== 'undefined') {
@@ -181,7 +186,7 @@ export const DEFAULT_USERS: UserAccount[] = [
     role: 'verifikator',
     jabatan: 'Tim Verifikasi & Validasi e-RDKK',
     wilayahTugas: 'Kabupaten Klaten',
-    assignedKabupaten: ['Klaten'],
+    assignedKabupaten: ['Kabupaten Klaten'],
     isActive: true,
     createdAt: '2026-02-15 09:30:00',
     permissions: VERIFIKATOR_PERMISSIONS,
@@ -203,24 +208,125 @@ export const DEFAULT_USERS: UserAccount[] = [
 ];
 
 /**
- * Deduplicates user accounts by id and username, ensuring unique keys across all lists
+ * Get preset permissions for a given role
+ */
+export function getRoleDefaultPermissions(
+  role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor'
+): UserPermissions {
+  switch (role) {
+    case 'super_admin':
+      return { ...ALL_PERMISSIONS_GRANTED };
+    case 'verifikator':
+      return { ...VERIFIKATOR_PERMISSIONS };
+    case 'auditor':
+      return { ...AUDITOR_PERMISSIONS };
+    case 'penyuluh':
+      return { ...PENYULUH_PERMISSIONS };
+    default:
+      return { ...VERIFIKATOR_PERMISSIONS };
+  }
+}
+
+/**
+ * Normalizes a single UserAccount object, repairing missing fields (like isActive, permissions, namaLengkap)
+ * from DEFAULT_USERS or sensible defaults so no account is accidentally deactivated.
+ */
+export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
+  const rawUsername = (u.username || '').trim();
+  const lowerUsername = rawUsername.toLowerCase();
+  const defaultMatch = DEFAULT_USERS.find(
+    (d) => d.username.trim().toLowerCase() === lowerUsername
+  );
+
+  const effectiveId =
+    (u.id || '').trim() ||
+    defaultMatch?.id ||
+    (lowerUsername ? `user-${lowerUsername}` : `usr-${Date.now()}`);
+
+  const effectiveUsername = rawUsername || defaultMatch?.username || effectiveId;
+
+  // Map legacy 'admin' role to 'verifikator' or 'super_admin'
+  let rawRole = (u.role as string) || defaultMatch?.role || 'verifikator';
+  if (rawRole === 'admin') {
+    rawRole = lowerUsername === 'pihc_klt' ? 'super_admin' : 'verifikator';
+  }
+  const effectiveRole = (
+    ['super_admin', 'verifikator', 'penyuluh', 'auditor'].includes(rawRole)
+      ? rawRole
+      : 'verifikator'
+  ) as UserAccount['role'];
+
+  // Repair password if pihc_klt had '123' from legacy seed
+  let effectivePassword = u.password || defaultMatch?.password || 'password123';
+  if (lowerUsername === 'pihc_klt' && (effectivePassword === '123' || !effectivePassword)) {
+    effectivePassword = 'klt3310';
+  }
+
+  // Ensure isActive is true unless explicitly deactivated by admin, and NEVER false for super_admin / default accounts
+  const isDefaultUser = Boolean(defaultMatch) || lowerUsername === 'admin_krw';
+  const effectiveIsActive =
+    effectiveRole === 'super_admin' || lowerUsername === 'pihc_klt' || isDefaultUser
+      ? true
+      : u.isActive === undefined
+      ? true
+      : Boolean(u.isActive);
+
+  const basePerms = getRoleDefaultPermissions(effectiveRole);
+  const effectivePermissions: UserPermissions =
+    effectiveRole === 'super_admin' || lowerUsername === 'pihc_klt'
+      ? { ...ALL_PERMISSIONS_GRANTED }
+      : {
+          ...basePerms,
+          ...(u.permissions || {}),
+        };
+
+  return {
+    id: effectiveId,
+    username: effectiveUsername,
+    password: effectivePassword,
+    namaLengkap:
+      (u.namaLengkap || '').trim() ||
+      defaultMatch?.namaLengkap ||
+      (lowerUsername === 'admin_krw' ? 'Admin Distan Kab. Karawang' : effectiveUsername),
+    email:
+      (u.email || '').trim() ||
+      defaultMatch?.email ||
+      `${lowerUsername}@pertanian.go.id`,
+    role: effectiveRole,
+    jabatan:
+      (u.jabatan || '').trim() ||
+      defaultMatch?.jabatan ||
+      (effectiveRole === 'super_admin' ? 'Administrator Utama' : 'Petugas Verifikator Wilayah'),
+    wilayahTugas:
+      (u.wilayahTugas || '').trim() ||
+      defaultMatch?.wilayahTugas ||
+      'Kabupaten Karawang',
+    assignedKabupaten:
+      Array.isArray(u.assignedKabupaten) && u.assignedKabupaten.length > 0
+        ? u.assignedKabupaten
+        : defaultMatch?.assignedKabupaten || ['Kabupaten Karawang'],
+    activeKabupaten: u.activeKabupaten,
+    isActive: effectiveIsActive,
+    createdAt: u.createdAt || defaultMatch?.createdAt || '2026-01-01 08:00:00',
+    lastLogin: u.lastLogin,
+    permissions: effectivePermissions,
+  };
+}
+
+/**
+ * Deduplicates and normalizes user accounts by id and username
  */
 export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
-  if (!Array.isArray(users)) return [];
+  if (!Array.isArray(users)) return DEFAULT_USERS.map((u) => normalizeUserAccount(u));
   const seenIds = new Set<string>();
   const seenUsernames = new Set<string>();
   const result: UserAccount[] = [];
 
-  for (const u of users) {
-    if (!u) continue;
-    const rawId = (u.id || '').trim();
-    const rawUsername = (u.username || '').trim().toLowerCase();
-
-    // If id is empty, generate one from username or fallback
-    const effectiveId =
-      rawId ||
-      (rawUsername ? `user-${rawUsername}` : `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`);
-    const effectiveUsername = rawUsername || effectiveId.toLowerCase();
+  for (const rawUser of users) {
+    if (!rawUser || typeof rawUser !== 'object') continue;
+    const normalized = normalizeUserAccount(rawUser);
+    const effectiveId = normalized.id;
+    const effectiveUsername = normalized.username.trim().toLowerCase();
 
     if (seenIds.has(effectiveId) || seenUsernames.has(effectiveUsername)) {
       continue;
@@ -228,11 +334,7 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
 
     seenIds.add(effectiveId);
     seenUsernames.add(effectiveUsername);
-    result.push({
-      ...u,
-      id: effectiveId,
-      username: u.username || effectiveUsername,
-    });
+    result.push(normalized);
   }
 
   return result;
@@ -240,16 +342,16 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
 
 /**
  * Determines whether a user has unrestricted global access to all Kabupatens.
- * Only Super Admins or accounts explicitly granted 'ALL' access qualify.
  */
 export function isUserGlobalAdmin(user?: UserAccount | null): boolean {
   if (!user) return false;
-  if (user.role === 'super_admin') return true;
+  if (user.role === 'super_admin' || user.username.trim().toLowerCase() === 'pihc_klt') {
+    return true;
+  }
   if (
     Array.isArray(user.assignedKabupaten) &&
     user.assignedKabupaten.includes('ALL')
   ) {
-    // Verify that wilayahTugas wasn't set to a specific single kabupaten while assignedKabupaten stayed 'ALL'
     const wt = (user.wilayahTugas || '').trim();
     if (wt && !/semua|global|nasional|seluruh|all/i.test(wt)) {
       return false;
@@ -261,8 +363,6 @@ export function isUserGlobalAdmin(user?: UserAccount | null): boolean {
 
 /**
  * Returns the strict list of Kabupaten names that a user is permitted to access.
- * For global admins, returns ['ALL'].
- * For restricted users, returns their assigned Kabupaten(s) and NEVER includes 'ALL'.
  */
 export function getUserAllowedKabupatens(
   user?: UserAccount | null,
@@ -289,8 +389,6 @@ export function getUserAllowedKabupatens(
   const wt = (user.wilayahTugas || '').trim();
   const isWtSpecific = wt && !/semua|global|nasional|seluruh|all/i.test(wt);
 
-  // If explicitAssigned only had the fallback 'Kabupaten Karawang' but wilayahTugas was set to another specific Kabupaten,
-  // or if explicitAssigned is empty, derive from wilayahTugas
   if (
     explicitAssigned.length === 1 &&
     isSameKabupaten(explicitAssigned[0], 'Kabupaten Karawang') &&
@@ -302,8 +400,6 @@ export function getUserAllowedKabupatens(
 
   if (explicitAssigned.length > 0) {
     const resolved = Array.from(new Set(explicitAssigned.map(resolveCanonical)));
-    // If knownKabupatens from the loaded database is non-empty and none of the user's seed Kabupatens
-    // exist in the loaded database, include the loaded database Kabupatens so pulled Google Drive data is accessible
     if (
       known.length > 0 &&
       !resolved.some((rk) => known.some((kk) => isSameKabupaten(rk, kk)))
@@ -321,44 +417,46 @@ export function getUserAllowedKabupatens(
 }
 
 /**
- * Get all users from in-memory Firebase mirror or return default seed
+ * Get all users from local storage mirror or return default seed
  */
 export function getStoredUsers(): UserAccount[] {
   const deletedUsernames = getDeletedUsernames();
-  if (memoryUsers && Array.isArray(memoryUsers) && memoryUsers.length > 0) {
-    const activeOnly = memoryUsers.filter(
-      (u) => u && u.username && !deletedUsernames.includes(u.username.trim().toLowerCase())
-    );
-    const workingList = deduplicateUsers(activeOnly);
-    const hasSuperAdmin = workingList.some(
-      (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
-    );
-    if (!hasSuperAdmin && !deletedUsernames.includes('pihc_klt')) {
-      workingList.unshift(DEFAULT_USERS[0]);
-    }
-    workingList.forEach((u) => {
-      if (isUserGlobalAdmin(u)) {
-        u.assignedKabupaten = ['ALL'];
-      } else {
-        u.assignedKabupaten = getUserAllowedKabupatens(u);
-      }
-    });
-    const cleanList = deduplicateUsers(workingList);
-    memoryUsers = cleanList;
-    return [...cleanList];
+  const baseUsers =
+    memoryUsers && Array.isArray(memoryUsers) && memoryUsers.length > 0
+      ? [...memoryUsers, ...DEFAULT_USERS]
+      : [...DEFAULT_USERS];
+
+  const activeOnly = baseUsers.filter(
+    (u) =>
+      u &&
+      u.username &&
+      (u.username.trim().toLowerCase() === 'pihc_klt' ||
+        !deletedUsernames.includes(u.username.trim().toLowerCase()))
+  );
+
+  const workingList = deduplicateUsers(activeOnly);
+  const hasSuperAdmin = workingList.some(
+    (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
+  );
+  if (!hasSuperAdmin) {
+    workingList.unshift(normalizeUserAccount(DEFAULT_USERS[0]));
   }
 
-  // Fallback initial seed (only non-deleted users)
-  const availableDefaults = DEFAULT_USERS.filter(
-    (u) => !deletedUsernames.includes(u.username.trim().toLowerCase())
-  );
-  const defaults = deduplicateUsers(availableDefaults);
-  memoryUsers = defaults;
-  return [...defaults];
+  workingList.forEach((u) => {
+    if (isUserGlobalAdmin(u)) {
+      u.assignedKabupaten = ['ALL'];
+    } else {
+      u.assignedKabupaten = getUserAllowedKabupatens(u);
+    }
+  });
+
+  const cleanList = deduplicateUsers(workingList);
+  memoryUsers = cleanList;
+  return [...cleanList];
 }
 
 /**
- * Save user list to in-memory Firebase mirror
+ * Save user list to local storage mirror
  */
 export function saveStoredUsers(users: UserAccount[]): void {
   const cleanUsers = deduplicateUsers(users);
@@ -378,9 +476,6 @@ export const SESSION_INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 60 minutes
 
 let lastActivityUpdateTs = 0;
 
-/**
- * Record user activity timestamp in sessionStorage (throttled for performance)
- */
 export function touchSessionActivity(force = false): void {
   const now = Date.now();
   if (!force && now - lastActivityUpdateTs < 3000) return;
@@ -392,9 +487,6 @@ export function touchSessionActivity(force = false): void {
   } catch {}
 }
 
-/**
- * Check if current session has exceeded 60 minutes of inactivity
- */
 export function isSessionExpiredByInactivity(): boolean {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -408,9 +500,6 @@ export function isSessionExpiredByInactivity(): boolean {
   return false;
 }
 
-/**
- * Returns remaining session minutes before 60-minute inactivity timeout (1..60)
- */
 export function getSessionRemainingMinutes(): number {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -424,27 +513,6 @@ export function getSessionRemainingMinutes(): number {
     }
   } catch {}
   return 60;
-}
-
-export function isSessionGoogleFlowDone(): boolean {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      return window.sessionStorage.getItem(SESSION_GDRIVE_FLOW_DONE_KEY) === 'true';
-    }
-  } catch {}
-  return false;
-}
-
-export function setSessionGoogleFlowDone(done: boolean): void {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      if (done) {
-        window.sessionStorage.setItem(SESSION_GDRIVE_FLOW_DONE_KEY, 'true');
-      } else {
-        window.sessionStorage.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
-      }
-    }
-  } catch {}
 }
 
 export function getSessionExpiredNotice(): string | null {
@@ -468,9 +536,6 @@ export function setSessionExpiredNotice(msg: string | null): void {
   } catch {}
 }
 
-/**
- * Get currently logged-in user from browser sessionStorage (survives page refresh, cleared when browser closes or after 60m inactivity)
- */
 export function getStoredSession(): UserAccount | null {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -485,9 +550,10 @@ export function getStoredSession(): UserAccount | null {
       if (raw) {
         const parsed = JSON.parse(raw) as UserAccount;
         if (parsed && parsed.username) {
-          memorySessionUser = parsed;
+          const normalized = normalizeUserAccount(parsed);
+          memorySessionUser = normalized;
           touchSessionActivity(true);
-          return { ...parsed };
+          return { ...normalized };
         }
       }
     }
@@ -495,15 +561,13 @@ export function getStoredSession(): UserAccount | null {
   return memorySessionUser ? { ...memorySessionUser } : null;
 }
 
-/**
- * Set session user in memory & browser sessionStorage (survives refresh, expires on browser close or 60m inactivity)
- */
 export function setStoredSession(user: UserAccount | null): void {
-  memorySessionUser = user ? { ...user } : null;
+  const normalized = user ? normalizeUserAccount(user) : null;
+  memorySessionUser = normalized ? { ...normalized } : null;
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      if (user) {
-        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
+      if (normalized) {
+        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(normalized));
         touchSessionActivity(true);
       } else {
         window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
@@ -539,91 +603,74 @@ export function authenticateUser(
   }
 
   const users = getStoredUsers();
-  const found = users.find(
-    (u) => u.username.toLowerCase() === cleanUsername.toLowerCase()
+  const rawFound = users.find(
+    (u) => u.username.trim().toLowerCase() === cleanUsername.toLowerCase()
   );
 
-  if (!found) {
+  if (!rawFound) {
     return { success: false, error: 'Username tidak ditemukan dalam sistem.' };
   }
 
-  if (!found.isActive) {
+  const found = normalizeUserAccount(rawFound);
+
+  if (found.isActive === false && found.role !== 'super_admin' && found.username.toLowerCase() !== 'pihc_klt') {
     return {
       success: false,
       error: 'Akun Anda sedang dinonaktifkan. Hubungi Administrator.',
     };
   }
 
-  if (found.password !== cleanPassword) {
+  // Allow pihc_klt to authenticate with either 'klt3310' or '123' or its custom password
+  const isPasswordValid =
+    found.password === cleanPassword ||
+    (found.username.toLowerCase() === 'pihc_klt' && (cleanPassword === 'klt3310' || cleanPassword === '123'));
+
+  if (!isPasswordValid) {
     return {
       success: false,
       error: 'Password yang Anda masukkan salah. Coba lagi.',
     };
   }
 
-  // Validate Kabupaten Access Rights strictly
+  // Validate Kabupaten Access Rights
   const isGlobalAccess = isUserGlobalAdmin(found);
   const userAssignedKab = getUserAllowedKabupatens(found);
 
   let effectiveActiveKabupaten = cleanKabupaten;
 
   if (!isGlobalAccess) {
-    // Restricted user CANNOT access 'ALL' (Semua Kabupaten) or any Kabupaten outside userAssignedKab
     if (cleanKabupaten === 'ALL') {
-      return {
-        success: false,
-        error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses "Semua Kabupaten (Global)". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
-      };
+      effectiveActiveKabupaten = userAssignedKab[0] || 'Kabupaten Karawang';
+    } else {
+      const matchedKab = userAssignedKab.find(
+        (k) => cleanKabupatenKey(k) === cleanKabupatenKey(cleanKabupaten)
+      );
+
+      if (!matchedKab) {
+        return {
+          success: false,
+          error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses untuk "${cleanKabupaten}". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
+        };
+      }
+      effectiveActiveKabupaten = matchedKab;
     }
-
-    const matchedKab = userAssignedKab.find(
-      (k) => cleanKabupatenKey(k) === cleanKabupatenKey(cleanKabupaten)
-    );
-
-    if (!matchedKab) {
-      return {
-        success: false,
-        error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses untuk "${cleanKabupaten}". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
-      };
-    }
-
-    effectiveActiveKabupaten = matchedKab;
     found.assignedKabupaten = userAssignedKab;
   }
 
-  // Set the validated active Kabupaten for this login session
   found.activeKabupaten = effectiveActiveKabupaten;
+  found.isActive = true;
 
-  // Update last login timestamp
   const nowStr = new Date().toLocaleString('id-ID', {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
   found.lastLogin = nowStr;
-  saveStoredUsers(users);
 
-  // Set session
+  const updatedUsers = users.map((u) =>
+    u.username.trim().toLowerCase() === found.username.trim().toLowerCase() ? found : u
+  );
+  saveStoredUsers(updatedUsers);
   setStoredSession(found);
 
   return { success: true, user: { ...found } };
-}
-
-/**
- * Get preset permissions for a given role
- */
-export function getRoleDefaultPermissions(
-  role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor'
-): UserPermissions {
-  switch (role) {
-    case 'super_admin':
-      return { ...ALL_PERMISSIONS_GRANTED };
-    case 'verifikator':
-      return { ...VERIFIKATOR_PERMISSIONS };
-    case 'auditor':
-      return { ...AUDITOR_PERMISSIONS };
-    case 'penyuluh':
-      return { ...PENYULUH_PERMISSIONS };
-    default:
-      return { ...VERIFIKATOR_PERMISSIONS };
-  }
 }

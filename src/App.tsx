@@ -401,6 +401,14 @@ export default function App() {
   const aggregatedFarmers = aggregateResult.farmers;
   const aggregatedStats = aggregateResult.stats;
 
+  const anomalyCount = useMemo(
+    () =>
+      aggregatedFarmers.filter(
+        (f) => f.isMultiPoktan || f.isMultiKios || f.isDuplicateEntry || f.isExceedingMaxLand
+      ).length,
+    [aggregatedFarmers]
+  );
+
   // Wilayah Hierarchy
   const wilayahHierarchy = useMemo(
     () => getWilayahHierarchy(records, aggregatedFarmers, registeredWilayah),
@@ -409,11 +417,16 @@ export default function App() {
 
   // Auto-select valid kecamatan if current selection becomes invalid
   useEffect(() => {
-    const listForKab = (wilayahHierarchy as any)[selectedKabupaten] || [];
-    if (listForKab.length > 0) {
-      const isStillValid = listForKab.some((k: string) => isSameKecamatan(k, selectedKecamatan));
+    const kabGroup = wilayahHierarchy.find((g) =>
+      isSameKabupaten(g.namaKabupaten, selectedKabupaten)
+    );
+    const kecList = kabGroup ? kabGroup.kecamatanList : [];
+    if (kecList.length > 0) {
+      const isStillValid = kecList.some((k) =>
+        isSameKecamatan(k.namaKecamatan, selectedKecamatan)
+      );
       if (!isStillValid) {
-        setSelectedKecamatan(listForKab[0]);
+        setSelectedKecamatan(kecList[0].namaKecamatan);
       }
     } else {
       setSelectedKecamatan('');
@@ -1092,7 +1105,7 @@ export default function App() {
       )}
 
       {/* Main Layout */}
-      <div className="flex flex-1 min-h-screen overflow-hidden">
+      <div className="flex flex-1 min-h-screen">
         {/* Sidebar */}
         <Sidebar
           activeTab={activeTab}
@@ -1101,7 +1114,7 @@ export default function App() {
           setKecamatanSubTab={setKecamatanSubTab}
           currentUser={currentUser}
           onLogout={handleLogout}
-          anomalyCount={0}
+          anomalyCount={anomalyCount}
           totalPetani={aggregatedFarmers.length}
           totalRecords={records.length}
           records={records}
@@ -1115,6 +1128,8 @@ export default function App() {
             setActiveTab('wilayah_kecamatan');
           }}
           onOpenAddKecamatan={() => setIsAddKecamatanModalOpen(true)}
+          onRequestDeleteKabupaten={handleRemoveKabupaten}
+          onRequestDeleteKecamatan={handleRemoveKecamatan}
           isOpenMobile={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onOpenImport={() => setIsImportModalOpen(true)}
@@ -1130,15 +1145,15 @@ export default function App() {
           totalIpubers={ipubersRecords.length}
         />
 
-        {/* Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        {/* Content Area - offset by w-72 (288px) on desktop so fixed Sidebar never overlaps */}
+        <div className="flex-1 flex flex-col min-w-0 lg:pl-72 min-h-screen">
           {/* Header Bar */}
           <HeaderBar
             activeTab={activeTab}
             currentUser={currentUser}
             onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
             onLogout={handleLogout}
-            anomalyCount={0}
+            anomalyCount={anomalyCount}
             selectedKabupaten={selectedKabupaten}
             selectedKecamatan={selectedKecamatan}
             onNavigateTab={setActiveTab}
@@ -1148,7 +1163,7 @@ export default function App() {
           />
 
           {/* Module Content */}
-          <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
             {isModuleLoading ? (
               <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
                 <div className="w-10 h-10 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />

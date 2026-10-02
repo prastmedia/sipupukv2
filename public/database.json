@@ -36,35 +36,158 @@
   ],
   "usersList": [
     {
-      "id": "user_super_admin",
+      "id": "user-pihc-klt",
       "username": "pihc_klt",
-      "password": "123",
+      "password": "klt3310",
+      "namaLengkap": "Administrator Admin PUD Kalimantan Timur",
+      "email": "admin.pihc.klt@pupuk-indonesia.co.id",
       "role": "super_admin",
+      "jabatan": "Koordinator Distribusi Wilayah Admin PUD",
+      "wilayahTugas": "Provinsi Kalimantan Timur & Seluruh Wilayah",
       "assignedKabupaten": [
         "ALL"
       ],
       "activeKabupaten": "ALL",
-      "wilayahTugas": "Global / Semua Kabupaten",
+      "isActive": true,
+      "createdAt": "2026-01-01 08:00:00",
       "permissions": {
-        "canManageUsers": true,
+        "canViewDashboard": true,
+        "canViewAudit": true,
+        "canViewByNameNik": true,
+        "canViewRekapitulasi": true,
+        "canViewMasterData": true,
+        "canAddFarmer": true,
+        "canEditFarmer": true,
+        "canDeleteFarmer": true,
+        "canImportExcel": true,
+        "canExportExcel": true,
         "canManageWilayah": true,
+        "canManageUsers": true,
         "canManageDatabase": true
       }
     },
     {
-      "id": "user_admin_karawang",
-      "username": "admin_krw",
-      "password": "123",
-      "role": "admin",
+      "id": "user-admin-karawang",
+      "username": "user_karawang",
+      "password": "karawang123",
+      "namaLengkap": "Admin Distan Kab. Karawang",
+      "email": "admin.karawang@pertanian.go.id",
+      "role": "verifikator",
+      "jabatan": "Admin Verifikator Wilayah Karawang",
+      "wilayahTugas": "Kabupaten Karawang",
       "assignedKabupaten": [
         "Kabupaten Karawang"
       ],
       "activeKabupaten": "Kabupaten Karawang",
-      "wilayahTugas": "Kabupaten Karawang",
+      "isActive": true,
+      "createdAt": "2026-02-01 08:00:00",
       "permissions": {
-        "canManageUsers": false,
+        "canViewDashboard": true,
+        "canViewAudit": true,
+        "canViewByNameNik": true,
+        "canViewRekapitulasi": true,
+        "canViewMasterData": true,
+        "canAddFarmer": true,
+        "canEditFarmer": true,
+        "canDeleteFarmer": false,
+        "canImportExcel": true,
+        "canExportExcel": true,
         "canManageWilayah": true,
-        "canManageDatabase": true
+        "canManageUsers": false,
+        "canManageDatabase": false
+      }
+    },
+    {
+      "id": "user-admin-subang",
+      "username": "user_subang",
+      "password": "subang123",
+      "namaLengkap": "Admin Distan Kab. Subang",
+      "email": "admin.subang@pertanian.go.id",
+      "role": "verifikator",
+      "jabatan": "Admin Verifikator Wilayah Subang",
+      "wilayahTugas": "Kabupaten Subang",
+      "assignedKabupaten": [
+        "Kabupaten Subang"
+      ],
+      "activeKabupaten": "Kabupaten Subang",
+      "isActive": true,
+      "createdAt": "2026-02-01 08:00:00",
+      "permissions": {
+        "canViewDashboard": true,
+        "canViewAudit": true,
+        "canViewByNameNik": true,
+        "canViewRekapitulasi": true,
+        "canViewMasterData": true,
+        "canAddFarmer": true,
+        "canEditFarmer": true,
+        "canDeleteFarmer": false,
+        "canImportExcel": true,
+        "canExportExcel": true,
+        "canManageWilayah": true,
+        "canManageUsers": false,
+        "canManageDatabase": false
+      }
+    },
+    {
+      "id": "user-verif-klt",
+      "username": "verifikator_klt",
+      "password": "password123",
+      "namaLengkap": "Ahmad Fauzi, S.P.",
+      "email": "ahmad.fauzi@distan.go.id",
+      "role": "verifikator",
+      "jabatan": "Tim Verifikasi & Validasi e-RDKK",
+      "wilayahTugas": "Kabupaten Klaten",
+      "assignedKabupaten": [
+        "Kabupaten Klaten"
+      ],
+      "activeKabupaten": "Kabupaten Klaten",
+      "isActive": true,
+      "createdAt": "2026-02-15 09:30:00",
+      "permissions": {
+        "canViewDashboard": true,
+        "canViewAudit": true,
+        "canViewByNameNik": true,
+        "canViewRekapitulasi": true,
+        "canViewMasterData": true,
+        "canAddFarmer": true,
+        "canEditFarmer": true,
+        "canDeleteFarmer": false,
+        "canImportExcel": true,
+        "canExportExcel": true,
+        "canManageWilayah": true,
+        "canManageUsers": false,
+        "canManageDatabase": false
+      }
+    },
+    {
+      "id": "user-auditor-pusat",
+      "username": "auditor_pupuk",
+      "password": "password123",
+      "namaLengkap": "Dewi Sartika, S.E., Ak.",
+      "email": "dewi.auditor@kementan.go.id",
+      "role": "auditor",
+      "jabatan": "Auditor Pengawas Subsidi Pertanian",
+      "wilayahTugas": "Nasional (Semua Wilayah)",
+      "assignedKabupaten": [
+        "ALL"
+      ],
+      "activeKabupaten": "ALL",
+      "isActive": true,
+      "createdAt": "2026-03-01 10:00:00",
+      "permissions": {
+        "canViewDashboard": true,
+        "canViewAudit": true,
+        "canViewByNameNik": true,
+        "canViewRekapitulasi": true,
+        "canViewMasterData": true,
+        "canAddFarmer": false,
+        "canEditFarmer": false,
+        "canDeleteFarmer": false,
+        "canImportExcel": false,
+        "canExportExcel": true,
+        "canManageWilayah": true,
+        "canManageUsers": false,
+        "canManageDatabase": false
       }
     }
   ],

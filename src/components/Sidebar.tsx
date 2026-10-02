@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   LayoutDashboard,
-  AlertTriangle,
   UserCheck,
   BarChart3,
   TableProperties,
@@ -17,14 +16,12 @@ import {
   ChevronDown,
   ChevronRight,
   X,
-  Globe,
   HardDrive,
   ShieldAlert,
   Trash2,
   CreditCard,
   Smartphone,
-  Receipt,
-  ShoppingBag,
+  Activity,
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiSubTab } from '../types/transaksi';
@@ -91,16 +88,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   totalKartuTani = 0,
   totalIpubers = 0,
 }) => {
-  // Collapsible state for each kabupaten accordion
   const [expandedKab, setExpandedKab] = useState<Record<string, boolean>>({
     'Kabupaten Karawang': true,
-    'Kabupaten Subang': true,
   });
 
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = useMemo(() => getUserAllowedKabupatens(currentUser), [currentUser]);
 
-  // Compute Kabupaten -> Kecamatan hierarchy, strictly scoped to allowedKabs for restricted users
   const hierarchy = useMemo(() => {
     const raw = getWilayahHierarchy(records, farmers, registeredWilayah);
     if (isGlobalAdmin) return raw;
@@ -119,7 +113,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const toggleKabExpand = (kabName: string) => {
     setExpandedKab((prev) => ({
       ...prev,
-      [kabName]: prev[kabName] !== undefined ? !prev[kabName] : false,
+      [kabName]: prev[kabName] !== undefined ? !prev[kabName] : true,
     }));
   };
 
@@ -139,96 +133,305 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onCloseMobile();
   };
 
+  const activeScopeLabel = isGlobalAdmin
+    ? currentUser?.activeKabupaten === 'ALL' || !currentUser?.activeKabupaten
+      ? 'Semua Kabupaten (Global)'
+      : currentUser.activeKabupaten
+    : allowedKabs[0] || currentUser?.activeKabupaten || selectedKabupaten;
+
   return (
     <>
       {/* Mobile Backdrop */}
       {isOpenMobile && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden transition-opacity"
         />
       )}
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-transform duration-300 lg:z-40 lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-900/40">
-              <Sprout className="w-6 h-6" />
+        <div className="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-950/50 shrink-0">
+              <Sprout className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-base font-black tracking-tight text-white">SI-PUPUK</span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  Admin PUD
-                </span>
+                <span className="text-sm font-black tracking-tight text-white">SI-PUPUK</span>
+                <span className="text-[10px] font-bold text-emerald-400">· Admin PUD</span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">e-RDKK & Validasi Wilayah</p>
+              <p className="text-[11px] text-slate-400 truncate">e-RDKK &amp; Validasi Wilayah</p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onCloseMobile}
             className="lg:hidden w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+            aria-label="Tutup Menu"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* LocalStorage Status Pill */}
-        <div className="px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/50 flex items-center justify-between text-[11px]">
-          <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
-            <HardDrive className="w-3.5 h-3.5" />
-            <span>LocalStorage Aktif</span>
-          </div>
-          <div className="text-slate-400">
-            <strong className="text-slate-200">{totalPetani.toLocaleString()}</strong> Petani
-          </div>
-        </div>
-
-        {/* Active Kabupaten Pill */}
-        <div className="px-5 py-2 bg-emerald-950/50 border-b border-emerald-800/40 flex items-center justify-between text-[11px]">
-          <div className="flex items-center gap-1.5 text-emerald-300 font-bold min-w-0">
-            <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="truncate">
-              {isGlobalAdmin
-                ? currentUser?.activeKabupaten || selectedKabupaten
-                : allowedKabs[0] || currentUser?.activeKabupaten || selectedKabupaten}
+        {/* Unified Context & Storage Strip */}
+        <div className="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800/80 space-y-1.5 shrink-0">
+          <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center gap-1.5 text-emerald-400 font-semibold min-w-0">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate text-slate-200 font-bold">{activeScopeLabel}</span>
+            </div>
+            <span className="text-[10px] text-emerald-400 font-semibold shrink-0">
+              {isGlobalAdmin ? 'Global' : 'Terisolasi'}
             </span>
           </div>
-          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-200 border border-emerald-600/50 font-bold shrink-0">
-            {isGlobalAdmin ? 'Global' : 'Terisolasi'}
-          </span>
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <HardDrive className="w-3 h-3 text-teal-400" />
+              <span>Local Storage DB</span>
+            </span>
+            <span className="font-mono tabular-nums text-slate-300 font-semibold">
+              {totalPetani.toLocaleString('id-ID')} Petani · {totalRecords.toLocaleString('id-ID')} Data
+            </span>
+          </div>
         </div>
 
         {/* Navigation Menus (Scrollable) */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
-          {/* ======================================================== */}
-          {/* 1. PRIMARY HIERARCHY: MENU KABUPATEN & KECAMATAN         */}
-          {/* ======================================================== */}
+        <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
+          {/* 1. MENU UTAMA (KONSOLIDASI & ANALISIS) */}
           <div>
-            <div className="flex items-center justify-between px-2 mb-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
-                Menu Kabupaten & Kecamatan
+            <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
+              Menu Utama &amp; Analisis
+            </div>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('dashboard')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'dashboard'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <LayoutDashboard
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'dashboard' ? 'text-white' : 'text-emerald-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Dashboard Utama</span>
+                </div>
+              </button>
+
+              {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectGlobalTab('audit')}
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                    activeTab === 'audit'
+                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldAlert
+                      className={`w-4 h-4 shrink-0 ${
+                        activeTab === 'audit' ? 'text-white' : 'text-rose-400'
+                      }`}
+                    />
+                    <span className="text-xs truncate">Audit Integritas NIK</span>
+                  </div>
+                  {anomalyCount > 0 && (
+                    <span
+                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                        activeTab === 'audit'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {anomalyCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('by_name_nik')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'by_name_nik'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'by_name_nik' ? 'text-white' : 'text-teal-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">By Name By NIK</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('rekapitulasi')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'rekapitulasi'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BarChart3
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'rekapitulasi' ? 'text-white' : 'text-blue-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Rekapitulasi Alokasi</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('master_data')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'master_data'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TableProperties
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'master_data' ? 'text-white' : 'text-amber-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Master Data e-RDKK</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'master_data' ? 'text-emerald-100' : 'text-slate-400'
+                  }`}
+                >
+                  {totalRecords.toLocaleString('id-ID')}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. MENU TRANSAKSI PETANI */}
+          <div>
+            <div className="flex items-center justify-between px-2.5 mb-1.5">
+              <span className="text-[11px] font-bold text-slate-400 tracking-wide">
+                Transaksi Penyaluran
+              </span>
+              <span className="text-[10px] font-mono tabular-nums text-emerald-400 font-semibold">
+                {(totalKartuTani + totalIpubers).toLocaleString('id-ID')} Trx
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('transaksi_petani');
+                  if (setTransaksiSubTab) setTransaksiSubTab('kartu_tani');
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CreditCard
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                        ? 'text-white'
+                        : 'text-emerald-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Transaksi Kartu Tani</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                      ? 'text-emerald-100'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {totalKartuTani.toLocaleString('id-ID')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('transaksi_petani');
+                  if (setTransaksiSubTab) setTransaksiSubTab('ipubers');
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                    ? 'bg-teal-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Smartphone
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                        ? 'text-white'
+                        : 'text-teal-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Transaksi i-Pubers</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                      ? 'text-teal-100'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {totalIpubers.toLocaleString('id-ID')}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3. WILAYAH KABUPATEN & KECAMATAN */}
+          <div>
+            <div className="flex items-center justify-between px-2.5 mb-1.5">
+              <span className="text-[11px] font-bold text-slate-400 tracking-wide">
+                Wilayah Kecamatan
               </span>
               <button
-                onClick={onOpenImport}
-                className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-800/80 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 transition cursor-pointer border border-emerald-600/40"
-                title="Tambah Kecamatan via Impor File Excel e-RDKK"
+                type="button"
+                onClick={onOpenAddKecamatan}
+                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-emerald-700 text-emerald-300 hover:text-white font-bold flex items-center gap-1 transition cursor-pointer border border-slate-700"
+                title="Tambah Kecamatan Baru"
               >
-                <Upload className="w-3 h-3 text-teal-300" />
-                <span>Tambah Kec</span>
+                <Plus className="w-3 h-3" />
+                <span>Kecamatan</span>
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {hierarchy.map((kab) => {
-                const isExpanded = expandedKab[kab.namaKabupaten] !== false;
+                const isExpanded =
+                  expandedKab[kab.namaKabupaten] !== undefined
+                    ? expandedKab[kab.namaKabupaten]
+                    : selectedKabupaten.toLowerCase() === kab.namaKabupaten.toLowerCase();
                 const isKabSelected =
                   activeTab === 'wilayah_kecamatan' &&
                   selectedKabupaten.toLowerCase() === kab.namaKabupaten.toLowerCase();
@@ -236,43 +439,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 return (
                   <div
                     key={kab.namaKabupaten}
-                    className={`rounded-2xl border transition overflow-hidden ${
+                    className={`rounded-xl border transition overflow-hidden ${
                       isKabSelected
-                        ? 'border-emerald-600/60 bg-emerald-950/20'
-                        : 'border-slate-800/80 bg-slate-950/30'
+                        ? 'border-emerald-600/50 bg-slate-900/90'
+                        : 'border-slate-800/90 bg-slate-950/30'
                     }`}
                   >
                     {/* Kabupaten Accordion Header */}
-                    <div className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-slate-800/40 transition">
+                    <div className="w-full px-2.5 py-2 flex items-center justify-between hover:bg-slate-800/40 transition">
                       <button
                         type="button"
                         onClick={() => toggleKabExpand(kab.namaKabupaten)}
                         className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-xs font-black text-slate-100 truncate">
+                          <div className="text-xs font-bold text-slate-100 truncate">
                             {kab.namaKabupaten}
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            {kab.kecamatanList.length} Kec &bull; {kab.totalPetani} Petani
+                          <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                            {kab.kecamatanList.length} Kec · {kab.totalPetani} Petani
                           </div>
                         </div>
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenImport();
-                          }}
-                          className="p-1 rounded-md text-slate-500 hover:text-teal-300 hover:bg-slate-800 transition opacity-60 hover:opacity-100 cursor-pointer"
-                          title={`Tambah Kecamatan di ${kab.namaKabupaten} via Impor Excel`}
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                        </button>
-
                         {isGlobalAdmin && onRequestDeleteKabupaten && (
                           <button
                             type="button"
@@ -283,13 +474,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition opacity-60 hover:opacity-100 cursor-pointer"
                             title={`Hapus ${kab.namaKabupaten}`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => toggleKabExpand(kab.namaKabupaten)}
-                          className="text-slate-400 p-0.5 cursor-pointer"
+                          className="text-slate-400 p-1 hover:text-white cursor-pointer"
                           aria-label="Toggle Kecamatan"
                         >
                           {isExpanded ? (
@@ -312,11 +503,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                           return (
                             <div key={kec.namaKecamatan} className="space-y-1">
-                              {/* Kecamatan Item */}
                               <div
-                                className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center justify-between transition ${
+                                className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between transition ${
                                   isCurrentActiveKec
-                                    ? 'bg-emerald-600 text-white font-bold shadow-md shadow-emerald-950/50'
+                                    ? 'bg-emerald-600/90 text-white font-bold'
                                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                                 }`}
                               >
@@ -332,7 +522,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                                 >
                                   <MapPin
-                                    className={`w-3.5 h-3.5 shrink-0 ${
+                                    className={`w-3 h-3 shrink-0 ${
                                       isCurrentActiveKec ? 'text-white' : 'text-emerald-400'
                                     }`}
                                   />
@@ -342,15 +532,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {kec.hasAnomaly && (
                                     <span
-                                      className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"
+                                      className="w-1.5 h-1.5 rounded-full bg-rose-400"
                                       title="Terdapat Anomali di Kecamatan ini"
                                     />
                                   )}
                                   <span
-                                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-                                      isCurrentActiveKec
-                                        ? 'bg-emerald-800 text-emerald-100'
-                                        : 'bg-slate-800 text-slate-400'
+                                    className={`text-[10px] font-mono tabular-nums ${
+                                      isCurrentActiveKec ? 'text-emerald-100' : 'text-slate-400'
                                     }`}
                                   >
                                     {kec.totalPetani}
@@ -366,10 +554,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                           kec.namaKecamatan
                                         );
                                       }}
-                                      className={`p-1 rounded-md transition cursor-pointer ${
+                                      className={`p-0.5 rounded transition cursor-pointer ${
                                         isCurrentActiveKec
-                                          ? 'text-emerald-200 hover:text-white hover:bg-emerald-700'
-                                          : 'text-slate-500 hover:text-rose-400 hover:bg-slate-800 opacity-60 hover:opacity-100'
+                                          ? 'text-emerald-200 hover:text-white'
+                                          : 'text-slate-500 hover:text-rose-400 opacity-60 hover:opacity-100'
                                       }`}
                                       title={`Hapus Kecamatan ${kec.namaKecamatan}`}
                                     >
@@ -379,11 +567,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 </div>
                               </div>
 
-                              {/* Nested Sub-menus: Dashboard, Audit, By Name By NIK, Rekapitulasi */}
+                              {/* Sub-navigation for active Kecamatan */}
                               {isCurrentActiveKec && (
-                                <div className="pl-4 pr-1 py-1 space-y-1 border-l-2 border-emerald-500 ml-3">
-                                  {/* 1. Dashboard Utama */}
+                                <div className="pl-3 pr-1 py-1 space-y-0.5 border-l border-emerald-500/50 ml-2.5">
                                   <button
+                                    type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
                                         kab.namaKabupaten,
@@ -391,18 +579,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         'dashboard'
                                       )
                                     }
-                                    className={`w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'dashboard'
-                                        ? 'bg-emerald-800/80 text-white font-bold'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
                                     <LayoutDashboard className="w-3 h-3 text-emerald-400" />
-                                    <span>Dashboard Utama</span>
+                                    <span>Ringkasan Kecamatan</span>
                                   </button>
 
-                                  {/* 2. Audit Integritas & Anomali */}
                                   <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectKecamatanSubmenu(
+                                        kab.namaKabupaten,
+                                        kec.namaKecamatan,
+                                        'monitoring_transaksi'
+                                      )
+                                    }
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                      kecamatanSubTab === 'monitoring_transaksi'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                                    }`}
+                                  >
+                                    <Activity className="w-3 h-3 text-teal-400" />
+                                    <span>Monitoring Tebusan</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
                                         kab.namaKabupaten,
@@ -410,9 +617,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         'audit'
                                       )
                                     }
-                                    className={`w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center justify-between transition cursor-pointer ${
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center justify-between transition cursor-pointer ${
                                       kecamatanSubTab === 'audit'
-                                        ? 'bg-emerald-800/80 text-white font-bold'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -420,13 +627,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       <ShieldAlert className="w-3 h-3 text-rose-400" />
                                       <span>Audit Integritas NIK</span>
                                     </div>
-                                    {kec.hasAnomaly && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                    )}
                                   </button>
 
-                                  {/* 3. By Name By NIK */}
                                   <button
+                                    type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
                                         kab.namaKabupaten,
@@ -434,9 +638,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         'by_name_nik'
                                       )
                                     }
-                                    className={`w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'by_name_nik'
-                                        ? 'bg-emerald-800/80 text-white font-bold'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -444,8 +648,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <span>By Name By NIK</span>
                                   </button>
 
-                                  {/* 4. Rekapitulasi Alokasi */}
                                   <button
+                                    type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
                                         kab.namaKabupaten,
@@ -453,9 +657,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         'rekapitulasi'
                                       )
                                     }
-                                    className={`w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'rekapitulasi'
-                                        ? 'bg-emerald-800/80 text-white font-bold'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -463,8 +667,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <span>Rekapitulasi Alokasi</span>
                                   </button>
 
-                                  {/* 5. Master Data e-RDKK */}
                                   <button
+                                    type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
                                         kab.namaKabupaten,
@@ -472,33 +676,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         'master_data'
                                       )
                                     }
-                                    className={`w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'master_data'
-                                        ? 'bg-emerald-800/80 text-white font-bold'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
                                     <TableProperties className="w-3 h-3 text-amber-400" />
                                     <span>Master Data e-RDKK</span>
                                   </button>
-
-                                  {/* 6. Hapus Kecamatan Ini */}
-                                  {onRequestDeleteKecamatan && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onRequestDeleteKecamatan(
-                                          kab.namaKabupaten,
-                                          kec.namaKecamatan
-                                        )
-                                      }
-                                      className="w-full px-2 py-1 rounded-lg text-[11px] text-left flex items-center gap-2 text-rose-400 hover:text-rose-200 hover:bg-rose-950/40 transition cursor-pointer pt-1.5 border-t border-slate-800/60"
-                                      title={`Hapus Kecamatan ${kec.namaKecamatan}`}
-                                    >
-                                      <Trash2 className="w-3 h-3 text-rose-400" />
-                                      <span>Hapus Kecamatan</span>
-                                    </button>
-                                  )}
                                 </div>
                               )}
                             </div>
@@ -512,179 +698,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
-          {/* ======================================================== */}
-          {/* 2. KONSOLIDASI SELURUH WILAYAH                           */}
-          {/* ======================================================== */}
-          <div>
-            <div className="px-2 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Konsolidasi Seluruh Wilayah
-            </div>
-            <div className="space-y-1">
-              <button
-                onClick={() => handleSelectGlobalTab('dashboard')}
-                className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
-                  activeTab === 'dashboard'
-                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
-                <div className="text-left min-w-0">
-                  <div className="text-xs font-bold leading-tight">Dashboard Konsolidasi</div>
-                  <div className="text-[10px] opacity-70">Total agregat semua kabupaten</div>
-                </div>
-              </button>
-
-              <button
-                onClick={() => handleSelectGlobalTab('master_data')}
-                className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
-                  activeTab === 'master_data'
-                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <TableProperties className="w-4 h-4 text-amber-400 shrink-0" />
-                <div className="text-left min-w-0 flex-1">
-                  <div className="text-xs font-bold leading-tight">Master Data Nasional/Provinsi</div>
-                  <div className="text-[10px] opacity-70">Seluruh {totalRecords} baris data</div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* ======================================================== */}
-          {/* 3. MENU TRANSAKSI PETANI (KARTU TANI & IPUBERS)          */}
-          {/* ======================================================== */}
-          <div>
-            <div className="flex items-center justify-between px-2 mb-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
-                Menu Transaksi Petani
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 font-bold">
-                {totalKartuTani + totalIpubers} Trx
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              {/* Submenu 1: Transaksi Kartu Tani */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('transaksi_petani');
-                  if (setTransaksiSubTab) setTransaksiSubTab('kartu_tani');
-                  if (isOpenMobile) onCloseMobile();
-                }}
-                className={`w-full p-2.5 rounded-xl flex items-center justify-between transition cursor-pointer ${
-                  activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CreditCard className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="text-left min-w-0">
-                    <div className="text-xs font-bold leading-tight">Transaksi Kartu Tani</div>
-                    <div className="text-[10px] opacity-70">Penebusan via Kartu Tani</div>
-                  </div>
-                </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900/60 border border-slate-700/50 font-bold shrink-0">
-                  {totalKartuTani}
-                </span>
-              </button>
-
-              {/* Submenu 2: Transaksi Ipubers */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('transaksi_petani');
-                  if (setTransaksiSubTab) setTransaksiSubTab('ipubers');
-                  if (isOpenMobile) onCloseMobile();
-                }}
-                className={`w-full p-2.5 rounded-xl flex items-center justify-between transition cursor-pointer ${
-                  activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                    ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white font-bold shadow-lg shadow-teal-950/40'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Smartphone className="w-4 h-4 text-teal-300 shrink-0" />
-                  <div className="text-left min-w-0">
-                    <div className="text-xs font-bold leading-tight">Transaksi Ipubers</div>
-                    <div className="text-[10px] opacity-70">Aplikasi i-Pubers Kementan</div>
-                  </div>
-                </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900/60 border border-slate-700/50 font-bold shrink-0">
-                  {totalIpubers}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* ======================================================== */}
-          {/* 4. ADMINISTRASI SISTEM & DATABASE                         */}
-          {/* ======================================================== */}
+          {/* 4. ADMINISTRASI SISTEM & DATABASE */}
           {(isGlobalAdmin ||
             currentUser?.permissions?.canManageWilayah ||
             currentUser?.permissions?.canManageUsers ||
             currentUser?.permissions?.canManageDatabase) && (
             <div>
-              <div className="px-2 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                Administrasi Sistem
+              <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
+                Administrasi &amp; Database
               </div>
               <div className="space-y-1">
-                {/* Menu Master Wilayah */}
                 {(isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
                   <button
+                    type="button"
                     onClick={() => handleSelectGlobalTab('master_wilayah')}
-                    className={`w-full p-2.5 rounded-xl flex items-center justify-between transition cursor-pointer ${
+                    className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'master_wilayah'
-                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <div className="text-left min-w-0">
-                        <div className="text-xs font-bold leading-tight">Master Wilayah</div>
-                        <div className="text-[10px] opacity-70">Sinkronisasi & pemilahan kab</div>
-                      </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Building2
+                        className={`w-4 h-4 shrink-0 ${
+                          activeTab === 'master_wilayah' ? 'text-white' : 'text-emerald-400'
+                        }`}
+                      />
+                      <span className="text-xs truncate">Master Wilayah &amp; Desa</span>
                     </div>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-mono font-bold">
-                      Sync
-                    </span>
                   </button>
                 )}
 
                 {(isGlobalAdmin || currentUser?.permissions?.canManageUsers) && (
                   <button
+                    type="button"
                     onClick={() => handleSelectGlobalTab('users_management')}
-                    className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
+                    className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'users_management'
-                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
-                    <Users className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <div className="text-left min-w-0">
-                      <div className="text-xs font-bold leading-tight">Hak Akses & Pengguna</div>
-                      <div className="text-[10px] opacity-70">Kelola akun & hak verifikator</div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Users
+                        className={`w-4 h-4 shrink-0 ${
+                          activeTab === 'users_management' ? 'text-white' : 'text-emerald-400'
+                        }`}
+                      />
+                      <span className="text-xs truncate">Hak Akses &amp; Pengguna</span>
                     </div>
                   </button>
                 )}
 
                 {(isGlobalAdmin || currentUser?.permissions?.canManageDatabase) && (
                   <button
+                    type="button"
                     onClick={() => handleSelectGlobalTab('database_management')}
-                    className={`w-full p-2.5 rounded-xl flex items-center gap-3 transition cursor-pointer ${
+                    className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'database_management'
-                        ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-950/40'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
-                    <Database className="w-4 h-4 text-indigo-400 shrink-0" />
-                    <div className="text-left min-w-0">
-                      <div className="text-xs font-bold leading-tight">Manajemen Database</div>
-                      <div className="text-[10px] opacity-70">Cadangan & Penyimpanan Cloud</div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Database
+                        className={`w-4 h-4 shrink-0 ${
+                          activeTab === 'database_management' ? 'text-white' : 'text-teal-400'
+                        }`}
+                      />
+                      <span className="text-xs truncate">Manajemen Database</span>
                     </div>
                   </button>
                 )}
@@ -692,48 +774,68 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {/* ======================================================== */}
-          {/* 5. PINTASAN AKSI DATA                                    */}
-          {/* ======================================================== */}
+          {/* 5. PINTASAN AKSI DATA */}
           <div>
-            <div className="px-2 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Pintasan Aksi Data
+            <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
+              Pintasan Data e-RDKK
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
+              {onAddNewFarmer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddNewFarmer();
+                    if (isOpenMobile) onCloseMobile();
+                  }}
+                  className="p-2 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-center transition flex flex-col items-center gap-1 text-slate-200 cursor-pointer"
+                  title="Tambah Data Petani Baru"
+                >
+                  <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-[10px] font-semibold leading-tight">+ Petani</span>
+                </button>
+              )}
+
               <button
-                onClick={onOpenImport}
-                className="p-2.5 bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-xl text-left transition flex flex-col gap-1 text-slate-200 cursor-pointer"
+                type="button"
+                onClick={() => {
+                  onOpenImport();
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className="p-2 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-center transition flex flex-col items-center gap-1 text-slate-200 cursor-pointer"
                 title="Impor Master Data e-RDKK Excel"
               >
-                <Upload className="w-4 h-4 text-teal-400" />
-                <span className="text-[11px] font-bold leading-tight">Impor Excel</span>
+                <Upload className="w-3.5 h-3.5 text-teal-400" />
+                <span className="text-[10px] font-semibold leading-tight">Impor XLS</span>
               </button>
 
               <button
+                type="button"
                 onClick={onExportMaster}
-                className="p-2.5 bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-xl text-left transition flex flex-col gap-1 text-slate-200 cursor-pointer"
-                title="Ekspor Semua Data e-RDKK ke Excel"
+                className="p-2 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-center transition flex flex-col items-center gap-1 text-slate-200 cursor-pointer"
+                title="Ekspor Data e-RDKK ke Excel"
               >
-                <Download className="w-4 h-4 text-amber-400" />
-                <span className="text-[11px] font-bold leading-tight">Ekspor Semua</span>
+                <Download className="w-3.5 h-3.5 text-amber-400" />
+                <span className="text-[10px] font-semibold leading-tight">Ekspor XLS</span>
               </button>
             </div>
           </div>
         </div>
 
         {/* User Profile & Sign Out Bar */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/60">
-          <div className="flex items-center justify-between">
+        <div className="p-3.5 border-t border-slate-800 bg-slate-950/80 shrink-0">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center font-black text-xs text-emerald-300">
-                {currentUser?.namaLengkap?.charAt(0) || 'U'}
+              <div className="w-8 h-8 rounded-lg bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center font-black text-xs text-emerald-300 shrink-0">
+                {(currentUser?.namaLengkap || currentUser?.username || 'P')
+                  .charAt(0)
+                  .toUpperCase()}
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-slate-100 truncate">
-                  {currentUser?.namaLengkap || 'Petugas'}
+                  {currentUser?.namaLengkap || currentUser?.username || 'Petugas'}
                 </div>
                 <div className="text-[10px] text-emerald-400 truncate">
-                  @{currentUser?.username} &bull; {currentUser?.role}
+                  @{currentUser?.username} · {currentUser?.role}
                 </div>
               </div>
             </div>
@@ -741,7 +843,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 hover:text-white transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shrink-0"
+              className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 hover:text-white transition cursor-pointer flex items-center gap-1 text-xs font-bold shrink-0"
               title="Keluar dari Aplikasi"
             >
               <LogOut className="w-3.5 h-3.5" />
