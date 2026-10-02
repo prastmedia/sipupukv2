@@ -2,7 +2,6 @@ import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { RegisteredWilayah } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
-import { DEFAULT_USERS, deduplicateUsers } from './auth';
 import {
   CompactTablePayload,
   fnv1aHash,
@@ -15,15 +14,15 @@ import {
   packDesaCompact,
   unpackDesaCompact,
 } from './compactCodec';
-import compiledMasterDb from '../data/compiledDatabase.json';
 
 // High-capacity Single Unified IndexedDB configuration
-const IDB_NAME = 'si_pupuk_local_storage_db';
+const IDB_NAME = 'si_pupuk_highcap_idb_v2';
 const IDB_VERSION = 1;
 const STORE_DATASETS = 'datasets';
 const SINGLE_DB_IDB_KEY = 'MAIN_SINGLE_DATABASE_V4';
+const ALT_SINGLE_DB_KEY = 'single_unified_db_v4';
 
-// Compact LocalStorage Mirror keys (for instant synchronous boot)
+// Lightweight Compact LocalStorage Mirror keys (for 0ms synchronous boot)
 export const LS_SINGLE_META_V4 = 'si_pupuk_single_meta_v4';
 export const LS_COMPACT_PETANI = 'si_pupuk_compact_v3_petani';
 export const LS_COMPACT_KT = 'si_pupuk_compact_v3_kt';
@@ -34,7 +33,7 @@ export const LS_CORE_USERS = 'si_pupuk_core_v3_users';
 export const LS_CORE_DEL_USERS = 'si_pupuk_core_v3_del_users';
 export const LS_CORE_CLEARED = 'si_pupuk_core_v3_cleared';
 
-const MAX_LS_COMPACT_CHARS = 200_000;
+const MAX_LS_COMPACT_CHARS = 180_000;
 
 export interface SingleDatabaseSnapshot {
   v: 4;
@@ -63,7 +62,15 @@ export interface UnpackedSingleDatabase {
   deletedUsernames: string[];
 }
 
-// In-memory working cache
+export interface CachedCloudPartitionDoc {
+  docId: string;
+  partitionKey: string;
+  shardIndex: number;
+  checksum: string;
+  compact: CompactTablePayload;
+}
+
+// Unified in-memory mirrors
 let memoryMasterRecords: PetaniRecord[] = [];
 let memoryKartuTaniRecords: TransaksiKartuTani[] = [];
 let memoryIpubersRecords: TransaksiIpubers[] = [];
@@ -73,7 +80,6 @@ let memoryUsersList: UserAccount[] = [];
 let memoryDeletedUsernames: string[] = [];
 let memoryIsCleared = false;
 let memoryDbChecksum = '';
-let isMemoryInitialized = false;
 
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -102,7 +108,23 @@ function openHighCapDB(): Promise<IDBDatabase | null> {
   return idbPromise;
 }
 
-async function idbGet<T>(key: string): Promise<T | null> {
+export async function idbSet<T>(key: string, value: T): Promise<boolean> {
+  const db = await openHighCapDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_DATASETS, 'readwrite');
+      const store = tx.objectStore(STORE_DATASETS);
+      store.put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function idbGet<T>(key: string): Promise<T | null> {
   const db = await openHighCapDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -118,32 +140,30 @@ async function idbGet<T>(key: string): Promise<T | null> {
   });
 }
 
-async function idbSet<T>(key: string, value: T): Promise<boolean> {
-  const db = await openHighCapDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_DATASETS, 'readwrite');
-      const store = tx.objectStore(STORE_DATASETS);
-      store.put(value, key);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
-  });
+/**
+ * Fast O(N) checksum for a CompactTablePayload without JSON.stringify
+ */
+export function computeCompactTableChecksum(compact: CompactTablePayload): string {
+  let h = fnv1aHash(`v3:${compact.dict.length}:${compact.rows.length}`);
+  const dLen = compact.dict.length;
+  const rLen = compact.rows.length;
+  for (let i = 0; i < dLen; i++) {
+    h = fnv1aHash(compact.dict[i], h);
+  }
+  // Hash all rows (or sampled + boundary stride if > 10,000 rows for sub-millisecond speed)
+  const step = rLen > 10000 ? Math.max(1, Math.floor(rLen / 5000)) : 1;
+  for (let i = 0; i < rLen; i += step) {
+    h = fnv1aHash(compact.rows[i], h);
+  }
+  if (rLen > 0) {
+    h = fnv1aHash(compact.rows[rLen - 1], h);
+  }
+  return `${rLen}_${h.toString(16)}`;
 }
 
-export function computeCompactTableChecksum(payload: CompactTablePayload | null | undefined): string {
-  if (!payload || !payload.rows || payload.rows.length === 0) return 'empty_table';
-  const rowCount = payload.rows.length;
-  const dictLen = payload.dict?.length || 0;
-  const sampleHead = JSON.stringify(payload.rows.slice(0, 5));
-  const sampleTail = JSON.stringify(payload.rows.slice(-5));
-  return `v3_${rowCount}_d${dictLen}_${fnv1aHash(sampleHead + sampleTail)}`;
-}
-
+/**
+ * Computes a single unified checksum representing the entire application database state
+ */
 export function computeUnifiedDbChecksum(params: {
   isCleared: boolean;
   wilayahList: RegisteredWilayah[];
@@ -154,32 +174,114 @@ export function computeUnifiedDbChecksum(params: {
   kartuTaniChecksum: string;
   ipubersChecksum: string;
 }): string {
-  if (params.isCleared) return 'cleared_local_db';
-  const seed = [
-    `wil:${params.wilayahList?.length || 0}`,
-    `usr:${params.usersList?.length || 0}`,
-    `del:${params.deletedUsernames?.join(',') || ''}`,
-    `d:${params.desaChecksum}`,
-    `p:${params.petaniChecksum}`,
-    `kt:${params.kartuTaniChecksum}`,
-    `ip:${params.ipubersChecksum}`,
-  ].join('|');
-  return `udb_${fnv1aHash(seed)}`;
+  let h = fnv1aHash(params.isCleared ? 'CLR1' : 'CLR0');
+  for (let i = 0; i < params.wilayahList.length; i++) {
+    const w = params.wilayahList[i];
+    h = fnv1aHash(`${w.namaKabupaten}|${w.namaKecamatan}`, h);
+  }
+  for (let i = 0; i < params.usersList.length; i++) {
+    const u = params.usersList[i];
+    h = fnv1aHash(`${u.username}|${u.password}|${u.role}|${(u.assignedKabupaten || []).join(',')}`, h);
+  }
+  for (let i = 0; i < params.deletedUsernames.length; i++) {
+    h = fnv1aHash(params.deletedUsernames[i], h);
+  }
+  h = fnv1aHash(params.desaChecksum, h);
+  h = fnv1aHash(params.petaniChecksum, h);
+  h = fnv1aHash(params.kartuTaniChecksum, h);
+  h = fnv1aHash(params.ipubersChecksum, h);
+  return `v4_${h.toString(16)}_${params.petaniChecksum}_${params.kartuTaniChecksum}_${params.ipubersChecksum}`;
+}
+
+export function getLocalDatabaseChecksum(): string {
+  if (memoryDbChecksum) return memoryDbChecksum;
+  try {
+    if (typeof window !== 'undefined') {
+      const metaRaw = localStorage.getItem(LS_SINGLE_META_V4);
+      if (metaRaw) {
+        const parsed = JSON.parse(metaRaw);
+        if (parsed && typeof parsed.dbChecksum === 'string') {
+          return parsed.dbChecksum;
+        }
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function trySaveCompactToLocalStorage(lsKey: string, payload: CompactTablePayload): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (payload.rows.length === 0 || payload.rows.length > 1500) {
+      localStorage.removeItem(lsKey);
+      return;
+    }
+    const serialized = JSON.stringify(payload);
+    if (serialized.length <= MAX_LS_COMPACT_CHARS) {
+      localStorage.setItem(lsKey, serialized);
+    } else {
+      localStorage.removeItem(lsKey);
+    }
+  } catch {
+    try {
+      localStorage.removeItem(lsKey);
+    } catch {}
+  }
+}
+
+export function loadCompactFromLocalStorage<T>(
+  lsKey: string,
+  unpacker: (data: Record<string, any>) => T[]
+): T[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(lsKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.v === 3) {
+      return unpacker(parsed);
+    }
+  } catch {}
+  return null;
+}
+
+const LS_PENDING_MONGO_PUSH_COUNT = 'si_pupuk_pending_mongo_push_count_v4';
+
+export function getPendingMongoPushCount(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    return Math.max(0, Number(localStorage.getItem(LS_PENDING_MONGO_PUSH_COUNT)) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementPendingMongoPush(delta = 1): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const next = getPendingMongoPushCount() + Math.max(1, delta);
+    localStorage.setItem(LS_PENDING_MONGO_PUSH_COUNT, String(next));
+    return next;
+  } catch {
+    return 1;
+  }
+}
+
+export function clearPendingMongoPush(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(LS_PENDING_MONGO_PUSH_COUNT);
+  } catch {}
 }
 
 export function purgeLegacyLocalCaches(): void {
-  try {
-    const keysToRemove = [
-      'si_pupuk_drive_auto_write_v1',
-      'si_pupuk_drive_auto_read_v1',
-      'si_pupuk_drive_activity_logs_v1',
-      'si_pupuk_drive_folder_id',
-      'si_pupuk_drive_file_id',
-    ];
-    keysToRemove.forEach((k) => localStorage.removeItem(k));
-  } catch (_) {}
+  // Legacy local caches cleaned
 }
 
+/**
+ * Automatically derives any missing RegisteredWilayah (Kabupaten + Kecamatan) from records, desa, and transactions
+ * so the Wilayah list is NEVER empty when records exist.
+ */
 export function enrichWilayahFromDatasets(
   baseWilayah: RegisteredWilayah[],
   records: PetaniRecord[],
@@ -238,351 +340,320 @@ export function enrichWilayahFromDatasets(
   return result;
 }
 
-export function enrichDesaFromRecords(
-  baseDesa: RegisteredDesa[],
-  records: PetaniRecord[]
-): RegisteredDesa[] {
-  const seen = new Set<string>();
-  const result: RegisteredDesa[] = [];
+// ============================================================================
+// UNIFIED SINGLE DATABASE ENGINE (1-Operation Atomic Read/Write)
+// ============================================================================
 
-  for (let i = 0; i < baseDesa.length; i++) {
-    const d = baseDesa[i];
-    if (!d || !d.kodeDesa || !d.namaDesa) continue;
-    const key = `${(d.namaKabupaten || '').trim().toLowerCase()}__${d.kodeDesa.trim().toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(d);
+export async function saveSingleDatabaseToDB(payload: {
+  records?: PetaniRecord[];
+  wilayahList?: RegisteredWilayah[];
+  desaList?: RegisteredDesa[];
+  kartuTaniRecords?: TransaksiKartuTani[];
+  ipubersRecords?: TransaksiIpubers[];
+  usersList?: UserAccount[];
+  deletedUsernames?: string[];
+  isCleared?: boolean;
+}): Promise<string> {
+  if (payload.records !== undefined) {
+    memoryMasterRecords = Array.isArray(payload.records) ? payload.records : [];
+  }
+  if (payload.kartuTaniRecords !== undefined) {
+    memoryKartuTaniRecords = Array.isArray(payload.kartuTaniRecords)
+      ? payload.kartuTaniRecords
+      : [];
+  }
+  if (payload.ipubersRecords !== undefined) {
+    memoryIpubersRecords = Array.isArray(payload.ipubersRecords) ? payload.ipubersRecords : [];
+  }
+  if (payload.desaList !== undefined) {
+    memoryDesaList = Array.isArray(payload.desaList) ? payload.desaList : [];
+  }
+  if (payload.wilayahList !== undefined) {
+    memoryWilayahList = Array.isArray(payload.wilayahList) ? payload.wilayahList : [];
+  }
+  if (payload.usersList !== undefined) {
+    memoryUsersList = Array.isArray(payload.usersList) ? payload.usersList : [];
+  }
+  if (payload.deletedUsernames !== undefined) {
+    memoryDeletedUsernames = Array.isArray(payload.deletedUsernames)
+      ? payload.deletedUsernames
+      : [];
+  }
+  if (payload.isCleared !== undefined) {
+    memoryIsCleared = Boolean(payload.isCleared);
   }
 
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (!r) continue;
-    const rawKd = (r.kodeDesa || '').trim();
-    if (!rawKd) continue;
-    const kab = (r.kabupaten || '').trim();
-    const kec = (r.kecamatan || '').trim();
-    if (!kab) continue;
-
-    let kodeDesa = rawKd;
-    let namaDesa = ((r as any).desa || '').trim();
-
-    if (rawKd.includes('-')) {
-      const parts = rawKd.split('-');
-      kodeDesa = parts[0].trim();
-      if (!namaDesa && parts.length > 1) {
-        namaDesa = parts.slice(1).join('-').trim();
-      }
-    }
-
-    if (!namaDesa) {
-      namaDesa = `Desa ${kodeDesa}`;
-    }
-
-    const key = `${kab.toLowerCase()}__${kodeDesa.toLowerCase()}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push({
-        kodeDesa,
-        namaDesa,
-        namaKabupaten: kab,
-        namaKecamatan: kec,
-      });
-    }
+  // Enrich wilayahList so any Kabupaten/Kecamatan in records/desa is always registered
+  if (!memoryIsCleared) {
+    memoryWilayahList = enrichWilayahFromDatasets(
+      memoryWilayahList,
+      memoryMasterRecords,
+      memoryDesaList,
+      memoryKartuTaniRecords,
+      memoryIpubersRecords
+    );
   }
 
-  return result;
-}
-
-export function getAllKnownKabupatenList(
-  wilayahList: RegisteredWilayah[],
-  records?: PetaniRecord[]
-): string[] {
-  const set = new Set<string>();
-  wilayahList.forEach((w) => {
-    if (w.namaKabupaten && w.namaKabupaten.trim()) {
-      set.add(w.namaKabupaten.trim());
-    }
-  });
-  if (Array.isArray(records)) {
-    records.forEach((r) => {
-      if (r.kabupaten && r.kabupaten.trim()) {
-        set.add(r.kabupaten.trim());
-      }
-    });
-  }
-  return Array.from(set);
-}
-
-/**
- * Gets initial compiled database as fallback when fresh
- */
-function getCompiledMasterDatabaseSnapshot(): SingleDatabaseSnapshot {
-  return compiledMasterDb as unknown as SingleDatabaseSnapshot;
-}
-
-/**
- * Unpacks a SingleDatabaseSnapshot into full object arrays
- */
-export function unpackSingleDatabaseSnapshot(snap: SingleDatabaseSnapshot): UnpackedSingleDatabase {
-  const records = unpackPetaniCompact(snap.petani);
-  const rawDesa = unpackDesaCompact(snap.desa);
-  const desaList = enrichDesaFromRecords(rawDesa, records);
-  const kartuTaniRecords = unpackKartuTaniCompact(snap.kartuTani);
-  const ipubersRecords = unpackIpubersCompact(snap.ipubers);
-  const rawWilayah = Array.isArray(snap.wilayahList) ? snap.wilayahList : [];
-  const wilayahList = enrichWilayahFromDatasets(rawWilayah, records, desaList, kartuTaniRecords, ipubersRecords);
-  const rawUsers = Array.isArray(snap.usersList) ? snap.usersList : [];
-  const usersList = deduplicateUsers([...rawUsers, ...DEFAULT_USERS]);
-  const deletedUsernames = Array.isArray(snap.deletedUsernames) ? snap.deletedUsernames : [];
-
-  return {
-    dbChecksum: snap.dbChecksum,
-    updatedAt: snap.updatedAt || Date.now(),
-    isCleared: Boolean(snap.isCleared),
-    records,
-    wilayahList,
-    desaList,
-    kartuTaniRecords,
-    ipubersRecords,
-    usersList,
-    deletedUsernames,
-  };
-}
-
-/**
- * Loads the Single Unified Database from Local Storage / IndexedDB.
- * If empty on initial launch, automatically hydrates from compiled master dataset.
- */
-export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase> {
-  // If in-memory is already populated, return immediately
-  if (isMemoryInitialized && (memoryMasterRecords.length > 0 || memoryIsCleared)) {
-    return {
-      dbChecksum: memoryDbChecksum,
-      updatedAt: Date.now(),
-      isCleared: memoryIsCleared,
-      records: memoryMasterRecords,
-      wilayahList: memoryWilayahList,
-      desaList: memoryDesaList,
-      kartuTaniRecords: memoryKartuTaniRecords,
-      ipubersRecords: memoryIpubersRecords,
-      usersList: memoryUsersList,
-      deletedUsernames: memoryDeletedUsernames,
-    };
-  }
-
-  // 1. Check IndexedDB
-  try {
-    const idbSnap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
-    if (idbSnap && idbSnap.v === 4 && (idbSnap.isCleared || idbSnap.petani?.rows?.length > 0)) {
-      const unpacked = unpackSingleDatabaseSnapshot(idbSnap);
-      updateMemoryState(unpacked);
-      return unpacked;
-    }
-  } catch (err) {
-    console.warn('IDB read warning:', err);
-  }
-
-  // 2. Hydrate from compiled master database (5.138 Petani, 267k Kartu Tani, etc.)
-  const compiledSnap = getCompiledMasterDatabaseSnapshot();
-  const unpacked = unpackSingleDatabaseSnapshot(compiledSnap);
-  updateMemoryState(unpacked);
-
-  // Persist to IndexedDB in background
-  idbSet(SINGLE_DB_IDB_KEY, compiledSnap).catch(() => {});
-
-  return unpacked;
-}
-
-function updateMemoryState(unpacked: UnpackedSingleDatabase): void {
-  memoryMasterRecords = unpacked.records;
-  memoryKartuTaniRecords = unpacked.kartuTaniRecords;
-  memoryIpubersRecords = unpacked.ipubersRecords;
-  memoryWilayahList = unpacked.wilayahList;
-  memoryDesaList = unpacked.desaList;
-  memoryUsersList = unpacked.usersList;
-  memoryDeletedUsernames = unpacked.deletedUsernames;
-  memoryIsCleared = unpacked.isCleared;
-  memoryDbChecksum = unpacked.dbChecksum;
-  isMemoryInitialized = true;
-}
-
-/**
- * Saves the entire application state into the Single Unified Local Database.
- */
-export async function saveSingleDatabaseToDB(
-  fullState: Partial<UnpackedSingleDatabase>
-): Promise<string> {
-  const records = fullState.records ?? memoryMasterRecords;
-  const kartuTaniRecords = fullState.kartuTaniRecords ?? memoryKartuTaniRecords;
-  const ipubersRecords = fullState.ipubersRecords ?? memoryIpubersRecords;
-  const rawDesa = fullState.desaList ?? memoryDesaList;
-  const desaList = enrichDesaFromRecords(rawDesa, records);
-  const rawWilayah = fullState.wilayahList ?? memoryWilayahList;
-  const wilayahList = enrichWilayahFromDatasets(rawWilayah, records, desaList, kartuTaniRecords, ipubersRecords);
-  const usersList = fullState.usersList ?? memoryUsersList;
-  const deletedUsernames = fullState.deletedUsernames ?? memoryDeletedUsernames;
-  const isCleared = fullState.isCleared ?? (records.length === 0 && kartuTaniRecords.length === 0);
-
-  const desa = packDesaCompact(desaList);
-  const petani = packPetaniCompact(records);
-  const kartuTani = packKartuTaniCompact(kartuTaniRecords);
-  const ipubers = packIpubersCompact(ipubersRecords);
+  const compactPetani = packPetaniCompact(memoryMasterRecords);
+  const compactKt = packKartuTaniCompact(memoryKartuTaniRecords);
+  const compactIp = packIpubersCompact(memoryIpubersRecords);
+  const compactDesa = packDesaCompact(memoryDesaList);
 
   const dbChecksum = computeUnifiedDbChecksum({
-    isCleared,
-    wilayahList,
-    usersList,
-    deletedUsernames,
-    desaChecksum: computeCompactTableChecksum(desa),
-    petaniChecksum: computeCompactTableChecksum(petani),
-    kartuTaniChecksum: computeCompactTableChecksum(kartuTani),
-    ipubersChecksum: computeCompactTableChecksum(ipubers),
-  });
-
-  const snapshot: SingleDatabaseSnapshot = {
-    v: 4,
-    dbChecksum,
-    updatedAt: Date.now(),
-    isCleared,
-    wilayahList,
-    usersList,
-    deletedUsernames,
-    desa,
-    petani,
-    kartuTani,
-    ipubers,
-  };
-
-  // Update in-memory state
-  updateMemoryState({
-    dbChecksum,
-    updatedAt: snapshot.updatedAt,
-    isCleared,
-    records,
-    wilayahList,
-    desaList,
-    kartuTaniRecords,
-    ipubersRecords,
-    usersList,
-    deletedUsernames,
-  });
-
-  // Save to IndexedDB
-  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
-
-  // Sync to local server if running
-  try {
-    fetch('/api/single-db/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
-    }).catch(() => {});
-  } catch {}
-
-  return dbChecksum;
-}
-
-export async function saveRawSingleDatabaseSnapshotToDB(
-  snapshot: SingleDatabaseSnapshot,
-  unpacked?: UnpackedSingleDatabase
-): Promise<string> {
-  const effectiveUnpacked = unpacked || unpackSingleDatabaseSnapshot(snapshot);
-  updateMemoryState(effectiveUnpacked);
-  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
-
-  try {
-    fetch('/api/single-db/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
-    }).catch(() => {});
-  } catch {}
-
-  return snapshot.dbChecksum;
-}
-
-export async function getRawSingleDatabaseSnapshotFromDB(): Promise<SingleDatabaseSnapshot> {
-  const idbSnap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
-  if (idbSnap && idbSnap.v === 4) return idbSnap;
-
-  // Build snapshot from memory
-  const desa = packDesaCompact(memoryDesaList);
-  const petani = packPetaniCompact(memoryMasterRecords);
-  const kartuTani = packKartuTaniCompact(memoryKartuTaniRecords);
-  const ipubers = packIpubersCompact(memoryIpubersRecords);
-
-  return {
-    v: 4,
-    dbChecksum: memoryDbChecksum,
-    updatedAt: Date.now(),
     isCleared: memoryIsCleared,
     wilayahList: memoryWilayahList,
     usersList: memoryUsersList,
     deletedUsernames: memoryDeletedUsernames,
-    desa,
-    petani,
-    kartuTani,
-    ipubers,
+    desaChecksum: computeCompactTableChecksum(compactDesa),
+    petaniChecksum: computeCompactTableChecksum(compactPetani),
+    kartuTaniChecksum: computeCompactTableChecksum(compactKt),
+    ipubersChecksum: computeCompactTableChecksum(compactIp),
+  });
+  memoryDbChecksum = dbChecksum;
+
+  const now = Date.now();
+
+  // Mirror compact tables & core metadata to LocalStorage for 0ms synchronous boot
+  trySaveCompactToLocalStorage(LS_COMPACT_PETANI, compactPetani);
+  trySaveCompactToLocalStorage(LS_COMPACT_KT, compactKt);
+  trySaveCompactToLocalStorage(LS_COMPACT_IP, compactIp);
+  trySaveCompactToLocalStorage(LS_COMPACT_DESA, compactDesa);
+
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(memoryWilayahList));
+      if (memoryUsersList.length > 0) {
+        localStorage.setItem(LS_CORE_USERS, JSON.stringify(memoryUsersList));
+      }
+      localStorage.setItem(LS_CORE_DEL_USERS, JSON.stringify(memoryDeletedUsernames));
+      localStorage.setItem(LS_CORE_CLEARED, memoryIsCleared ? 'true' : 'false');
+      localStorage.setItem(
+        LS_SINGLE_META_V4,
+        JSON.stringify({
+          v: 4,
+          dbChecksum,
+          updatedAt: now,
+          isCleared: memoryIsCleared,
+          counts: {
+            petani: memoryMasterRecords.length,
+            wilayah: memoryWilayahList.length,
+            desa: memoryDesaList.length,
+            kt: memoryKartuTaniRecords.length,
+            ip: memoryIpubersRecords.length,
+          },
+        })
+      );
+    }
+  } catch {}
+
+  const snapshot: SingleDatabaseSnapshot = {
+    v: 4,
+    dbChecksum,
+    updatedAt: now,
+    isCleared: memoryIsCleared,
+    wilayahList: memoryWilayahList,
+    usersList: memoryUsersList,
+    deletedUsernames: memoryDeletedUsernames,
+    desa: compactDesa,
+    petani: compactPetani,
+    kartuTani: compactKt,
+    ipubers: compactIp,
   };
+
+  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  return dbChecksum;
 }
 
 /**
- * Exports the entire 1 Single JSON Database as a downloadable file.
+ * Reads the already-packed SingleDatabaseSnapshot directly from IndexedDB in 1 operation (0 unpacking overhead).
  */
-export async function exportSingleDatabaseToFile(
-  filename = 'si_pupuk_db.json'
-): Promise<void> {
-  const snapshot = await getRawSingleDatabaseSnapshotFromDB();
-  const serialized = JSON.stringify(snapshot, null, 2);
-  const blob = new Blob([serialized], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename.endsWith('.json') ? filename : `${filename}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+export async function getRawSingleDatabaseSnapshotFromDB(): Promise<SingleDatabaseSnapshot | null> {
+  const snap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
+  if (snap && snap.v === 4 && snap.petani && snap.desa) {
+    return snap;
+  }
+  return null;
 }
 
 /**
- * Imports and restores the database from a JSON file / string.
+ * Saves an already-packed SingleDatabaseSnapshot directly to IndexedDB in 1 operation (0 re-packing overhead).
  */
-export async function importSingleDatabaseFromFile(
-  fileOrJson: File | string
-): Promise<{ ok: boolean; counts: { petani: number; kt: number; ip: number; wil: number; desa: number } }> {
-  let rawJson = '';
-  if (typeof fileOrJson === 'string') {
-    rawJson = fileOrJson;
-  } else {
-    rawJson = await fileOrJson.text();
+export async function saveRawSingleDatabaseSnapshotToDB(
+  snapshot: SingleDatabaseSnapshot,
+  unpacked?: {
+    records: PetaniRecord[];
+    wilayahList: RegisteredWilayah[];
+    desaList: RegisteredDesa[];
+    kartuTaniRecords: TransaksiKartuTani[];
+    ipubersRecords: TransaksiIpubers[];
+    usersList: UserAccount[];
+    deletedUsernames: string[];
+  }
+): Promise<string> {
+  memoryIsCleared = Boolean(snapshot.isCleared);
+  memoryDbChecksum = snapshot.dbChecksum || '';
+  if (unpacked) {
+    memoryMasterRecords = unpacked.records;
+    memoryWilayahList = unpacked.wilayahList;
+    memoryDesaList = unpacked.desaList;
+    memoryKartuTaniRecords = unpacked.kartuTaniRecords;
+    memoryIpubersRecords = unpacked.ipubersRecords;
+    memoryUsersList = unpacked.usersList;
+    memoryDeletedUsernames = unpacked.deletedUsernames;
   }
 
-  const parsed = JSON.parse(rawJson);
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Berkas JSON tidak valid.');
+  trySaveCompactToLocalStorage(LS_COMPACT_PETANI, snapshot.petani);
+  trySaveCompactToLocalStorage(LS_COMPACT_KT, snapshot.kartuTani);
+  trySaveCompactToLocalStorage(LS_COMPACT_IP, snapshot.ipubers);
+  trySaveCompactToLocalStorage(LS_COMPACT_DESA, snapshot.desa);
+
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(snapshot.wilayahList || []));
+      if (Array.isArray(snapshot.usersList) && snapshot.usersList.length > 0) {
+        localStorage.setItem(LS_CORE_USERS, JSON.stringify(snapshot.usersList));
+      }
+      localStorage.setItem(LS_CORE_DEL_USERS, JSON.stringify(snapshot.deletedUsernames || []));
+      localStorage.setItem(LS_CORE_CLEARED, snapshot.isCleared ? 'true' : 'false');
+      localStorage.setItem(
+        LS_SINGLE_META_V4,
+        JSON.stringify({
+          v: 4,
+          dbChecksum: snapshot.dbChecksum,
+          updatedAt: snapshot.updatedAt || Date.now(),
+          isCleared: Boolean(snapshot.isCleared),
+          counts: {
+            petani: snapshot.petani?.rows?.length || 0,
+            wilayah: snapshot.wilayahList?.length || 0,
+            desa: snapshot.desa?.rows?.length || 0,
+            kt: snapshot.kartuTani?.rows?.length || 0,
+            ip: snapshot.ipubers?.rows?.length || 0,
+          },
+        })
+      );
+    }
+  } catch {}
+
+  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  return snapshot.dbChecksum;
+}
+
+/**
+ * Loads the entire application database in 1 single IndexedDB operation.
+ * If MAIN_SINGLE_DATABASE_V4 does not exist yet, automatically consolidates from any v3/v2/partition caches.
+ */
+export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase | null> {
+  // 1. Fast 1-read lookup from Unified Single Database key in IndexedDB
+  const singleSnap = await idbGet<SingleDatabaseSnapshot>(SINGLE_DB_IDB_KEY);
+  if (singleSnap && singleSnap.v === 4 && singleSnap.petani && singleSnap.desa) {
+    const records = unpackPetaniCompact(singleSnap.petani);
+    const kartuTaniRecords = unpackKartuTaniCompact(singleSnap.kartuTani);
+    const ipubersRecords = unpackIpubersCompact(singleSnap.ipubers);
+    const desaList = unpackDesaCompact(singleSnap.desa);
+    const rawWilayah = Array.isArray(singleSnap.wilayahList) ? singleSnap.wilayahList : [];
+    const wilayahList = singleSnap.isCleared
+      ? rawWilayah
+      : enrichWilayahFromDatasets(
+          rawWilayah,
+          records,
+          desaList,
+          kartuTaniRecords,
+          ipubersRecords
+        );
+    const usersList = Array.isArray(singleSnap.usersList) ? singleSnap.usersList : [];
+    const deletedUsernames = Array.isArray(singleSnap.deletedUsernames)
+      ? singleSnap.deletedUsernames
+      : [];
+
+    memoryMasterRecords = records;
+    memoryKartuTaniRecords = kartuTaniRecords;
+    memoryIpubersRecords = ipubersRecords;
+    memoryDesaList = desaList;
+    memoryWilayahList = wilayahList;
+    memoryUsersList = usersList;
+    memoryDeletedUsernames = deletedUsernames;
+    memoryIsCleared = Boolean(singleSnap.isCleared);
+    memoryDbChecksum =
+      singleSnap.dbChecksum ||
+      computeUnifiedDbChecksum({
+        isCleared: memoryIsCleared,
+        wilayahList,
+        usersList,
+        deletedUsernames,
+        desaChecksum: computeCompactTableChecksum(singleSnap.desa),
+        petaniChecksum: computeCompactTableChecksum(singleSnap.petani),
+        kartuTaniChecksum: computeCompactTableChecksum(singleSnap.kartuTani),
+        ipubersChecksum: computeCompactTableChecksum(singleSnap.ipubers),
+      });
+
+    // Ensure LocalStorage mirrors stay populated for synchronous 0ms boot
+    try {
+      if (typeof window !== 'undefined' && wilayahList.length > 0) {
+        localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(wilayahList));
+      }
+    } catch {}
+
+    // Only return immediately if it has actual data or was explicitly cleared;
+    // otherwise check if v3/partition caches have data that wasn't consolidated yet
+    if (
+      records.length > 0 ||
+      wilayahList.length > 0 ||
+      desaList.length > 0 ||
+      kartuTaniRecords.length > 0 ||
+      ipubersRecords.length > 0 ||
+      singleSnap.isCleared
+    ) {
+      return {
+        dbChecksum: memoryDbChecksum,
+        updatedAt: singleSnap.updatedAt || Date.now(),
+        isCleared: memoryIsCleared,
+        records,
+        wilayahList,
+        desaList,
+        kartuTaniRecords,
+        ipubersRecords,
+        usersList,
+        deletedUsernames,
+      };
+    }
   }
 
-  let unpacked: UnpackedSingleDatabase;
-  if (parsed.v === 4 && parsed.petani) {
-    unpacked = unpackSingleDatabaseSnapshot(parsed);
-  } else {
-    // Legacy full backup format
-    const records = Array.isArray(parsed.records) ? parsed.records : Array.isArray(parsed) ? parsed : [];
-    const desaList = Array.isArray(parsed.desaList) ? parsed.desaList : [];
-    const kartuTaniRecords = Array.isArray(parsed.kartuTaniRecords) ? parsed.kartuTaniRecords : [];
-    const ipubersRecords = Array.isArray(parsed.ipubersRecords) ? parsed.ipubersRecords : [];
-    const wilayahList = Array.isArray(parsed.wilayahList) ? parsed.wilayahList : [];
-    const usersList = Array.isArray(parsed.usersList) ? parsed.usersList : Array.isArray(parsed.users) ? parsed.users : [];
-    const deletedUsernames = Array.isArray(parsed.deletedUsernames) ? parsed.deletedUsernames : [];
-
-    unpacked = {
-      dbChecksum: `custom_${Date.now()}`,
-      updatedAt: Date.now(),
-      isCleared: false,
+  // 2. Check alternate v4 key or consolidate from v3/v2/partition caches
+  const altSnap = await idbGet<any>(ALT_SINGLE_DB_KEY);
+  if (altSnap && altSnap.v === 4 && altSnap.petaniCompact) {
+    const records = unpackPetaniCompact(altSnap.petaniCompact);
+    const desaList = unpackDesaCompact(altSnap.desaCompact);
+    const kartuTaniRecords = unpackKartuTaniCompact(altSnap.kartuTaniCompact);
+    const ipubersRecords = unpackIpubersCompact(altSnap.ipubersCompact);
+    const wilayahList = enrichWilayahFromDatasets(
+      Array.isArray(altSnap.wilayahList) ? altSnap.wilayahList : [],
       records,
-      wilayahList: enrichWilayahFromDatasets(wilayahList, records, desaList, kartuTaniRecords, ipubersRecords),
-      desaList: enrichDesaFromRecords(desaList, records),
+      desaList,
+      kartuTaniRecords,
+      ipubersRecords
+    );
+    const usersList = Array.isArray(altSnap.usersList) ? altSnap.usersList : [];
+    const deletedUsernames = Array.isArray(altSnap.deletedUsernames)
+      ? altSnap.deletedUsernames
+      : [];
+    const isCleared = Boolean(altSnap.isCleared);
+    const dbChecksum = await saveSingleDatabaseToDB({
+      records,
+      wilayahList,
+      desaList,
+      kartuTaniRecords,
+      ipubersRecords,
+      usersList,
+      deletedUsernames,
+      isCleared,
+    });
+    return {
+      dbChecksum,
+      updatedAt: Date.now(),
+      isCleared,
+      records,
+      wilayahList,
+      desaList,
       kartuTaniRecords,
       ipubersRecords,
       usersList,
@@ -590,99 +661,337 @@ export async function importSingleDatabaseFromFile(
     };
   }
 
-  await saveSingleDatabaseToDB(unpacked);
+  // 3. Consolidate from individual IndexedDB keys + Cloud Partition Caches
+  const [
+    rawRecords,
+    rawKt,
+    rawIp,
+    rawWilayah,
+    rawDesa,
+    rawUsers,
+    partPetani,
+    partDesa,
+    partKt,
+    partIp,
+  ] = await Promise.all([
+    loadMasterRecordsFromDB(),
+    loadKartuTaniFromDB(),
+    loadIpubersFromDB(),
+    loadWilayahFromDB(),
+    loadDesaFromDB(),
+    loadUsersFromDB(),
+    loadCloudPartitionCacheFromDB('sipupuk_petani'),
+    loadCloudPartitionCacheFromDB('sipupuk_desa'),
+    loadCloudPartitionCacheFromDB('sipupuk_kartu_tani'),
+    loadCloudPartitionCacheFromDB('sipupuk_ipubers'),
+  ]);
+
+  const records =
+    rawRecords && rawRecords.length > 0
+      ? rawRecords
+      : Array.isArray(partPetani)
+      ? partPetani.flatMap((p) => unpackPetaniCompact(p.compact))
+      : [];
+
+  const desaList =
+    rawDesa && rawDesa.length > 0
+      ? rawDesa
+      : Array.isArray(partDesa)
+      ? partDesa.flatMap((p) => unpackDesaCompact(p.compact))
+      : [];
+
+  const kartuTaniRecords =
+    rawKt && rawKt.length > 0
+      ? rawKt
+      : Array.isArray(partKt)
+      ? partKt.flatMap((p) => unpackKartuTaniCompact(p.compact))
+      : [];
+
+  const ipubersRecords =
+    rawIp && rawIp.length > 0
+      ? rawIp
+      : Array.isArray(partIp)
+      ? partIp.flatMap((p) => unpackIpubersCompact(p.compact))
+      : [];
+
+  const wilayahList = enrichWilayahFromDatasets(
+    rawWilayah || [],
+    records,
+    desaList,
+    kartuTaniRecords,
+    ipubersRecords
+  );
+  const usersList = rawUsers || [];
+
+  const hasAnyData =
+    records.length > 0 ||
+    kartuTaniRecords.length > 0 ||
+    ipubersRecords.length > 0 ||
+    wilayahList.length > 0 ||
+    desaList.length > 0 ||
+    usersList.length > 0;
+
+  if (!hasAnyData) return null;
+
+  let delUsers: string[] = [];
+  let isCleared = false;
+  try {
+    if (typeof window !== 'undefined') {
+      const rawDel =
+        localStorage.getItem(LS_CORE_DEL_USERS) ||
+        localStorage.getItem('si_pupuk_deleted_usernames_v1');
+      if (rawDel) delUsers = JSON.parse(rawDel);
+      isCleared =
+        localStorage.getItem(LS_CORE_CLEARED) === 'true' ||
+        localStorage.getItem('si_pupuk_database_cleared_v1') === 'true';
+    }
+  } catch {}
+
+  const dbChecksum = await saveSingleDatabaseToDB({
+    records,
+    wilayahList,
+    desaList,
+    kartuTaniRecords,
+    ipubersRecords,
+    usersList,
+    deletedUsernames: delUsers,
+    isCleared,
+  });
 
   return {
-    ok: true,
-    counts: {
-      petani: unpacked.records.length,
-      kt: unpacked.kartuTaniRecords.length,
-      ip: unpacked.ipubersRecords.length,
-      wil: unpacked.wilayahList.length,
-      desa: unpacked.desaList.length,
-    },
+    dbChecksum,
+    updatedAt: Date.now(),
+    isCleared,
+    records,
+    wilayahList,
+    desaList,
+    kartuTaniRecords,
+    ipubersRecords,
+    usersList,
+    deletedUsernames: delUsers,
   };
 }
 
-/**
- * Resets the local database to the compiled default master state (5,138 Petani, 267k Kartu Tani).
- */
-export async function resetDatabaseToCompiledMaster(): Promise<UnpackedSingleDatabase> {
-  const compiledSnap = getCompiledMasterDatabaseSnapshot();
-  const unpacked = unpackSingleDatabaseSnapshot(compiledSnap);
-  await saveSingleDatabaseToDB(unpacked);
-  return unpacked;
+// ============================================================================
+// INDIVIDUAL TABLE HELPERS (Automatically kept in sync with Single Database)
+// ============================================================================
+
+export async function saveMasterRecordsToDB(records: PetaniRecord[]): Promise<boolean> {
+  memoryMasterRecords = Array.isArray(records) ? records : [];
+  const compact = packPetaniCompact(memoryMasterRecords);
+  trySaveCompactToLocalStorage(LS_COMPACT_PETANI, compact);
+  await saveSingleDatabaseToDB({ records: memoryMasterRecords });
+  return idbSet('master_records_v3', compact);
 }
 
-/**
- * Clears the database in Local Storage / IndexedDB.
- */
-export async function clearSingleDatabaseFromDB(): Promise<void> {
-  await saveSingleDatabaseToDB({
-    records: [],
-    kartuTaniRecords: [],
-    ipubersRecords: [],
-    desaList: [],
-    wilayahList: [],
-    isCleared: true,
-  });
-}
+export async function loadMasterRecordsFromDB(): Promise<PetaniRecord[] | null> {
+  if (memoryMasterRecords.length > 0) return memoryMasterRecords;
 
-// Module compatibility wrappers
-export async function saveMasterRecordsToDB(records: PetaniRecord[]): Promise<void> {
-  await saveSingleDatabaseToDB({ records, isCleared: records.length === 0 });
-}
+  const fromIdbV3 = await idbGet<CompactTablePayload>('master_records_v3');
+  if (fromIdbV3 && fromIdbV3.v === 3 && Array.isArray(fromIdbV3.rows)) {
+    const unpacked = unpackPetaniCompact(fromIdbV3);
+    if (unpacked.length > 0) {
+      memoryMasterRecords = unpacked;
+      return unpacked;
+    }
+  }
 
-export async function loadMasterRecordsFromDB(): Promise<PetaniRecord[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.records;
+  const fromIdbLegacy = await idbGet<PetaniRecord[]>('master_records');
+  if (Array.isArray(fromIdbLegacy) && fromIdbLegacy.length > 0) {
+    memoryMasterRecords = fromIdbLegacy;
+    return fromIdbLegacy;
+  }
+
+  const fromLs = loadCompactFromLocalStorage(LS_COMPACT_PETANI, unpackPetaniCompact);
+  if (fromLs && fromLs.length > 0) {
+    memoryMasterRecords = fromLs;
+    return fromLs;
+  }
+
+  return null;
 }
 
 export async function clearMasterRecordsFromDB(): Promise<void> {
-  await saveSingleDatabaseToDB({ records: [] });
+  memoryMasterRecords = [];
+  try {
+    localStorage.removeItem(LS_COMPACT_PETANI);
+  } catch {}
+  await saveSingleDatabaseToDB({ records: [], isCleared: true });
+  await idbSet('master_records_v3', { v: 3, dict: [], rows: [] });
+  await idbSet('master_records', []);
 }
 
-export async function saveKartuTaniToDB(kartuTaniRecords: TransaksiKartuTani[]): Promise<void> {
-  await saveSingleDatabaseToDB({ kartuTaniRecords });
+export async function saveKartuTaniToDB(records: TransaksiKartuTani[]): Promise<boolean> {
+  memoryKartuTaniRecords = Array.isArray(records) ? records : [];
+  const compact = packKartuTaniCompact(memoryKartuTaniRecords);
+  trySaveCompactToLocalStorage(LS_COMPACT_KT, compact);
+  await saveSingleDatabaseToDB({ kartuTaniRecords: memoryKartuTaniRecords });
+  return idbSet('kartu_tani_v3', compact);
 }
 
-export async function loadKartuTaniFromDB(): Promise<TransaksiKartuTani[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.kartuTaniRecords;
+export async function loadKartuTaniFromDB(): Promise<TransaksiKartuTani[] | null> {
+  if (memoryKartuTaniRecords.length > 0) return memoryKartuTaniRecords;
+
+  const fromIdbV3 = await idbGet<CompactTablePayload>('kartu_tani_v3');
+  if (fromIdbV3 && fromIdbV3.v === 3 && Array.isArray(fromIdbV3.rows)) {
+    const unpacked = unpackKartuTaniCompact(fromIdbV3);
+    if (unpacked.length > 0) {
+      memoryKartuTaniRecords = unpacked;
+      return unpacked;
+    }
+  }
+
+  const fromIdbLegacy = await idbGet<TransaksiKartuTani[]>('kartu_tani');
+  if (Array.isArray(fromIdbLegacy) && fromIdbLegacy.length > 0) {
+    memoryKartuTaniRecords = fromIdbLegacy;
+    return fromIdbLegacy;
+  }
+
+  const fromLs = loadCompactFromLocalStorage(LS_COMPACT_KT, unpackKartuTaniCompact);
+  if (fromLs && fromLs.length > 0) {
+    memoryKartuTaniRecords = fromLs;
+    return fromLs;
+  }
+
+  return null;
 }
 
-export async function saveIpubersToDB(ipubersRecords: TransaksiIpubers[]): Promise<void> {
-  await saveSingleDatabaseToDB({ ipubersRecords });
+export async function saveIpubersToDB(records: TransaksiIpubers[]): Promise<boolean> {
+  memoryIpubersRecords = Array.isArray(records) ? records : [];
+  const compact = packIpubersCompact(memoryIpubersRecords);
+  trySaveCompactToLocalStorage(LS_COMPACT_IP, compact);
+  await saveSingleDatabaseToDB({ ipubersRecords: memoryIpubersRecords });
+  return idbSet('ipubers_v3', compact);
 }
 
-export async function loadIpubersFromDB(): Promise<TransaksiIpubers[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.ipubersRecords;
+export async function loadIpubersFromDB(): Promise<TransaksiIpubers[] | null> {
+  if (memoryIpubersRecords.length > 0) return memoryIpubersRecords;
+
+  const fromIdbV3 = await idbGet<CompactTablePayload>('ipubers_v3');
+  if (fromIdbV3 && fromIdbV3.v === 3 && Array.isArray(fromIdbV3.rows)) {
+    const unpacked = unpackIpubersCompact(fromIdbV3);
+    if (unpacked.length > 0) {
+      memoryIpubersRecords = unpacked;
+      return unpacked;
+    }
+  }
+
+  const fromIdbLegacy = await idbGet<TransaksiIpubers[]>('ipubers');
+  if (Array.isArray(fromIdbLegacy) && fromIdbLegacy.length > 0) {
+    memoryIpubersRecords = fromIdbLegacy;
+    return fromIdbLegacy;
+  }
+
+  const fromLs = loadCompactFromLocalStorage(LS_COMPACT_IP, unpackIpubersCompact);
+  if (fromLs && fromLs.length > 0) {
+    memoryIpubersRecords = fromLs;
+    return fromLs;
+  }
+
+  return null;
 }
 
-export async function saveWilayahToDB(wilayahList: RegisteredWilayah[]): Promise<void> {
-  await saveSingleDatabaseToDB({ wilayahList });
+export async function saveWilayahToDB(list: RegisteredWilayah[]): Promise<boolean> {
+  memoryWilayahList = Array.isArray(list) ? list : [];
+  try {
+    localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(memoryWilayahList));
+  } catch {}
+  await saveSingleDatabaseToDB({ wilayahList: memoryWilayahList });
+  return idbSet('wilayah_list', memoryWilayahList);
 }
 
-export async function loadWilayahFromDB(): Promise<RegisteredWilayah[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.wilayahList;
+export async function loadWilayahFromDB(): Promise<RegisteredWilayah[] | null> {
+  if (memoryWilayahList.length > 0) return memoryWilayahList;
+  const fromIdb = await idbGet<RegisteredWilayah[]>('wilayah_list');
+  if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+    memoryWilayahList = fromIdb;
+    try {
+      localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(fromIdb));
+    } catch {}
+    return fromIdb;
+  }
+  try {
+    const raw =
+      localStorage.getItem(LS_CORE_WILAYAH) ||
+      localStorage.getItem('si_pupuk_registered_wilayah_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        memoryWilayahList = parsed;
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
 }
 
-export async function saveDesaToDB(desaList: RegisteredDesa[]): Promise<void> {
-  await saveSingleDatabaseToDB({ desaList });
+export async function saveDesaToDB(list: RegisteredDesa[]): Promise<boolean> {
+  memoryDesaList = Array.isArray(list) ? list : [];
+  const compact = packDesaCompact(memoryDesaList);
+  trySaveCompactToLocalStorage(LS_COMPACT_DESA, compact);
+  await saveSingleDatabaseToDB({ desaList: memoryDesaList });
+  return idbSet('desa_list_v3', compact);
 }
 
-export async function loadDesaFromDB(): Promise<RegisteredDesa[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.desaList;
+export async function loadDesaFromDB(): Promise<RegisteredDesa[] | null> {
+  if (memoryDesaList.length > 0) return memoryDesaList;
+  const fromIdbV3 = await idbGet<CompactTablePayload>('desa_list_v3');
+  if (fromIdbV3 && fromIdbV3.v === 3 && Array.isArray(fromIdbV3.rows)) {
+    const unpacked = unpackDesaCompact(fromIdbV3);
+    if (unpacked.length > 0) {
+      memoryDesaList = unpacked;
+      return unpacked;
+    }
+  }
+  const fromIdbLegacy = await idbGet<RegisteredDesa[]>('desa_list');
+  if (Array.isArray(fromIdbLegacy) && fromIdbLegacy.length > 0) {
+    memoryDesaList = fromIdbLegacy;
+    return fromIdbLegacy;
+  }
+  return loadCompactFromLocalStorage(LS_COMPACT_DESA, unpackDesaCompact);
 }
 
-export async function saveUsersToDB(usersList: UserAccount[]): Promise<void> {
-  await saveSingleDatabaseToDB({ usersList });
+export async function saveUsersToDB(list: UserAccount[]): Promise<boolean> {
+  memoryUsersList = Array.isArray(list) ? list : [];
+  try {
+    localStorage.setItem(LS_CORE_USERS, JSON.stringify(memoryUsersList));
+  } catch {}
+  await saveSingleDatabaseToDB({ usersList: memoryUsersList });
+  return idbSet('users_list', memoryUsersList);
 }
 
-export async function loadUsersFromDB(): Promise<UserAccount[]> {
-  const db = await loadSingleDatabaseFromDB();
-  return db.usersList;
+export async function loadUsersFromDB(): Promise<UserAccount[] | null> {
+  if (memoryUsersList.length > 0) return memoryUsersList;
+  const fromIdb = await idbGet<UserAccount[]>('users_list');
+  if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+    memoryUsersList = fromIdb;
+    try {
+      localStorage.setItem(LS_CORE_USERS, JSON.stringify(fromIdb));
+    } catch {}
+    return fromIdb;
+  }
+  try {
+    const raw = localStorage.getItem(LS_CORE_USERS) || localStorage.getItem('si_pupuk_users_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        memoryUsersList = parsed;
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+export async function saveCloudPartitionCacheToDB(
+  collectionName: string,
+  entries: CachedCloudPartitionDoc[]
+): Promise<boolean> {
+  return idbSet(`cloud_part_cache_v3_${collectionName}`, entries);
+}
+
+export async function loadCloudPartitionCacheFromDB(
+  collectionName: string
+): Promise<CachedCloudPartitionDoc[] | null> {
+  return idbGet<CachedCloudPartitionDoc[]>(`cloud_part_cache_v3_${collectionName}`);
 }

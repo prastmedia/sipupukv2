@@ -15,16 +15,12 @@ import {
   Database,
   FileSpreadsheet,
   RefreshCw,
-  HardDrive,
-  KeyRound,
 } from 'lucide-react';
 import {
   authenticateUser,
   getStoredUsers,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
-  getSessionExpiredNotice,
-  setSessionExpiredNotice,
 } from '../utils/auth';
 import { UserAccount } from '../types/fertilizer';
 import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
@@ -42,6 +38,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   availableKabupatens,
   users,
+  isSyncing = false,
+  isCloudConnected = false,
+  totalCloudRecords = 0,
 }) => {
   const [knownKabupatens, setKnownKabupatens] = useState<string[]>(() =>
     availableKabupatens && availableKabupatens.length > 0
@@ -56,14 +55,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [password, setPassword] = useState('klt3310');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(() =>
-    getSessionExpiredNotice()
-  );
   const [isLoading, setIsLoading] = useState(false);
 
   const allUsersList = React.useMemo(
     () => (users && users.length > 0 ? users : getStoredUsers()),
-    [users]
+    [users, totalCloudRecords]
   );
 
   // Detect matched user from typed username
@@ -97,6 +93,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         ? availableKabupatens
         : getAllKnownKabupatenList();
 
+    // Ensure any kabupaten assigned to users is also listed in the dropdown
     const combined = [...baseList];
     allUsersList.forEach((u) => {
       const kabs = getUserAllowedKabupatens(u, baseList);
@@ -108,7 +105,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     });
 
     setKnownKabupatens(combined);
-  }, [availableKabupatens, allUsersList]);
+  }, [availableKabupatens, allUsersList, totalCloudRecords]);
 
   // Whenever username changes to a restricted user, automatically lock/select their assigned Kabupaten
   useEffect(() => {
@@ -132,27 +129,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? customKabupatenInput.trim()
       : effectiveSelectedKabupaten;
 
-  const handleQuickFillAccount = (u: UserAccount) => {
-    setErrorMsg('');
-    setUsername(u.username);
-    setPassword(u.password);
-    setIsCustomKabupaten(false);
-    if (isUserGlobalAdmin(u)) {
-      setSelectedKabupaten('ALL');
-    } else {
-      const kabs = getUserAllowedKabupatens(u, knownKabupatens);
-      if (kabs.length > 0) {
-        setSelectedKabupaten(kabs[0]);
-      }
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
     setErrorMsg('');
-    setSessionExpiredMsg(null);
-    setSessionExpiredNotice(null);
 
     if (!activeKabupatenTarget) {
       setErrorMsg('Wajib memilih atau mengisi nama Kabupaten terlebih dahulu.');
@@ -160,7 +139,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 250));
     const res = authenticateUser(username, password, activeKabupatenTarget);
     setIsLoading(false);
 
@@ -174,14 +152,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-slate-950 flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-x-hidden selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen w-full bg-slate-950 flex items-center justify-center p-3 sm:p-6 lg:p-8 relative overflow-x-hidden selection:bg-emerald-500 selection:text-white">
       {/* Background Ambient Glows */}
       <div className="absolute -top-32 -left-32 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-teal-600/15 rounded-full blur-3xl pointer-events-none" />
 
       {/* Main Single-Screen Login Card */}
       <div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col lg:flex-row relative z-10 my-auto">
-        {/* LEFT COLUMN: FORM LOGIN */}
+        {/* ============================================================ */}
+        {/* LEFT COLUMN: FORM LOGIN (DISEBELAH KIRI)                    */}
+        {/* ============================================================ */}
         <div className="w-full lg:w-7/12 p-6 sm:p-8 lg:p-10 flex flex-col justify-between bg-white">
           <div>
             {/* Header / Brand */}
@@ -191,24 +171,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <Sprout className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span className="text-lg font-black tracking-tight text-slate-900 leading-none">
                       SI-PUPUK
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-700">
-                      · Admin PUD
+                    <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      ADMIN PUD
                     </span>
                   </div>
                   <span className="text-xs text-slate-500 font-medium">
-                    Sistem Manajemen e-RDKK &amp; Pupuk Bersubsidi
+                    e-rdkk & manajemen petani bersubsidi
                   </span>
                 </div>
               </div>
 
-              <div className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                <HardDrive className="w-3.5 h-3.5" />
-                <span>Local Storage DB</span>
-              </div>
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 hidden sm:inline-block">
+                Multi-Kabupaten
+              </span>
             </div>
 
             <div className="mb-4">
@@ -220,56 +199,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </p>
             </div>
 
-            {/* Quick Account Switcher */}
-            <div className="mb-4 p-3 rounded-2xl bg-slate-50 border border-slate-200/90">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
-                  Pilih Cepat Akun Petugas Aktif:
-                </span>
-                <span className="text-[11px] text-emerald-700 font-semibold">
-                  Semua Akun Aktif
+            {/* Automatic Real-Time Single Unified Database Status Banner */}
+            <div
+              className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-center justify-between gap-2 transition ${
+                isSyncing
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {isSyncing ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
+                ) : (
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500 animate-pulse" />
+                )}
+                <span className="truncate">
+                  {isSyncing
+                    ? 'Sinkronisasi cepat MongoDB Single Database sedang berjalan...'
+                    : `MongoDB Single Database Aktif & Sinkron (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {allUsersList.slice(0, 5).map((u) => {
-                  const isSelected = u.username.toLowerCase() === username.trim().toLowerCase();
-                  return (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => handleQuickFillAccount(u)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer border ${
-                        isSelected
-                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50'
-                      }`}
-                    >
-                      <span>@{u.username}</span>
-                      <span
-                        className={`text-[10px] ${
-                          isSelected ? 'text-emerald-100' : 'text-slate-400'
-                        }`}
-                      >
-                        ({u.role === 'super_admin' ? 'Admin' : u.role})
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
+                MongoDB v4
+              </span>
             </div>
-
-            {/* Session Expired Notice Banner */}
-            {sessionExpiredMsg && !errorMsg && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2.5 shadow-xs">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div className="font-semibold leading-relaxed">{sessionExpiredMsg}</div>
-              </div>
-            )}
 
             {/* Error Message */}
             {errorMsg && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs text-rose-800 flex items-start gap-2.5 shadow-xs">
+              <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs text-rose-800 flex items-start gap-2.5 animate-shake shadow-sm">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div className="font-medium leading-relaxed">{errorMsg}</div>
               </div>
@@ -277,14 +234,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
             {/* Login Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Step 1: Kabupaten Selection */}
+              {/* Step 1: Kabupaten Selection (Mandatory) */}
               <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
                     <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">
                       1
                     </span>
-                    <span>Wilayah Kabupaten Kerja</span>
+                    <span>Wilayah Kabupaten Kerja:</span>
                   </label>
                   {!isMatchedUserRestricted ? (
                     <button
@@ -295,7 +252,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       {isCustomKabupaten ? '← Pilih dari Daftar' : '+ Kabupaten Lain'}
                     </button>
                   ) : (
-                    <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                    <span className="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
                       <Lock className="w-3 h-3" />
                       <span>Terkunci Sesuai Akun</span>
                     </span>
@@ -321,11 +278,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         </optgroup>
                       ) : (
                         <>
-                          <optgroup label="Akses Administrator Global">
-                            <option value="ALL">
-                              Semua Kabupaten (Akses Administrator Global)
-                            </option>
-                          </optgroup>
                           {knownKabupatens.length > 0 && (
                             <optgroup label="Kabupaten Terdaftar">
                               {knownKabupatens.map((kab) => (
@@ -335,6 +287,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               ))}
                             </optgroup>
                           )}
+                          <optgroup label="Akses Khusus Administrator">
+                            <option value="ALL">
+                              Semua Kabupaten (Akses Administrator Global / admin)
+                            </option>
+                          </optgroup>
                         </>
                       )}
                     </select>
@@ -358,12 +315,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span>
-                      Cakupan akses data: <strong>{activeKabupatenTarget === 'ALL' ? 'Semua Kabupaten (Global)' : activeKabupatenTarget || '-'}</strong>
+                      Cakupan akses data: <strong>{activeKabupatenTarget || '-'}</strong>
                     </span>
                   </div>
                   {isMatchedUserRestricted && (
-                    <span className="text-[11px] font-semibold text-amber-800">
-                      Wilayah: {matchedUserAllowedKabs.join(', ')}
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                      Hak Akses: {matchedUserAllowedKabs.join(', ')}
                     </span>
                   )}
                 </div>
@@ -419,17 +376,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </div>
 
               {/* Submit Button */}
-              <div className="pt-2 space-y-2">
+              <div className="pt-2">
                 <button
                   type="submit"
                   disabled={isLoading}
                   className="w-full py-3 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black shadow-md shadow-emerald-700/30 flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer"
                 >
                   {isLoading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Memvalidasi Akses &amp; Memuat Sesi...</span>
-                    </>
+                    <span>Memvalidasi Akses Wilayah...</span>
                   ) : (
                     <>
                       <span>Masuk ke Sistem SI-PUPUK</span>
@@ -445,73 +399,78 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="pt-4 mt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
             <span className="flex items-center gap-1.5 text-emerald-800 font-bold">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Isolasi Data Wilayah per Kabupaten
+              Isolasi Data Terenkripsi per Kabupaten
             </span>
-            <span className="text-slate-400">Modul Bantu PUD &amp; PPTS</span>
+            <span className="text-slate-400">Modul Bantu PUD & PPTS</span>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: DESKRIPSI TENTANG SISTEM */}
+        {/* ============================================================ */}
+        {/* RIGHT COLUMN: DESKRIPSI TENTANG SISTEM (SEBELAH KANAN)      */}
+        {/* ============================================================ */}
         <div className="w-full lg:w-5/12 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden">
+          {/* Subtle Ambient Shapes */}
           <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-64 h-64 bg-teal-500/10 rounded-full blur-2xl pointer-events-none" />
 
           <div className="relative z-10 space-y-5">
             <div>
-              <span className="text-[11px] font-bold text-emerald-300 tracking-wide block mb-2">
-                Informasi Sistem &amp; Fitur Utama
+              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 uppercase tracking-widest inline-block mb-3">
+                Informasi Sistem & Fitur Utama
               </span>
               <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
-                Sistem Informasi Penyaluran Pupuk Bersubsidi &amp; e-RDKK
+                Sistem Informasi Penyaluran Pupuk Bersubsidi & e-RDKK
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/85 mt-2 leading-relaxed">
-                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta pencatatan transaksi penyaluran berbasis Local Storage &amp; Single JSON Database.
+                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MongoDB Atlas (Terkompresi GZIP) &amp; Local Storage</strong>.
               </p>
             </div>
 
+            {/* Feature Cards / Description */}
             <div className="space-y-3 pt-1">
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-xs">
+              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">Master e-RDKK Terpadu</h4>
+                  <h4 className="text-xs font-bold text-white tracking-wide">MASTER ERDKK 2026</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Database master 34 kolom baku Kementan dengan dukungan impor/ekspor Excel dan pemilahan otomatis per kecamatan.
+                    Database terintegrasi tahun 2026 dengan konfirmasi muat database online dari MongoDB setelah login.
                   </p>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-xs">
+              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
                 <div className="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
                   <Database className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">Local Storage &amp; 1 File JSON</h4>
+                  <h4 className="text-xs font-bold text-white tracking-wide">MongoDB Atlas Kompresi Tinggi &amp; Local Storage</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Penyimpanan mandiri berkapasitas tinggi di IndexedDB &amp; LocalStorage yang dapat dicadangkan menjadi 1 file JSON utuh.
+                    Data dikompresi GZIP Level-9 agar hemat kuota MongoDB, disimpan di Local Storage saat aktif, dan Super Admin dapat melakukan Push Manual ke MongoDB.
                   </p>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-xs">
+              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                   <FileSpreadsheet className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">Audit Integritas NIK &amp; Transaksi</h4>
+                  <h4 className="text-xs font-bold text-white tracking-wide">Validasi NIK & Duplikasi</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Deteksi otomatis duplikasi NIK, alokasi ganda antar poktan/kios, serta monitoring tebusan Kartu Tani &amp; i-Pubers.
+                    Deteksi otomatis duplikasi NIK, alokasi ganda antar poktan/kios, serta rekapitulasi alokasi MT1 - MT3.
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
+          {/* Right Footer Status */}
           <div className="relative z-10 pt-4 mt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-200/90 font-medium">
             <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              Local Storage &amp; IndexedDB Aktif
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm" />
+              MongoDB Atlas (GZIP) &amp; Local Storage
             </span>
             <span>&copy; {new Date().getFullYear()} Admin PUD</span>
           </div>
@@ -520,3 +479,4 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     </div>
   );
 };
+

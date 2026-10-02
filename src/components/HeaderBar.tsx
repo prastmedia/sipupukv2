@@ -1,22 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Menu,
-  Building2,
+  Bell,
+  ShieldCheck,
+  User,
+  LogOut,
+  Sparkles,
+  HelpCircle,
   Database,
+  Users,
+  Building2,
   MapPin,
   ChevronDown,
   Lock,
-  HardDrive,
-  LogOut,
-  Download,
+  CloudUpload,
+  CloudDownload,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
-import {
-  isUserGlobalAdmin,
-  getUserAllowedKabupatens,
-  getSessionRemainingMinutes,
-} from '../utils/auth';
-import { exportSingleDatabaseToFile } from '../utils/dbStorage';
+import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
 
 interface HeaderBarProps {
   activeTab: ActiveTab;
@@ -29,7 +30,11 @@ interface HeaderBarProps {
   onNavigateTab?: (tab: ActiveTab) => void;
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
-  showToast?: (msg: string) => void;
+  isSyncing?: boolean;
+  isCloudConnected?: boolean;
+  pendingMongoChanges?: number;
+  onOpenMongoPush?: () => void;
+  onOpenMongoPull?: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -43,35 +48,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onNavigateTab,
   onChangeActiveKabupaten,
   availableKabupatens = [],
-  showToast,
+  isSyncing = false,
+  isCloudConnected = true,
+  pendingMongoChanges = 0,
+  onOpenMongoPush,
+  onOpenMongoPull,
 }) => {
-  const [remainingSessionMin, setRemainingSessionMin] = useState<number>(() =>
-    getSessionRemainingMinutes()
-  );
-  const [isExporting, setIsExporting] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setRemainingSessionMin(getSessionRemainingMinutes());
-    }, 10000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const handleQuickBackup = async () => {
-    setIsExporting(true);
-    try {
-      const now = new Date();
-      const dateStr = now.toISOString().slice(0, 10);
-      const filename = `si_pupuk_db_${dateStr}.json`;
-      await exportSingleDatabaseToFile(filename);
-      showToast?.(`Database berhasil dicadangkan ke berkas "${filename}"`);
-    } catch (err: any) {
-      showToast?.(`Gagal mencadangkan database: ${err?.message || 'Terjadi kesalahan'}`);
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
   const isSuperAdminOrMulti = isGlobalAdmin || allowedKabs.length > 1;
@@ -82,7 +64,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     : allowedKabs.includes(currentUser?.activeKabupaten || '')
     ? currentUser!.activeKabupaten!
     : allowedKabs[0] || selectedKabupaten || 'Kabupaten Karawang';
-
   const getTabTitle = (tab: ActiveTab) => {
     switch (tab) {
       case 'dashboard':
@@ -132,8 +113,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         };
       case 'database_management':
         return {
-          title: 'Manajemen Database Lokal',
-          subtitle: 'Cadangkan data (Backup 1 JSON), pemulihan (Restore), dan pembersihan database lokal',
+          title: 'Manajemen Database & Keamanan',
+          subtitle: 'Cadangkan data (Backup), pemulihan (Restore), dan pembersihan database',
         };
       default:
         return {
@@ -192,30 +173,43 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 ? 'bg-emerald-700 text-white border-emerald-700'
                 : 'bg-emerald-50/80 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
             }`}
-            title="Buka Manajemen Database Lokal & Ekspor 1 File JSON"
+            title="Buka Manajemen Database & Cadangan Lokal"
           >
             <Database className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Database Lokal</span>
+            <span className="hidden sm:inline">Database</span>
           </button>
         )}
 
-        {/* Quick Backup 1 File JSON Button */}
-        <button
-          onClick={handleQuickBackup}
-          disabled={isExporting}
-          className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer disabled:opacity-50"
-          title="Unduh Cadangan Cepat (1 Berkas JSON Database)"
-        >
-          <Download className="w-3.5 h-3.5 text-emerald-600" />
-          <span>{isExporting ? 'Mengekspor...' : 'Backup JSON'}</span>
-        </button>
-
-        {/* Local Storage Indicator */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 text-[11px]">
-          <HardDrive className="w-3.5 h-3.5 text-emerald-700" />
-          <span className="text-emerald-900 font-bold">Local Storage:</span>
-          <span className="text-emerald-700 font-black">Aktif (Mandiri)</span>
-        </div>
+        {/* Super Admin Manual Push to MongoDB Button & Pull Indicator */}
+        {isGlobalAdmin && onOpenMongoPush ? (
+          <button
+            type="button"
+            onClick={onOpenMongoPush}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition shadow-2xs cursor-pointer ${
+              pendingMongoChanges > 0
+                ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700 animate-pulse'
+                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+            }`}
+            title="Khusus Super Admin: Push / Simpan Perubahan Database Lokal ke MongoDB Atlas (Terkompresi GZIP)"
+          >
+            <CloudUpload className="w-3.5 h-3.5" />
+            <span>
+              {pendingMongoChanges > 0
+                ? `Push ke MongoDB (${pendingMongoChanges})`
+                : 'Push ke MongoDB'}
+            </span>
+          </button>
+        ) : onOpenMongoPull ? (
+          <button
+            type="button"
+            onClick={onOpenMongoPull}
+            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800 transition cursor-pointer"
+            title="Muat ulang database online dari MongoDB Atlas"
+          >
+            <CloudDownload className="w-3.5 h-3.5" />
+            <span>Muat MongoDB</span>
+          </button>
+        ) : null}
 
         {/* Active Kabupaten Badge / Switcher */}
         <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200">
@@ -263,11 +257,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <div className="text-xs font-bold text-slate-800 leading-none">
               {currentUser?.username || 'pihc_klt'}
             </div>
-            <div
-              className="text-[10px] text-emerald-700 font-semibold leading-none mt-1"
-              title="Sesi login aktif hingga browser ditutup (Batas tanpa aktivitas: 60 menit)"
-            >
-              Sesi Aktif ({remainingSessionMin}m)
+            <div className="text-[10px] text-emerald-700 font-semibold leading-none mt-1">
+              {currentUser?.role === 'super_admin' ? 'Super Administrator' : 'Petugas Wilayah'}
             </div>
           </div>
 
