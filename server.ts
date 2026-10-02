@@ -573,6 +573,11 @@ async function startServer() {
   // ==========================================================================
 
   // Step 3A: Initialize chunked push session (< 15 KB request body)
+  app.get('/api/single-db/push-init', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: false, retryPost: true });
+  });
+
   app.post('/api/single-db/push-init', (req, res) => {
     try {
       const body = req.body;
@@ -585,10 +590,10 @@ async function startServer() {
         });
       }
 
-      // Clean up stale push sessions older than 10 minutes
+      // Clean up stale push sessions older than 15 minutes
       const now = Date.now();
       for (const [k, v] of activePushSessions.entries()) {
-        if (now - v.createdAt > 10 * 60 * 1000) {
+        if (now - v.createdAt > 15 * 60 * 1000) {
           activePushSessions.delete(k);
         }
       }
@@ -599,6 +604,7 @@ async function startServer() {
         ...DEFAULT_USERS,
       ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
 
+      const existing = activePushSessions.get(String(body.pushId));
       activePushSessions.set(String(body.pushId), {
         pushId: String(body.pushId),
         createdAt: now,
@@ -612,7 +618,7 @@ async function startServer() {
         deletedUsernames: delUsers,
         encoding: body.encoding === 'gzip_base64' ? 'gzip_base64' : 'utf8_json',
         totalChunks: Math.max(1, Number(body.totalChunks) || 1),
-        chunks: new Map<number, string>(),
+        chunks: existing ? existing.chunks : new Map<number, string>(),
       });
 
       return res.json({ ok: true, pushId: body.pushId });
@@ -621,13 +627,37 @@ async function startServer() {
     }
   });
 
-  // Step 3B: Upload individual ~180KB chunk
+  // Step 3B: Upload individual ~180KB chunk (Auto-creates session if push-init was redirected)
+  app.get('/api/single-db/push-chunk', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: false, retryPost: true });
+  });
+
   app.post('/api/single-db/push-chunk', (req, res) => {
     try {
-      const { pushId, chunkIndex, data } = req.body || {};
-      const session = activePushSessions.get(String(pushId || ''));
+      const body = req.body || {};
+      const { pushId, chunkIndex, data, totalChunks, encoding } = body;
+      if (!pushId) {
+        return res.status(400).json({ error: 'pushId wajib diisi.' });
+      }
+      let session = activePushSessions.get(String(pushId));
       if (!session) {
-        return res.status(404).json({ error: 'Sesi Push tidak ditemukan atau kadaluarsa. Silakan ulangi Push.' });
+        session = {
+          pushId: String(pushId),
+          createdAt: Date.now(),
+          userRole: 'super_admin',
+          dbChecksum: '',
+          updatedAt: Date.now(),
+          deviceId: 'super_admin_push',
+          isCleared: false,
+          wilayahList: [],
+          usersList: [...DEFAULT_USERS],
+          deletedUsernames: [],
+          encoding: encoding === 'gzip_base64' ? 'gzip_base64' : 'utf8_json',
+          totalChunks: Math.max(1, Number(totalChunks) || 1),
+          chunks: new Map<number, string>(),
+        };
+        activePushSessions.set(String(pushId), session);
       }
       const idx = Number(chunkIndex);
       if (!Number.isFinite(idx) || idx < 0 || typeof data !== 'string') {
@@ -645,22 +675,51 @@ async function startServer() {
   });
 
   // Step 3C: Assemble chunks, compress/verify GZIP Level-9, and write to MongoDB Atlas
+  app.get('/api/single-db/push-finalize', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: false, retryPost: true });
+  });
+
   app.post('/api/single-db/push-finalize', async (req, res) => {
     try {
-      const { pushId } = req.body || {};
+      const body = req.body || {};
+      const { pushId } = body;
       const session = activePushSessions.get(String(pushId || ''));
       if (!session) {
-        return res.status(404).json({ error: 'Sesi Push tidak ditemukan atau sudah selesai.' });
+        return res.status(400).json({ error: 'Sesi Push tidak ditemukan atau sudah selesai. Silakan klik Push sekali lagi.' });
       }
 
-      if (session.chunks.size < session.totalChunks) {
+      const effectiveTotalChunks = Math.max(
+        1,
+        Number(body.totalChunks) || session.totalChunks || 1
+      );
+      if (session.chunks.size < effectiveTotalChunks) {
         return res.status(400).json({
-          error: `Paket data belum lengkap (${session.chunks.size}/${session.totalChunks} bagian diterima).`,
+          error: `Paket data belum lengkap (${session.chunks.size}/${effectiveTotalChunks} bagian diterima).`,
         });
       }
 
+      const effectiveEncoding =
+        body.encoding === 'gzip_base64' || session.encoding === 'gzip_base64'
+          ? 'gzip_base64'
+          : 'utf8_json';
+      const effectiveWilayah = Array.isArray(body.wilayahList)
+        ? body.wilayahList
+        : session.wilayahList;
+      const effectiveDelUsers = Array.isArray(body.deletedUsernames)
+        ? body.deletedUsernames
+        : session.deletedUsernames;
+      const effectiveUsers = Array.isArray(body.usersList)
+        ? deduplicateUsers([...body.usersList, ...DEFAULT_USERS]).filter(
+            (u) => !effectiveDelUsers.includes(u.username.trim().toLowerCase())
+          )
+        : session.usersList;
+      const effectiveIsCleared =
+        body.isCleared !== undefined ? Boolean(body.isCleared) : session.isCleared;
+      const effectiveDeviceId = String(body.deviceId || session.deviceId || 'super_admin_push');
+
       const orderedParts: string[] = [];
-      for (let i = 0; i < session.totalChunks; i++) {
+      for (let i = 0; i < effectiveTotalChunks; i++) {
         orderedParts.push(session.chunks.get(i) || '');
       }
       activePushSessions.delete(session.pushId);
@@ -669,7 +728,7 @@ async function startServer() {
       let parsedTables: any = null;
       let rawByteLen = 0;
 
-      if (session.encoding === 'gzip_base64') {
+      if (effectiveEncoding === 'gzip_base64') {
         const clientGzBuf = Buffer.from(combinedStr, 'base64');
         const decompressedBuf = zlib.gunzipSync(clientGzBuf);
         rawByteLen = decompressedBuf.byteLength;
@@ -692,12 +751,12 @@ async function startServer() {
         parsedTables?.ipubers && parsedTables.ipubers.v === 3 ? parsedTables.ipubers : emptyCompact;
 
       const dbChecksum =
-        session.dbChecksum ||
+        String(body.dbChecksum || session.dbChecksum || '') ||
         computeUnifiedDbChecksum({
-          isCleared: session.isCleared,
-          wilayahList: session.wilayahList,
-          usersList: session.usersList,
-          deletedUsernames: session.deletedUsernames,
+          isCleared: effectiveIsCleared,
+          wilayahList: effectiveWilayah,
+          usersList: effectiveUsers,
+          deletedUsernames: effectiveDelUsers,
           desaChecksum: computeCompactTableChecksum(desa),
           petaniChecksum: computeCompactTableChecksum(petani),
           kartuTaniChecksum: computeCompactTableChecksum(kartuTani),
@@ -708,11 +767,11 @@ async function startServer() {
         v: 4,
         dbChecksum,
         updatedAt: Date.now(),
-        deviceId: session.deviceId,
-        isCleared: session.isCleared,
-        wilayahList: session.wilayahList,
-        usersList: session.usersList,
-        deletedUsernames: session.deletedUsernames,
+        deviceId: effectiveDeviceId,
+        isCleared: effectiveIsCleared,
+        wilayahList: effectiveWilayah,
+        usersList: effectiveUsers,
+        deletedUsernames: effectiveDelUsers,
         desa,
         petani,
         kartuTani,
@@ -743,8 +802,8 @@ async function startServer() {
           desa: desa.rows.length,
           kt: kartuTani.rows.length,
           ip: ipubers.rows.length,
-          wilayah: session.wilayahList.length,
-          users: session.usersList.length,
+          wilayah: effectiveWilayah.length,
+          users: effectiveUsers.length,
         },
       });
     } catch (err) {

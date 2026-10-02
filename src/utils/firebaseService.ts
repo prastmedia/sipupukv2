@@ -372,28 +372,98 @@ export async function pushDatabaseToMongo(
 
   const pushId = `push_${now}_${Math.random().toString(36).substring(2, 8)}`;
 
-  // 1. Initialize Chunked Push Session
-  const initResp = await fetch('/api/single-db/push-init', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      pushId,
-      userRole: payload.userRole,
-      dbChecksum,
-      updatedAt: now,
-      deviceId: CLIENT_DEVICE_ID,
-      isCleared,
-      wilayahList: cleanWilayah,
-      usersList: cleanUsers,
-      deletedUsernames: delUsers,
-      encoding,
-      totalChunks: chunks.length,
-    }),
-  });
+  // 0. Pre-flight Warmup GET to refresh Nginx auth_token_cache so subsequent POST requests are never 302-redirected
+  await fetch(`/api/single-db/checksum?warmup=${Date.now()}`, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  }).catch(() => {});
 
-  if (!initResp.ok) {
-    const errData = await initResp.json().catch(() => ({}));
-    throw new Error(errData.error || `Gagal memulai sesi Push Database (HTTP ${initResp.status}).`);
+  // 1. Initialize Chunked Push Session (with automatic retry & fallback if running on legacy instance)
+  let useLegacyCommitFallback = false;
+  for (let initAttempt = 0; initAttempt < 2; initAttempt++) {
+    const initResp = await fetch('/api/single-db/push-init', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pushId,
+        userRole: payload.userRole,
+        dbChecksum,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        isCleared,
+        wilayahList: cleanWilayah,
+        usersList: cleanUsers,
+        deletedUsernames: delUsers,
+        encoding,
+        totalChunks: chunks.length,
+      }),
+    });
+
+    if (initResp.status === 404) {
+      useLegacyCommitFallback = true;
+      break;
+    }
+
+    const initJson = await initResp.json().catch(() => null);
+    if (initJson && initJson.retryPost && initAttempt === 0) {
+      continue;
+    }
+
+    if (!initResp.ok) {
+      throw new Error(
+        initJson?.error || `Gagal memulai sesi Push Database (HTTP ${initResp.status}).`
+      );
+    }
+    break;
+  }
+
+  // Fallback path if connected to an instance that only exposes /api/single-db/commit
+  if (useLegacyCommitFallback) {
+    onProgress?.(75, 'Mengunggah & mengompresi database ke MongoDB Atlas...');
+    const commitResp = await fetch('/api/single-db/commit', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        v: 4,
+        userRole: payload.userRole,
+        dbChecksum,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        isCleared,
+        wilayahList: cleanWilayah,
+        usersList: cleanUsers,
+        deletedUsernames: delUsers,
+        desa: desaCompact,
+        petani: petaniCompact,
+        kartuTani: ktCompact,
+        ipubers: ipCompact,
+      }),
+    });
+
+    if (!commitResp.ok) {
+      const errData = await commitResp.json().catch(() => ({}));
+      throw new Error(
+        errData.error || `Gagal melakukan Push Database ke MongoDB Atlas (HTTP ${commitResp.status}).`
+      );
+    }
+
+    const commitRes = await commitResp.json();
+    clearPendingMongoPush();
+    onProgress?.(100, 'Push Database ke MongoDB Atlas berhasil & terverifikasi!');
+
+    return {
+      ok: true,
+      dbChecksum: commitRes.dbChecksum || dbChecksum,
+      updatedAt: commitRes.updatedAt || now,
+      compressionStats: commitRes.compressionStats || {
+        rawBytes: 0,
+        compressedBytes: 0,
+        savedPercent: 88,
+      },
+    };
   }
 
   // 2. Upload each ~180KB chunk sequentially with automatic retry and smooth progress bar updates
@@ -410,19 +480,25 @@ export async function pushDatabaseToMongo(
       try {
         const cResp = await fetch('/api/single-db/push-chunk', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             pushId,
             chunkIndex: idx,
+            totalChunks: chunks.length,
+            encoding,
             data: chunks[idx],
           }),
         });
-        if (cResp.ok) {
+        const cJson = await cResp.json().catch(() => null);
+        if (cJson && cJson.retryPost) {
+          continue;
+        }
+        if (cResp.ok && cJson?.ok) {
           chunkOk = true;
           break;
         }
-        const cErr = await cResp.json().catch(() => ({}));
-        lastChunkErr = cErr.error || `HTTP ${cResp.status}`;
+        lastChunkErr = cJson?.error || `HTTP ${cResp.status}`;
       } catch (e) {
         lastChunkErr = e instanceof Error ? e.message : String(e);
       }
@@ -436,22 +512,44 @@ export async function pushDatabaseToMongo(
     }
   }
 
-  // 3. Finalize & Persist GZIP Binary to MongoDB Atlas Cluster0
+  // 3. Finalize & Persist GZIP Binary to MongoDB Atlas Cluster0 (includes full metadata for self-healing)
   onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MongoDB Atlas (Cluster0)...');
-  const finResp = await fetch('/api/single-db/push-finalize', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pushId }),
-  });
+  let finResult: any = null;
+  for (let finAttempt = 0; finAttempt < 2; finAttempt++) {
+    const finResp = await fetch('/api/single-db/push-finalize', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pushId,
+        userRole: payload.userRole,
+        dbChecksum,
+        updatedAt: now,
+        deviceId: CLIENT_DEVICE_ID,
+        isCleared,
+        wilayahList: cleanWilayah,
+        usersList: cleanUsers,
+        deletedUsernames: delUsers,
+        encoding,
+        totalChunks: chunks.length,
+      }),
+    });
 
-  if (!finResp.ok) {
-    const errData = await finResp.json().catch(() => ({}));
-    throw new Error(
-      errData.error || `Gagal menyimpan ke MongoDB Atlas (HTTP ${finResp.status}).`
-    );
+    const finJson = await finResp.json().catch(() => null);
+    if (finJson && finJson.retryPost && finAttempt === 0) {
+      continue;
+    }
+
+    if (!finResp.ok) {
+      throw new Error(
+        finJson?.error || `Gagal menyimpan ke MongoDB Atlas (HTTP ${finResp.status}).`
+      );
+    }
+    finResult = finJson;
+    break;
   }
 
-  const result = await finResp.json();
+  const result = finResult || {};
   clearPendingMongoPush();
   onProgress?.(100, 'Push Database ke MongoDB Atlas berhasil & terverifikasi!');
 

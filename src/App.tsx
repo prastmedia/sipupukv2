@@ -335,8 +335,18 @@ export default function App() {
       }
     });
 
+    // Keep-alive heartbeat every 45s to keep reverse proxy auth_token_cache warm during local editing
+    const keepAliveTimer = setInterval(() => {
+      fetch('/api/single-db/checksum', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      }).catch(() => {});
+    }, 45000);
+
     return () => {
       active = false;
+      clearInterval(keepAliveTimer);
     };
   }, []);
 
