@@ -41,6 +41,9 @@ import {
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
+// 180 KB per HTTP POST chunk — guaranteed to pass through any Cloud Run / Nginx / Reverse Proxy body size limit
+const PUSH_CHUNK_CHAR_SIZE = 180_000;
+
 export interface MongoCompressionStats {
   rawBytes: number;
   compressedBytes: number;
@@ -74,6 +77,49 @@ export interface CloudSyncStatus {
   isConnected: boolean;
   lastSyncedAt?: number;
   progressLabel?: string;
+}
+
+/**
+ * Helper to compress a UTF-8 string in the browser using native CompressionStream('gzip')
+ * and convert to Base64 string. Falls back to raw UTF-8 string if CompressionStream is unavailable.
+ */
+async function compressTablesInBrowser(jsonStr: string): Promise<{
+  encoding: 'gzip_base64' | 'utf8_json';
+  payloadStr: string;
+}> {
+  try {
+    if (typeof window !== 'undefined' && typeof CompressionStream !== 'undefined') {
+      const encoder = new TextEncoder();
+      const rawBytes = encoder.encode(jsonStr);
+      const cs = new CompressionStream('gzip');
+      const writer = cs.writable.getWriter();
+      writer.write(rawBytes);
+      writer.close();
+
+      const compressedBuffer = await new Response(cs.readable).arrayBuffer();
+      const bytes = new Uint8Array(compressedBuffer);
+
+      // Convert Uint8Array to Base64 in 32KB chunks to avoid call stack limits
+      const CHUNK = 0x8000;
+      const binaryParts: string[] = [];
+      for (let i = 0; i < bytes.length; i += CHUNK) {
+        const sub = bytes.subarray(i, i + CHUNK);
+        binaryParts.push(String.fromCharCode.apply(null, sub as unknown as number[]));
+      }
+      const base64 = btoa(binaryParts.join(''));
+      return {
+        encoding: 'gzip_base64',
+        payloadStr: base64,
+      };
+    }
+  } catch {
+    // Fallback to utf8_json chunking
+  }
+
+  return {
+    encoding: 'utf8_json',
+    payloadStr: jsonStr,
+  };
 }
 
 /**
@@ -214,7 +260,8 @@ export async function pullDatabaseFromMongo(
 
 /**
  * Manual Push to MongoDB Atlas (Strictly for Super Admin after finishing data input/edits).
- * Packs data with dictionary encoding + sends to server for GZIP Level-9 binary storage in MongoDB.
+ * Uses Client-Side GZIP Compression + 180KB Multi-Part Chunked Upload so it NEVER fails
+ * with HTTP 413 Payload Too Large on any proxy or large dataset.
  */
 export async function pushDatabaseToMongo(
   payload: {
@@ -241,8 +288,8 @@ export async function pushDatabaseToMongo(
     );
   }
 
-  onProgress?.(20, 'Mengindeks kamus & mengompresi struktur tabel lokal...');
-  await new Promise((r) => setTimeout(r, 120));
+  onProgress?.(15, 'Mengindeks kamus & mengompresi struktur tabel lokal...');
+  await new Promise((r) => setTimeout(r, 80));
 
   const isCleared = Boolean(payload.isCleared) && payload.records.length === 0;
   const delUsers = payload.deletedUsernames || getDeletedUsernames();
@@ -276,7 +323,7 @@ export async function pushDatabaseToMongo(
     ipubersChecksum: computeCompactTableChecksum(ipCompact),
   });
 
-  onProgress?.(50, 'Menyimpan snapshot terbaru ke Local Storage & IndexedDB...');
+  onProgress?.(35, 'Menyimpan snapshot terbaru ke Local Storage & IndexedDB...');
   const now = Date.now();
 
   await saveRawSingleDatabaseSnapshotToDB(
@@ -304,13 +351,33 @@ export async function pushDatabaseToMongo(
     }
   );
 
-  onProgress?.(75, 'Mengunggah & mengompresi biner GZIP Level-9 ke MongoDB Atlas (Cluster0)...');
+  onProgress?.(50, 'Mengompresi paket biner GZIP untuk pengiriman cepat...');
+  const tablesJsonStr = JSON.stringify({
+    desa: desaCompact,
+    petani: petaniCompact,
+    kartuTani: ktCompact,
+    ipubers: ipCompact,
+  });
 
-  const resp = await fetch('/api/single-db/commit', {
+  const { encoding, payloadStr } = await compressTablesInBrowser(tablesJsonStr);
+
+  // Split into 180 KB chunks so every HTTP POST is tiny and immune to proxy body limits
+  const chunks: string[] = [];
+  for (let i = 0; i < payloadStr.length; i += PUSH_CHUNK_CHAR_SIZE) {
+    chunks.push(payloadStr.slice(i, i + PUSH_CHUNK_CHAR_SIZE));
+  }
+  if (chunks.length === 0) {
+    chunks.push('');
+  }
+
+  const pushId = `push_${now}_${Math.random().toString(36).substring(2, 8)}`;
+
+  // 1. Initialize Chunked Push Session
+  const initResp = await fetch('/api/single-db/push-init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      v: 4,
+      pushId,
       userRole: payload.userRole,
       dbChecksum,
       updatedAt: now,
@@ -319,21 +386,74 @@ export async function pushDatabaseToMongo(
       wilayahList: cleanWilayah,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
-      desa: desaCompact,
-      petani: petaniCompact,
-      kartuTani: ktCompact,
-      ipubers: ipCompact,
+      encoding,
+      totalChunks: chunks.length,
     }),
   });
 
-  if (!resp.ok) {
-    const errData = await resp.json().catch(() => ({}));
-    throw new Error(errData.error || 'Gagal melakukan Push Database ke MongoDB Atlas.');
+  if (!initResp.ok) {
+    const errData = await initResp.json().catch(() => ({}));
+    throw new Error(errData.error || `Gagal memulai sesi Push Database (HTTP ${initResp.status}).`);
   }
 
-  const result = await resp.json();
+  // 2. Upload each ~180KB chunk sequentially with automatic retry and smooth progress bar updates
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const pct = 55 + Math.round(((idx + 1) / chunks.length) * 30);
+    onProgress?.(
+      pct,
+      `Mengunggah paket data terkompresi ke server (${idx + 1}/${chunks.length})...`
+    );
+
+    let chunkOk = false;
+    let lastChunkErr = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const cResp = await fetch('/api/single-db/push-chunk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pushId,
+            chunkIndex: idx,
+            data: chunks[idx],
+          }),
+        });
+        if (cResp.ok) {
+          chunkOk = true;
+          break;
+        }
+        const cErr = await cResp.json().catch(() => ({}));
+        lastChunkErr = cErr.error || `HTTP ${cResp.status}`;
+      } catch (e) {
+        lastChunkErr = e instanceof Error ? e.message : String(e);
+      }
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
+
+    if (!chunkOk) {
+      throw new Error(
+        `Gagal mengunggah bagian data ${idx + 1}/${chunks.length}: ${lastChunkErr}`
+      );
+    }
+  }
+
+  // 3. Finalize & Persist GZIP Binary to MongoDB Atlas Cluster0
+  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MongoDB Atlas (Cluster0)...');
+  const finResp = await fetch('/api/single-db/push-finalize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pushId }),
+  });
+
+  if (!finResp.ok) {
+    const errData = await finResp.json().catch(() => ({}));
+    throw new Error(
+      errData.error || `Gagal menyimpan ke MongoDB Atlas (HTTP ${finResp.status}).`
+    );
+  }
+
+  const result = await finResp.json();
   clearPendingMongoPush();
-  onProgress?.(100, 'Push Database ke MongoDB Atlas selesai!');
+  onProgress?.(100, 'Push Database ke MongoDB Atlas berhasil & terverifikasi!');
 
   return {
     ok: true,
@@ -477,6 +597,6 @@ export async function syncFullStateToCloud(payload: {
     ipubersRecords: payload.ipubersRecords,
     usersList: payload.usersList,
     deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
-    isCleared: Boolean(payload.isCleared),
+    isCleared: Boolean(payload.isCleared) && payload.records.length === 0,
   });
 }

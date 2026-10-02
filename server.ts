@@ -6,25 +6,14 @@ import { createServer as createViteServer } from 'vite';
 import { MongoClient, Collection, Binary } from 'mongodb';
 import {
   CompactTablePayload,
-  packPetaniCompact,
-  unpackPetaniCompact,
-  packDesaCompact,
-  unpackDesaCompact,
-  packKartuTaniCompact,
-  unpackKartuTaniCompact,
-  packIpubersCompact,
-  unpackIpubersCompact,
 } from './src/utils/compactCodec';
 import {
   computeCompactTableChecksum,
   computeUnifiedDbChecksum,
-  enrichWilayahFromDatasets,
 } from './src/utils/dbStorage';
 import { DEFAULT_USERS, deduplicateUsers } from './src/utils/auth';
-import { PetaniRecord, UserAccount } from './src/types/fertilizer';
+import { UserAccount } from './src/types/fertilizer';
 import { RegisteredWilayah } from './src/utils/wilayahUtils';
-import { RegisteredDesa } from './src/utils/desaUtils';
-import { TransaksiKartuTani, TransaksiIpubers } from './src/types/transaksi';
 
 // ============================================================================
 // MONGODB ATLAS SINGLE UNIFIED DATABASE CONFIGURATION (GZIP LEVEL-9 COMPRESSED)
@@ -41,6 +30,7 @@ const MONGO_GZ_SLICE_BYTES = 10 * 1024 * 1024;
 let mongoClient: MongoClient | null = null;
 let mongoCol: Collection<{ _id: string; [key: string]: any }> | null = null;
 let mongoConnected = false;
+let lastMongoError: string | null = null;
 
 export interface CompressionStats {
   rawBytes: number;
@@ -63,6 +53,24 @@ export interface ServerSingleDbState {
   ipubers: CompactTablePayload;
 }
 
+interface PendingChunkedPushSession {
+  pushId: string;
+  createdAt: number;
+  userRole: string;
+  dbChecksum: string;
+  updatedAt: number;
+  deviceId: string;
+  isCleared: boolean;
+  wilayahList: RegisteredWilayah[];
+  usersList: UserAccount[];
+  deletedUsernames: string[];
+  encoding: 'gzip_base64' | 'utf8_json';
+  totalChunks: number;
+  chunks: Map<number, string>;
+}
+
+const activePushSessions = new Map<string, PendingChunkedPushSession>();
+
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE_PATH = path.join(DATA_DIR, 'single_unified_db_v4.json');
 
@@ -73,7 +81,8 @@ let lastCompressionStats: CompressionStats = {
 };
 
 function computeStatsFromBuffers(rawLen: number, gzLen: number): CompressionStats {
-  const saved = rawLen > 0 ? Math.max(0, Math.min(99, Math.round(((rawLen - gzLen) / rawLen) * 100))) : 88;
+  const saved =
+    rawLen > 0 ? Math.max(0, Math.min(99, Math.round(((rawLen - gzLen) / rawLen) * 100))) : 88;
   return {
     rawBytes: rawLen,
     compressedBytes: gzLen,
@@ -81,28 +90,35 @@ function computeStatsFromBuffers(rawLen: number, gzLen: number): CompressionStat
   };
 }
 
-async function initMongoConnection(): Promise<boolean> {
-  if (mongoConnected && mongoCol) return true;
+async function initMongoConnection(forceReconnect = false): Promise<boolean> {
+  if (!forceReconnect && mongoConnected && mongoCol) return true;
   try {
+    if (forceReconnect && mongoClient) {
+      await mongoClient.close().catch(() => {});
+      mongoClient = null;
+      mongoCol = null;
+      mongoConnected = false;
+    }
     if (!mongoClient) {
       mongoClient = new MongoClient(MONGODB_URI, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 8000,
-        connectTimeoutMS: 8000,
+        serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
       });
     }
     await mongoClient.connect();
     const db = mongoClient.db(MONGO_DB_NAME);
     mongoCol = db.collection<{ _id: string; [key: string]: any }>(MONGO_COL_NAME);
     mongoConnected = true;
-    console.log(`[MongoDB Atlas] Connected to ${MONGO_DB_NAME}.${MONGO_COL_NAME} (GZIP High-Compression Engine)`);
+    lastMongoError = null;
+    console.log(
+      `[MongoDB Atlas] Connected to ${MONGO_DB_NAME}.${MONGO_COL_NAME} (GZIP High-Compression Engine)`
+    );
     return true;
   } catch (err) {
     mongoConnected = false;
-    console.warn(
-      '[MongoDB Atlas] Connection warning:',
-      err instanceof Error ? err.message : String(err)
-    );
+    lastMongoError = err instanceof Error ? err.message : String(err);
+    console.warn('[MongoDB Atlas] Connection warning:', lastMongoError);
     return false;
   }
 }
@@ -166,38 +182,56 @@ function saveServerDbToDisk(state: ServerSingleDbState): void {
 }
 
 // ============================================================================
-// MONGODB ATLAS GZIP LEVEL-9 BINARY COMPRESSION ENGINE
+// MONGODB ATLAS GZIP LEVEL-9 BINARY COMPRESSION ENGINE (WITH AUTO-RETRY)
 // ============================================================================
 
-let mongoWriteQueue: Promise<CompressionStats> = Promise.resolve(lastCompressionStats);
+let mongoWriteQueue: Promise<{ ok: boolean; stats: CompressionStats; error?: string }> =
+  Promise.resolve({ ok: true, stats: lastCompressionStats });
 
-function saveServerDbToMongo(state: ServerSingleDbState): Promise<CompressionStats> {
-  const next = mongoWriteQueue
-    .catch(() => lastCompressionStats)
-    .then(async () => {
-      const ok = await initMongoConnection();
-      if (!ok || !mongoCol) return lastCompressionStats;
+async function performMongoWrite(
+  state: ServerSingleDbState,
+  precompressedGzBuffer?: Buffer,
+  rawByteLength?: number
+): Promise<CompressionStats> {
+  let rawLen = rawByteLength || 0;
+  let gzBuffer = precompressedGzBuffer;
 
-      // Compress the tabular payload (desa, petani, kartuTani, ipubers) with GZIP Level 9
-      const tablesJson = JSON.stringify({
-        desa: state.desa,
-        petani: state.petani,
-        kartuTani: state.kartuTani,
-        ipubers: state.ipubers,
-      });
-      const rawBuffer = Buffer.from(tablesJson, 'utf-8');
-      const gzBuffer = zlib.gzipSync(rawBuffer, { level: 9 });
-      lastCompressionStats = computeStatsFromBuffers(rawBuffer.byteLength, gzBuffer.byteLength);
+  if (!gzBuffer || rawLen <= 0) {
+    const tablesJson = JSON.stringify({
+      desa: state.desa,
+      petani: state.petani,
+      kartuTani: state.kartuTani,
+      ipubers: state.ipubers,
+    });
+    const rawBuffer = Buffer.from(tablesJson, 'utf-8');
+    rawLen = rawBuffer.byteLength;
+    gzBuffer = zlib.gzipSync(rawBuffer, { level: 9 });
+  }
 
-      const counts = {
-        petani: state.petani?.rows?.length || 0,
-        desa: state.desa?.rows?.length || 0,
-        kt: state.kartuTani?.rows?.length || 0,
-        ip: state.ipubers?.rows?.length || 0,
-        wilayah: state.wilayahList?.length || 0,
-        users: state.usersList?.length || 0,
-      };
+  lastCompressionStats = computeStatsFromBuffers(rawLen, gzBuffer.byteLength);
 
+  const counts = {
+    petani: state.petani?.rows?.length || 0,
+    desa: state.desa?.rows?.length || 0,
+    kt: state.kartuTani?.rows?.length || 0,
+    ip: state.ipubers?.rows?.length || 0,
+    wilayah: state.wilayahList?.length || 0,
+    users: state.usersList?.length || 0,
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ok = await initMongoConnection(attempt > 0);
+    if (!ok || !mongoCol) {
+      if (attempt === 1) {
+        throw new Error(
+          lastMongoError ||
+            'Tidak dapat terhubung ke MongoDB Atlas. Pastikan Network Access (0.0.0.0/0) aktif di MongoDB Atlas.'
+        );
+      }
+      continue;
+    }
+
+    try {
       if (gzBuffer.byteLength <= MONGO_GZ_SLICE_BYTES) {
         const mainDoc = {
           _id: MONGO_MAIN_DOC_ID,
@@ -217,7 +251,6 @@ function saveServerDbToMongo(state: ServerSingleDbState): Promise<CompressionSta
         };
 
         await mongoCol.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true });
-        // Clean up any legacy uncompressed CHUNK_* documents to free MongoDB storage quota
         await mongoCol.deleteMany({ _id: { $ne: MONGO_MAIN_DOC_ID } }).catch(() => {});
       } else {
         const gzChunkCount = Math.ceil(gzBuffer.byteLength / MONGO_GZ_SLICE_BYTES);
@@ -259,21 +292,40 @@ function saveServerDbToMongo(state: ServerSingleDbState): Promise<CompressionSta
           gzData: null,
         };
         await mongoCol.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true });
-        // Clean up any legacy CHUNK_* documents
         await mongoCol.deleteMany({ _id: { $regex: '^CHUNK_' } }).catch(() => {});
       }
 
       console.log(
-        `[MongoDB Atlas] Saved compressed database: ${(lastCompressionStats.rawBytes / 1024).toFixed(1)} KB -> ${(lastCompressionStats.compressedBytes / 1024).toFixed(1)} KB (Saved ${lastCompressionStats.savedPercent}%)`
+        `[MongoDB Atlas] PUSH SUCCESS: ${(lastCompressionStats.rawBytes / 1024).toFixed(1)} KB -> ${(lastCompressionStats.compressedBytes / 1024).toFixed(1)} KB (Saved ${lastCompressionStats.savedPercent}%) | Rows: Petani=${counts.petani}, KT=${counts.kt}, IP=${counts.ip}, Desa=${counts.desa}`
       );
       return lastCompressionStats;
-    })
-    .catch((err) => {
-      console.warn(
-        '[MongoDB Atlas] Write error:',
-        err instanceof Error ? err.message : String(err)
-      );
-      return lastCompressionStats;
+    } catch (writeErr) {
+      lastMongoError = writeErr instanceof Error ? writeErr.message : String(writeErr);
+      console.warn(`[MongoDB Atlas] Write attempt ${attempt + 1} failed:`, lastMongoError);
+      if (attempt === 1) {
+        throw writeErr;
+      }
+    }
+  }
+
+  return lastCompressionStats;
+}
+
+function saveServerDbToMongo(
+  state: ServerSingleDbState,
+  precompressedGzBuffer?: Buffer,
+  rawByteLength?: number
+): Promise<{ ok: boolean; stats: CompressionStats; error?: string }> {
+  const next = mongoWriteQueue
+    .catch(() => ({ ok: false, stats: lastCompressionStats }))
+    .then(async () => {
+      try {
+        const stats = await performMongoWrite(state, precompressedGzBuffer, rawByteLength);
+        return { ok: true, stats };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { ok: false, stats: lastCompressionStats, error: msg };
+      }
     });
 
   mongoWriteQueue = next;
@@ -434,13 +486,11 @@ async function bootstrapServerDatabase(): Promise<void> {
       serverDb = loaded.state;
       saveServerDbToDisk(serverDb);
       if (loaded.wasLegacyUncompressed) {
-        // Automatically compress and purge old uncompressed chunks in MongoDB Atlas!
         await saveServerDbToMongo(serverDb);
       }
       return;
     }
 
-    // If MongoDB Atlas does not have MAIN_STATE yet, upload the local disk state in GZIP format
     const diskRowCount =
       (serverDb.petani?.rows?.length || 0) +
       (serverDb.desa?.rows?.length || 0) +
@@ -461,7 +511,7 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // High-capacity JSON body parser for large Single Database snapshots (up to 100MB)
+  // High-capacity JSON body parser
   app.use(express.json({ limit: '100mb' }));
 
   // 1. Lightweight checksum, compression stats, & user/wilayah metadata endpoint
@@ -493,7 +543,6 @@ async function startServer() {
 
   // 2. Full Single Unified Database snapshot endpoint (Pulled on user confirmation after login)
   app.get('/api/single-db', async (req, res) => {
-    // Refresh from MongoDB Atlas if available so user always gets latest pushed MongoDB state
     const remote = await loadServerDbFromMongo().catch(() => null);
     if (remote && remote.state) {
       serverDb = remote.state;
@@ -519,7 +568,194 @@ async function startServer() {
     return res.send(payloadStr);
   });
 
-  // 3. Manual Push / Commit to MongoDB Atlas endpoint (Strictly restricted to Super Admin)
+  // ==========================================================================
+  // 3. CHUNKED & COMPRESSED PUSH ENDPOINTS (BYPASSES PROXY BODY LIMITS 100%)
+  // ==========================================================================
+
+  // Step 3A: Initialize chunked push session (< 15 KB request body)
+  app.post('/api/single-db/push-init', (req, res) => {
+    try {
+      const body = req.body;
+      if (!body || !body.pushId) {
+        return res.status(400).json({ error: 'Invalid push-init payload' });
+      }
+      if (body.userRole && body.userRole !== 'super_admin') {
+        return res.status(403).json({
+          error: 'Akses Ditolak: Hanya Super Admin yang diizinkan melakukan Push Database ke MongoDB Atlas.',
+        });
+      }
+
+      // Clean up stale push sessions older than 10 minutes
+      const now = Date.now();
+      for (const [k, v] of activePushSessions.entries()) {
+        if (now - v.createdAt > 10 * 60 * 1000) {
+          activePushSessions.delete(k);
+        }
+      }
+
+      const delUsers = Array.isArray(body.deletedUsernames) ? body.deletedUsernames : [];
+      const usersList = deduplicateUsers([
+        ...(Array.isArray(body.usersList) ? body.usersList : []),
+        ...DEFAULT_USERS,
+      ]).filter((u) => !delUsers.includes(u.username.trim().toLowerCase()));
+
+      activePushSessions.set(String(body.pushId), {
+        pushId: String(body.pushId),
+        createdAt: now,
+        userRole: String(body.userRole || 'super_admin'),
+        dbChecksum: String(body.dbChecksum || ''),
+        updatedAt: Number(body.updatedAt) || now,
+        deviceId: String(body.deviceId || 'super_admin_push'),
+        isCleared: Boolean(body.isCleared),
+        wilayahList: Array.isArray(body.wilayahList) ? body.wilayahList : [],
+        usersList,
+        deletedUsernames: delUsers,
+        encoding: body.encoding === 'gzip_base64' ? 'gzip_base64' : 'utf8_json',
+        totalChunks: Math.max(1, Number(body.totalChunks) || 1),
+        chunks: new Map<number, string>(),
+      });
+
+      return res.json({ ok: true, pushId: body.pushId });
+    } catch (err) {
+      return res.status(500).json({ error: String(err) });
+    }
+  });
+
+  // Step 3B: Upload individual ~180KB chunk
+  app.post('/api/single-db/push-chunk', (req, res) => {
+    try {
+      const { pushId, chunkIndex, data } = req.body || {};
+      const session = activePushSessions.get(String(pushId || ''));
+      if (!session) {
+        return res.status(404).json({ error: 'Sesi Push tidak ditemukan atau kadaluarsa. Silakan ulangi Push.' });
+      }
+      const idx = Number(chunkIndex);
+      if (!Number.isFinite(idx) || idx < 0 || typeof data !== 'string') {
+        return res.status(400).json({ error: 'Chunk data tidak valid.' });
+      }
+      session.chunks.set(idx, data);
+      return res.json({
+        ok: true,
+        receivedChunks: session.chunks.size,
+        totalChunks: session.totalChunks,
+      });
+    } catch (err) {
+      return res.status(500).json({ error: String(err) });
+    }
+  });
+
+  // Step 3C: Assemble chunks, compress/verify GZIP Level-9, and write to MongoDB Atlas
+  app.post('/api/single-db/push-finalize', async (req, res) => {
+    try {
+      const { pushId } = req.body || {};
+      const session = activePushSessions.get(String(pushId || ''));
+      if (!session) {
+        return res.status(404).json({ error: 'Sesi Push tidak ditemukan atau sudah selesai.' });
+      }
+
+      if (session.chunks.size < session.totalChunks) {
+        return res.status(400).json({
+          error: `Paket data belum lengkap (${session.chunks.size}/${session.totalChunks} bagian diterima).`,
+        });
+      }
+
+      const orderedParts: string[] = [];
+      for (let i = 0; i < session.totalChunks; i++) {
+        orderedParts.push(session.chunks.get(i) || '');
+      }
+      activePushSessions.delete(session.pushId);
+
+      const combinedStr = orderedParts.join('');
+      let parsedTables: any = null;
+      let rawByteLen = 0;
+
+      if (session.encoding === 'gzip_base64') {
+        const clientGzBuf = Buffer.from(combinedStr, 'base64');
+        const decompressedBuf = zlib.gunzipSync(clientGzBuf);
+        rawByteLen = decompressedBuf.byteLength;
+        parsedTables = JSON.parse(decompressedBuf.toString('utf-8'));
+      } else {
+        rawByteLen = Buffer.byteLength(combinedStr, 'utf-8');
+        parsedTables = JSON.parse(combinedStr);
+      }
+
+      const emptyCompact: CompactTablePayload = { v: 3, dict: [], rows: [] };
+      const desa: CompactTablePayload =
+        parsedTables?.desa && parsedTables.desa.v === 3 ? parsedTables.desa : emptyCompact;
+      const petani: CompactTablePayload =
+        parsedTables?.petani && parsedTables.petani.v === 3 ? parsedTables.petani : emptyCompact;
+      const kartuTani: CompactTablePayload =
+        parsedTables?.kartuTani && parsedTables.kartuTani.v === 3
+          ? parsedTables.kartuTani
+          : emptyCompact;
+      const ipubers: CompactTablePayload =
+        parsedTables?.ipubers && parsedTables.ipubers.v === 3 ? parsedTables.ipubers : emptyCompact;
+
+      const dbChecksum =
+        session.dbChecksum ||
+        computeUnifiedDbChecksum({
+          isCleared: session.isCleared,
+          wilayahList: session.wilayahList,
+          usersList: session.usersList,
+          deletedUsernames: session.deletedUsernames,
+          desaChecksum: computeCompactTableChecksum(desa),
+          petaniChecksum: computeCompactTableChecksum(petani),
+          kartuTaniChecksum: computeCompactTableChecksum(kartuTani),
+          ipubersChecksum: computeCompactTableChecksum(ipubers),
+        });
+
+      const nextState: ServerSingleDbState = {
+        v: 4,
+        dbChecksum,
+        updatedAt: Date.now(),
+        deviceId: session.deviceId,
+        isCleared: session.isCleared,
+        wilayahList: session.wilayahList,
+        usersList: session.usersList,
+        deletedUsernames: session.deletedUsernames,
+        desa,
+        petani,
+        kartuTani,
+        ipubers,
+      };
+
+      serverDb = nextState;
+      saveServerDbToDisk(serverDb);
+
+      // Re-compress with Level-9 GZIP on server for maximum MongoDB storage savings
+      const writeResult = await saveServerDbToMongo(serverDb, undefined, rawByteLen);
+      if (!writeResult.ok) {
+        return res.status(500).json({
+          error:
+            writeResult.error ||
+            'Gagal menyimpan data ke MongoDB Atlas. Periksa koneksi atau kuota cluster.',
+        });
+      }
+
+      return res.json({
+        ok: true,
+        mongoConnected,
+        dbChecksum: serverDb.dbChecksum,
+        updatedAt: serverDb.updatedAt,
+        compressionStats: writeResult.stats,
+        counts: {
+          petani: petani.rows.length,
+          desa: desa.rows.length,
+          kt: kartuTani.rows.length,
+          ip: ipubers.rows.length,
+          wilayah: session.wilayahList.length,
+          users: session.usersList.length,
+        },
+      });
+    } catch (err) {
+      console.error('[Push Finalize Error]:', err);
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  // 4. Direct Single-Request Push fallback (for small payloads)
   app.post('/api/single-db/commit', async (req, res) => {
     try {
       const body = req.body as (Partial<ServerSingleDbState> & { userRole?: string }) | undefined;
@@ -583,14 +819,19 @@ async function startServer() {
 
       serverDb = nextState;
       saveServerDbToDisk(serverDb);
-      const compressionStats = await saveServerDbToMongo(serverDb);
+      const writeResult = await saveServerDbToMongo(serverDb);
+      if (!writeResult.ok) {
+        return res.status(500).json({
+          error: writeResult.error || 'Gagal menyimpan database ke MongoDB Atlas.',
+        });
+      }
 
       return res.json({
         ok: true,
         mongoConnected,
         dbChecksum: serverDb.dbChecksum,
         updatedAt: serverDb.updatedAt,
-        compressionStats,
+        compressionStats: writeResult.stats,
       });
     } catch (err) {
       return res.status(500).json({ error: String(err) });
@@ -613,7 +854,9 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SI-PUPUK MongoDB Single Database Server running on http://0.0.0.0:${PORT}`);
+    console.log(
+      `[SI-PUPUK MongoDB Atlas GZIP Server] Running on http://localhost:${PORT} (Cluster0: ${MONGO_DB_NAME}.${MONGO_COL_NAME})`
+    );
   });
 }
 

@@ -423,7 +423,7 @@ export default function App() {
     try {
       const res = await pushDatabaseToMongo(
         {
-          userRole: currentUser.role,
+          userRole: isUserGlobalAdmin(currentUser) ? 'super_admin' : currentUser.role,
           records,
           wilayahList: registeredWilayah,
           desaList: registeredDesa,
