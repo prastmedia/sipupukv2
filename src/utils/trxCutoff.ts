@@ -5,8 +5,8 @@ export interface TrxCutOffSetting {
 
 export const LS_TRX_CUTOFF = 'si_pupuk_trx_cutoff_v1';
 export const DEFAULT_TRX_CUTOFF: TrxCutOffSetting = {
-  date: '01-10-2026',
-  time: '23:59',
+  date: '02-10-2026',
+  time: '18:00',
 };
 
 export function getStoredTrxCutOff(): TrxCutOffSetting {

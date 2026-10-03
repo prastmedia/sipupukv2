@@ -53,7 +53,7 @@ export default async function handler(req: any, res: any) {
         col1.findOne({ _id: MONGO_MAIN_DOC_ID }, { projection: { trxCutOff: 1 } }).catch(() => null),
         col2.findOne({ _id: MONGO_MAIN_DOC_ID }, { projection: { trxCutOff: 1 } }).catch(() => null),
       ]);
-      const setting = doc1?.trxCutOff || doc2?.trxCutOff || { date: '01-10-2026', time: '23:59' };
+      const setting = doc1?.trxCutOff || doc2?.trxCutOff || { date: '02-10-2026', time: '18:00' };
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       return res.end(JSON.stringify({ ok: true, trxCutOff: setting }));
@@ -81,8 +81,8 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      const date = String(body?.date || '').trim() || '01-10-2026';
-      const time = String(body?.time || '').trim() || '23:59';
+      const date = String(body?.date || '').trim() || '02-10-2026';
+      const time = String(body?.time || '').trim() || '18:00';
 
       const trxCutOff = { date, time };
 
