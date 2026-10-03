@@ -1,4 +1,4 @@
-import { handleCommit } from '../../src/server/mongoBackend';
+import { handleCommit } from '../_mongoBackend';
 
 export default async function handler(req: any, res: any) {
   try {

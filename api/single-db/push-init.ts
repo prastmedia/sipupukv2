@@ -1,4 +1,4 @@
-import { handlePushInit } from '../../src/server/mongoBackend';
+import { handlePushInit } from '../_mongoBackend';
 
 export default async function handler(req: any, res: any) {
   try {

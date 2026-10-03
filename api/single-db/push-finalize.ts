@@ -1,4 +1,4 @@
-import { handlePushFinalize } from '../../src/server/mongoBackend';
+import { handlePushFinalize } from '../_mongoBackend';
 
 export default async function handler(req: any, res: any) {
   try {

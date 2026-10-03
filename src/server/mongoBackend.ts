@@ -349,6 +349,7 @@ export function loadServerDbFromDisk(): boolean {
 
 export function saveServerDbToDisk(state: ServerSingleDbState): void {
   try {
+    if (process.env.VERCEL) return;
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
