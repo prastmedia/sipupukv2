@@ -63,13 +63,21 @@ export default async function handler(req: any, res: any) {
   try {
     const client = await getMongoClient();
     const db = client.db(MONGO_DB_NAME);
-    const col = db.collection<{ _id: string; [key: string]: any }>(MONGO_COL_NAME);
+    const col1 = db.collection<{ _id: string; [key: string]: any }>('unified_single_db');
+    const col2 = db.collection<{ _id: string; [key: string]: any }>('unified_state');
 
-    // Read metadata doc only (exclude large gzData binary payload)
-    const doc = await col.findOne(
-      { _id: MONGO_MAIN_DOC_ID },
-      { projection: { gzData: 0 } }
-    );
+    // Read metadata doc from both collections and select the latest state
+    const [doc1, doc2] = await Promise.all([
+      col1.findOne({ _id: MONGO_MAIN_DOC_ID }, { projection: { gzData: 0 } }).catch(() => null),
+      col2.findOne({ _id: MONGO_MAIN_DOC_ID }, { projection: { gzData: 0 } }).catch(() => null),
+    ]);
+
+    const doc =
+      doc1 && doc2
+        ? Number(doc1.updatedAt || 0) >= Number(doc2.updatedAt || 0)
+          ? doc1
+          : doc2
+        : doc1 || doc2;
 
     if (doc) {
       const counts = doc.counts || defaultCounts;

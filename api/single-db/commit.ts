@@ -98,7 +98,8 @@ export default async function handler(req: any, res: any) {
 
     const client = await getMongoClient();
     const db = client.db(MONGO_DB_NAME);
-    const mainCol = db.collection<{ _id: string; [key: string]: any }>(MONGO_COL_NAME);
+    const mainCol1 = db.collection<{ _id: string; [key: string]: any }>('unified_single_db');
+    const mainCol2 = db.collection<{ _id: string; [key: string]: any }>('unified_state');
 
     const effectiveWilayah = Array.isArray(body.wilayahList) ? body.wilayahList : [];
     const effectiveDelUsers = Array.isArray(body.deletedUsernames) ? body.deletedUsernames : [];
@@ -135,8 +136,14 @@ export default async function handler(req: any, res: any) {
         gzData: new Binary(gzBuf),
       };
 
-      await mainCol.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true });
-      await mainCol.deleteMany({ _id: { $regex: '^GZ_CHUNK_' } }).catch(() => {});
+      await Promise.all([
+        mainCol1.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true }),
+        mainCol2.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true }),
+      ]);
+      await Promise.all([
+        mainCol1.deleteMany({ _id: { $regex: '^GZ_CHUNK_' } }).catch(() => {}),
+        mainCol2.deleteMany({ _id: { $regex: '^GZ_CHUNK_' } }).catch(() => {}),
+      ]);
     } else {
       const gzChunkCount = Math.ceil(compressedByteLen / GZ_SLICE_BYTES);
       const ops: any[] = [];
@@ -158,7 +165,10 @@ export default async function handler(req: any, res: any) {
           },
         });
       }
-      await mainCol.bulkWrite(ops, { ordered: false });
+      await Promise.all([
+        mainCol1.bulkWrite(ops, { ordered: false }),
+        mainCol2.bulkWrite(ops, { ordered: false }),
+      ]);
 
       const mainDoc = {
         _id: MONGO_MAIN_DOC_ID,
@@ -177,7 +187,10 @@ export default async function handler(req: any, res: any) {
         gzData: null,
       };
 
-      await mainCol.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true });
+      await Promise.all([
+        mainCol1.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true }),
+        mainCol2.replaceOne({ _id: MONGO_MAIN_DOC_ID }, mainDoc, { upsert: true }),
+      ]);
     }
 
     res.statusCode = 200;
