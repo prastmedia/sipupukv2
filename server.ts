@@ -1,19 +1,50 @@
 import path from 'path';
 import express from 'express';
 import {
-  createMongoExpressApp,
   loadServerDbFromDisk,
   bootstrapServerDatabase,
   MONGO_DB_NAME,
   MONGO_COL_NAME,
+  handleGetChecksum,
+  handleGetSingleDb,
+  handlePushInit,
+  handlePushChunk,
+  handlePushFinalize,
+  handleCommit,
+  setCorsHeaders,
 } from './src/server/mongoBackend';
 
 async function startServer() {
   loadServerDbFromDisk();
   bootstrapServerDatabase().catch(() => {});
 
-  const app = createMongoExpressApp();
+  const app = express();
   const PORT = Number(process.env.PORT) || 3000;
+
+  // Global permissive CORS
+  app.use((req, res, next) => {
+    setCorsHeaders(res, req.headers.origin);
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      return res.end();
+    }
+    next();
+  });
+
+  // High-capacity JSON body parsers
+  app.use(express.json({ limit: '100mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+
+  // Mount API endpoints
+  app.get('/api/single-db/checksum', handleGetChecksum);
+  app.get('/api/single-db', handleGetSingleDb);
+  app.post('/api/single-db/push-init', handlePushInit);
+  app.get('/api/single-db/push-init', handlePushInit);
+  app.post('/api/single-db/push-chunk', handlePushChunk);
+  app.get('/api/single-db/push-chunk', handlePushChunk);
+  app.post('/api/single-db/push-finalize', handlePushFinalize);
+  app.get('/api/single-db/push-finalize', handlePushFinalize);
+  app.post('/api/single-db/commit', handleCommit);
 
   // Determine whether to run in production (static dist/) or development (Vite middleware)
   const distPath = path.join(process.cwd(), 'dist');

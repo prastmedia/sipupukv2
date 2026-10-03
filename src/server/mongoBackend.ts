@@ -1,4 +1,3 @@
-import express, { Request, Response, Router, Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
@@ -235,7 +234,7 @@ export interface PendingChunkedPushSession {
   chunks: Map<number, string>;
 }
 
-// L1 in-memory push session cache for fast single-container processing
+// L1 in-memory push session cache
 const activePushSessions = new Map<string, PendingChunkedPushSession>();
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
@@ -610,7 +609,6 @@ export async function savePushSessionDoc(session: Partial<PendingChunkedPushSess
   const pushId = String(session.pushId || '');
   if (!pushId) return;
 
-  // L1 In-memory
   const existing = activePushSessions.get(pushId);
   activePushSessions.set(pushId, {
     pushId,
@@ -628,7 +626,6 @@ export async function savePushSessionDoc(session: Partial<PendingChunkedPushSess
     chunks: existing ? existing.chunks : new Map<number, string>(),
   });
 
-  // L2 MongoDB Atlas (Ensures multi-instance Lambdas share the exact same session)
   const ok = await initMongoConnection();
   if (ok && mongoDb) {
     try {
@@ -665,7 +662,6 @@ export async function savePushChunkDoc(
   totalChunks?: number,
   encoding?: string
 ): Promise<{ ok: boolean; receivedChunks: number; totalChunks: number }> {
-  // L1 In-memory
   let session = activePushSessions.get(pushId);
   if (!session) {
     session = {
@@ -687,7 +683,6 @@ export async function savePushChunkDoc(
   }
   session.chunks.set(chunkIndex, data);
 
-  // L2 MongoDB Atlas chunk storage
   let mongoChunkCount = session.chunks.size;
   const ok = await initMongoConnection();
   if (ok && mongoDb) {
@@ -728,7 +723,6 @@ export async function retrieveAndAssemblePushData(
   const memSession = activePushSessions.get(pushId);
   let totalChunks = Math.max(1, Number(totalChunksParam) || memSession?.totalChunks || 1);
 
-  // Try collecting from L1 in-memory first if complete
   if (memSession && memSession.chunks.size >= totalChunks) {
     const parts: string[] = [];
     for (let i = 0; i < totalChunks; i++) {
@@ -740,7 +734,6 @@ export async function retrieveAndAssemblePushData(
     };
   }
 
-  // Fallback to L2 MongoDB Atlas (Stateless Vercel support)
   const ok = await initMongoConnection();
   if (ok && mongoDb) {
     try {
@@ -757,7 +750,6 @@ export async function retrieveAndAssemblePushData(
         chunkDocs.sort((a, b) => Number(a.chunkIndex) - Number(b.chunkIndex));
         const parts = chunkDocs.map((c) => String(c.data || ''));
 
-        // Cleanup temporary records
         cCol.deleteMany({ pushId }).catch(() => {});
         sCol.deleteOne({ _id: pushId as any }).catch(() => {});
         activePushSessions.delete(pushId);
@@ -776,7 +768,7 @@ export async function retrieveAndAssemblePushData(
 }
 
 // ============================================================================
-// CORE API ROUTE HANDLERS (SHARED BETWEEN EXPRESS & VERCEL FUNCTIONS)
+// CORE API ROUTE HANDLERS & RESPONSE HELPERS (ZERO EXPRESS DEPENDENCY)
 // ============================================================================
 
 export function setCorsHeaders(res: any, reqOrigin?: string): void {
@@ -790,12 +782,36 @@ export function setCorsHeaders(res: any, reqOrigin?: string): void {
   );
 }
 
-export function parseJsonBody(req: any): any {
+export function sendJson(res: any, status: number, data: any): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (typeof res.json === 'function') {
+    return res.json(data);
+  }
+  return res.end(JSON.stringify(data));
+}
+
+export async function parseJsonBody(req: any): Promise<any> {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string' && req.body.trim()) {
     try {
       return JSON.parse(req.body);
     } catch {}
+  }
+  if (typeof req.on === 'function') {
+    return new Promise((resolve) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        try {
+          const raw = Buffer.concat(chunks).toString('utf-8');
+          resolve(raw ? JSON.parse(raw) : {});
+        } catch {
+          resolve({});
+        }
+      });
+      req.on('error', () => resolve({}));
+    });
   }
   return {};
 }
@@ -803,98 +819,127 @@ export function parseJsonBody(req: any): any {
 /**
  * 1. Checksum & Metadata Endpoint: GET /api/single-db/checksum
  */
-export async function handleGetChecksum(req: Request | any, res: Response | any): Promise<void> {
+export async function handleGetChecksum(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
+  }
 
   res.setHeader('Cache-Control', 'no-store');
 
-  // Verify connection to MongoDB Atlas
-  const isConnected = await initMongoConnection().catch(() => false);
+  try {
+    const isConnected = await initMongoConnection().catch(() => false);
 
-  // If serverDb is still empty, load latest from MongoDB
-  if (serverDb.petani.rows.length === 0 && isConnected) {
-    const remote = await loadServerDbFromMongo().catch(() => null);
-    if (remote && remote.state) {
-      serverDb = remote.state;
-      saveServerDbToDisk(serverDb);
+    if (isConnected) {
+      const remote = await loadServerDbFromMongo().catch(() => null);
+      if (remote && remote.state) {
+        serverDb = remote.state;
+        saveServerDbToDisk(serverDb);
+      }
     }
-  }
 
-  res.json({
-    v: 4,
-    dbChecksum: serverDb.dbChecksum,
-    updatedAt: serverDb.updatedAt,
-    deviceId: serverDb.deviceId,
-    isCleared: serverDb.isCleared,
-    mongoConnected: isConnected,
-    mongoCluster: 'cluster0.pjvjiwl.mongodb.net',
-    mongoDatabase: MONGO_DB_NAME,
-    compressionStats: lastCompressionStats,
-    wilayahList: serverDb.wilayahList || [],
-    usersList: serverDb.usersList || [],
-    deletedUsernames: serverDb.deletedUsernames || [],
-    counts: {
-      petani: serverDb.petani?.rows?.length || 0,
-      desa: serverDb.desa?.rows?.length || 0,
-      kt: serverDb.kartuTani?.rows?.length || 0,
-      ip: serverDb.ipubers?.rows?.length || 0,
-      wilayah: serverDb.wilayahList?.length || 0,
-      users: serverDb.usersList?.length || 0,
-    },
-  });
+    return sendJson(res, 200, {
+      v: 4,
+      dbChecksum: serverDb.dbChecksum,
+      updatedAt: serverDb.updatedAt,
+      deviceId: serverDb.deviceId,
+      isCleared: serverDb.isCleared,
+      mongoConnected: isConnected,
+      mongoCluster: 'cluster0.pjvjiwl.mongodb.net',
+      mongoDatabase: MONGO_DB_NAME,
+      compressionStats: lastCompressionStats,
+      wilayahList: serverDb.wilayahList || [],
+      usersList: serverDb.usersList || [],
+      deletedUsernames: serverDb.deletedUsernames || [],
+      counts: {
+        petani: serverDb.petani?.rows?.length || 0,
+        desa: serverDb.desa?.rows?.length || 0,
+        kt: serverDb.kartuTani?.rows?.length || 0,
+        ip: serverDb.ipubers?.rows?.length || 0,
+        wilayah: serverDb.wilayahList?.length || 0,
+        users: serverDb.usersList?.length || 0,
+      },
+    });
+  } catch (err) {
+    console.error('[handleGetChecksum Error]:', err);
+    return sendJson(res, 500, {
+      v: 4,
+      mongoConnected: false,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
  * 2. Full Single Unified Database Snapshot: GET /api/single-db
  */
-export async function handleGetSingleDb(req: Request | any, res: Response | any): Promise<void> {
+export async function handleGetSingleDb(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
-
-  const remote = await loadServerDbFromMongo().catch(() => null);
-  if (remote && remote.state) {
-    serverDb = remote.state;
-    saveServerDbToDisk(serverDb);
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
   }
 
-  res.setHeader('Cache-Control', 'no-store');
-  const payloadStr = JSON.stringify({
-    ...serverDb,
-    mongoConnected,
-    compressionStats: lastCompressionStats,
-  });
+  try {
+    const remote = await loadServerDbFromMongo().catch(() => null);
+    if (remote && remote.state) {
+      serverDb = remote.state;
+      saveServerDbToDisk(serverDb);
+    }
 
-  const acceptEncoding = String(req.headers?.['accept-encoding'] || '');
-  if (acceptEncoding.includes('gzip')) {
-    const gz = zlib.gzipSync(Buffer.from(payloadStr, 'utf-8'));
-    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Cache-Control', 'no-store');
+    const payloadStr = JSON.stringify({
+      ...serverDb,
+      mongoConnected,
+      compressionStats: lastCompressionStats,
+    });
+
+    const acceptEncoding = String(req.headers?.['accept-encoding'] || '');
+    if (acceptEncoding.includes('gzip')) {
+      const gz = zlib.gzipSync(Buffer.from(payloadStr, 'utf-8'));
+      res.statusCode = 200;
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (typeof res.send === 'function') {
+        return res.send(gz);
+      }
+      return res.end(gz);
+    }
+
+    res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return res.send(gz);
+    if (typeof res.send === 'function') {
+      return res.send(payloadStr);
+    }
+    return res.end(payloadStr);
+  } catch (err) {
+    console.error('[handleGetSingleDb Error]:', err);
+    return sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
   }
-
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  return res.send(payloadStr);
 }
 
 /**
  * 3A. Initialize Chunked Push Session: POST /api/single-db/push-init
  */
-export async function handlePushInit(req: Request | any, res: Response | any): Promise<void> {
+export async function handlePushInit(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
+  }
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: false, retryPost: true });
+    return sendJson(res, 200, { ok: false, retryPost: true });
   }
 
   try {
-    const body = parseJsonBody(req);
+    const body = await parseJsonBody(req);
     if (!body || !body.pushId) {
-      return res.status(400).json({ error: 'Invalid push-init payload: pushId wajib diisi.' });
+      return sendJson(res, 400, { error: 'Invalid push-init payload: pushId wajib diisi.' });
     }
     if (body.userRole && body.userRole !== 'super_admin') {
-      return res.status(403).json({
+      return sendJson(res, 403, {
         error:
           'Akses Ditolak: Hanya Super Admin yang diizinkan melakukan Push Database ke MongoDB Atlas.',
       });
@@ -921,32 +966,35 @@ export async function handlePushInit(req: Request | any, res: Response | any): P
       totalChunks: Math.max(1, Number(body.totalChunks) || 1),
     });
 
-    return res.json({ ok: true, pushId: body.pushId });
+    return sendJson(res, 200, { ok: true, pushId: body.pushId });
   } catch (err) {
-    return res.status(500).json({ error: String(err) });
+    return sendJson(res, 500, { error: String(err) });
   }
 }
 
 /**
  * 3B. Upload Chunk: POST /api/single-db/push-chunk
  */
-export async function handlePushChunk(req: Request | any, res: Response | any): Promise<void> {
+export async function handlePushChunk(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
+  }
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: false, retryPost: true });
+    return sendJson(res, 200, { ok: false, retryPost: true });
   }
 
   try {
-    const body = parseJsonBody(req);
-    const { pushId, chunkIndex, data, totalChunks, encoding } = body;
+    const body = await parseJsonBody(req);
+    const { pushId, chunkIndex, data, totalChunks, encoding } = body || {};
     if (!pushId) {
-      return res.status(400).json({ error: 'pushId wajib diisi.' });
+      return sendJson(res, 400, { error: 'pushId wajib diisi.' });
     }
     const idx = Number(chunkIndex);
     if (!Number.isFinite(idx) || idx < 0 || typeof data !== 'string') {
-      return res.status(400).json({ error: 'Chunk data tidak valid.' });
+      return sendJson(res, 400, { error: 'Chunk data tidak valid.' });
     }
 
     const result = await savePushChunkDoc(
@@ -957,37 +1005,40 @@ export async function handlePushChunk(req: Request | any, res: Response | any): 
       encoding
     );
 
-    return res.json({
+    return sendJson(res, 200, {
       ok: true,
       receivedChunks: result.receivedChunks,
       totalChunks: result.totalChunks,
     });
   } catch (err) {
-    return res.status(500).json({ error: String(err) });
+    return sendJson(res, 500, { error: String(err) });
   }
 }
 
 /**
  * 3C. Finalize Push: POST /api/single-db/push-finalize
  */
-export async function handlePushFinalize(req: Request | any, res: Response | any): Promise<void> {
+export async function handlePushFinalize(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
+  }
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: false, retryPost: true });
+    return sendJson(res, 200, { ok: false, retryPost: true });
   }
 
   try {
-    const body = parseJsonBody(req);
+    const body = await parseJsonBody(req);
     const pushId = String(body?.pushId || '');
     if (!pushId) {
-      return res.status(400).json({ error: 'pushId wajib diisi.' });
+      return sendJson(res, 400, { error: 'pushId wajib diisi.' });
     }
 
     const assembled = await retrieveAndAssemblePushData(pushId, body.totalChunks);
     if (!assembled) {
-      return res.status(400).json({
+      return sendJson(res, 400, {
         error:
           'Sesi Push tidak ditemukan atau paket data belum lengkap. Silakan klik Push sekali lagi.',
       });
@@ -1071,14 +1122,14 @@ export async function handlePushFinalize(req: Request | any, res: Response | any
 
     const writeResult = await saveServerDbToMongo(serverDb, undefined, rawByteLen);
     if (!writeResult.ok) {
-      return res.status(500).json({
+      return sendJson(res, 500, {
         error:
           writeResult.error ||
           'Gagal menyimpan data ke MongoDB Atlas. Periksa koneksi atau kuota cluster.',
       });
     }
 
-    return res.json({
+    return sendJson(res, 200, {
       ok: true,
       mongoConnected,
       dbChecksum: serverDb.dbChecksum,
@@ -1095,7 +1146,7 @@ export async function handlePushFinalize(req: Request | any, res: Response | any
     });
   } catch (err) {
     console.error('[Push Finalize Error]:', err);
-    return res.status(500).json({
+    return sendJson(res, 500, {
       error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -1104,20 +1155,23 @@ export async function handlePushFinalize(req: Request | any, res: Response | any
 /**
  * 4. Direct Single-Request Push Fallback: POST /api/single-db/commit
  */
-export async function handleCommit(req: Request | any, res: Response | any): Promise<void> {
+export async function handleCommit(req: any, res: any): Promise<void> {
   setCorsHeaders(res, req.headers?.origin);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
+  }
 
   try {
-    const body = parseJsonBody(req) as
+    const body = (await parseJsonBody(req)) as
       | (Partial<ServerSingleDbState> & { userRole?: string })
       | undefined;
     if (!body || body.v !== 4) {
-      return res.status(400).json({ error: 'Invalid Single Database payload' });
+      return sendJson(res, 400, { error: 'Invalid Single Database payload' });
     }
 
     if (body.userRole && body.userRole !== 'super_admin') {
-      return res.status(403).json({
+      return sendJson(res, 403, {
         error:
           'Akses Ditolak: Hanya Super Admin yang diizinkan melakukan Push Database ke MongoDB Atlas.',
       });
@@ -1173,12 +1227,12 @@ export async function handleCommit(req: Request | any, res: Response | any): Pro
     saveServerDbToDisk(serverDb);
     const writeResult = await saveServerDbToMongo(serverDb);
     if (!writeResult.ok) {
-      return res.status(500).json({
+      return sendJson(res, 500, {
         error: writeResult.error || 'Gagal menyimpan database ke MongoDB Atlas.',
       });
     }
 
-    return res.json({
+    return sendJson(res, 200, {
       ok: true,
       mongoConnected,
       dbChecksum: serverDb.dbChecksum,
@@ -1186,110 +1240,6 @@ export async function handleCommit(req: Request | any, res: Response | any): Pro
       compressionStats: writeResult.stats,
     });
   } catch (err) {
-    return res.status(500).json({ error: String(err) });
+    return sendJson(res, 500, { error: String(err) });
   }
-}
-
-// ============================================================================
-// EXPRESS ROUTER & APP GENERATOR
-// ============================================================================
-
-export function registerMongoRoutes(target: Express | Router | any): void {
-  const router = target as any;
-  // Mount routes on multiple path patterns to guarantee matching in both Express and Vercel rewrites
-  const checksumPaths = ['/api/single-db/checksum', '/single-db/checksum', '/checksum'];
-  const singleDbPaths = ['/api/single-db', '/single-db'];
-  const pushInitPaths = ['/api/single-db/push-init', '/single-db/push-init', '/push-init'];
-  const pushChunkPaths = ['/api/single-db/push-chunk', '/single-db/push-chunk', '/push-chunk'];
-  const pushFinalizePaths = [
-    '/api/single-db/push-finalize',
-    '/single-db/push-finalize',
-    '/push-finalize',
-  ];
-  const commitPaths = ['/api/single-db/commit', '/single-db/commit', '/commit'];
-
-  // Global preflight CORS for all routes
-  router.options('*', (req: Request, res: Response) => {
-    setCorsHeaders(res, req.headers?.origin);
-    res.status(204).end();
-  });
-
-  // Checksum
-  checksumPaths.forEach((p) => {
-    router.get(p, (req: any, res: any) => handleGetChecksum(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-
-  // Full DB
-  singleDbPaths.forEach((p) => {
-    router.get(p, (req: any, res: any) => handleGetSingleDb(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-
-  // Push Init
-  pushInitPaths.forEach((p) => {
-    router.get(p, (req: any, res: any) => handlePushInit(req, res));
-    router.post(p, (req: any, res: any) => handlePushInit(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-
-  // Push Chunk
-  pushChunkPaths.forEach((p) => {
-    router.get(p, (req: any, res: any) => handlePushChunk(req, res));
-    router.post(p, (req: any, res: any) => handlePushChunk(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-
-  // Push Finalize
-  pushFinalizePaths.forEach((p) => {
-    router.get(p, (req: any, res: any) => handlePushFinalize(req, res));
-    router.post(p, (req: any, res: any) => handlePushFinalize(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-
-  // Commit
-  commitPaths.forEach((p) => {
-    router.post(p, (req: any, res: any) => handleCommit(req, res));
-    router.options(p, (req: any, res: any) => {
-      setCorsHeaders(res, req.headers?.origin);
-      res.status(204).end();
-    });
-  });
-}
-
-export function createMongoExpressApp(): Express {
-  const app = express();
-
-  // Permissive CORS middleware
-  app.use((req, res, next) => {
-    setCorsHeaders(res, req.headers?.origin);
-    if (req.method === 'OPTIONS') {
-      return res.status(204).end();
-    }
-    next();
-  });
-
-  // High capacity JSON body parser
-  app.use(express.json({ limit: '100mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '100mb' }));
-
-  // Register all endpoints
-  registerMongoRoutes(app);
-
-  return app;
 }
