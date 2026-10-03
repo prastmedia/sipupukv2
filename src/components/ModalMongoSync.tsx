@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Database,
   CloudDownload,
@@ -10,8 +10,15 @@ import {
   X,
   Sparkles,
   FileArchive,
+  Wifi,
+  AlertCircle,
+  Zap,
 } from 'lucide-react';
-import { MongoCompressionStats } from '../utils/firebaseService';
+import {
+  MongoCompressionStats,
+  checkMongoConnectionDetailed,
+  MongoConnectionCheckResult,
+} from '../utils/firebaseService';
 
 export interface ModalMongoSyncProps {
   isOpen: boolean;
@@ -68,17 +75,62 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
   onConfirmPush,
   onSkipOrClose,
 }) => {
+  const [connCheck, setConnCheck] = useState<MongoConnectionCheckResult>({
+    ok: false,
+    status: 'checking',
+    latencyMs: 0,
+    cluster: 'cluster0.pjvjiwl.mongodb.net',
+    database: 'sipupuk_single_db',
+    mongoConnected: false,
+    testedAt: 0,
+  });
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  // Live connection verification to MongoDB Atlas upon opening
+  const verifyConnection = useCallback(async () => {
+    setIsVerifying(true);
+    setConnCheck((prev) => ({ ...prev, status: 'checking' }));
+    try {
+      const result = await checkMongoConnectionDetailed();
+      setConnCheck(result);
+    } catch (e) {
+      setConnCheck({
+        ok: false,
+        status: 'error',
+        latencyMs: 0,
+        cluster: 'cluster0.pjvjiwl.mongodb.net',
+        database: 'sipupuk_single_db',
+        mongoConnected: false,
+        errorMessage: e instanceof Error ? e.message : 'Koneksi gagal',
+        testedAt: Date.now(),
+      });
+    } finally {
+      setIsVerifying(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && !isProcessing) {
+      verifyConnection();
+    }
+  }, [isOpen, isProcessing, verifyConnection]);
+
   if (!isOpen) return null;
 
-  const activeCounts = mode === 'pull_confirm' ? onlineCounts || localCounts : localCounts || onlineCounts;
-  const savedPercent = compressionStats?.savedPercent || 89;
+  const isConnected100 = connCheck.ok && connCheck.status === 'connected';
+  const displayCounts =
+    mode === 'pull_confirm'
+      ? connCheck.counts || onlineCounts || localCounts
+      : localCounts || connCheck.counts || onlineCounts;
+  const savedPercent =
+    connCheck.compressionStats?.savedPercent || compressionStats?.savedPercent || 89;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 my-auto">
         {/* Top Gradient Header */}
         <div
-          className={`p-6 text-white relative overflow-hidden ${
+          className={`p-5 sm:p-6 text-white relative overflow-hidden ${
             mode === 'pull_confirm'
               ? 'bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900'
               : 'bg-gradient-to-r from-indigo-950 via-indigo-900 to-emerald-900'
@@ -97,18 +149,18 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 )}
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
-                    MongoDB Atlas • Cluster0
+                    MongoDB Atlas • Primary DB
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-white/90">
-                    GZIP Hemat {savedPercent}%
+                    Cluster0 • GZIP Level-9
                   </span>
                 </div>
-                <h3 className="text-lg font-black tracking-tight mt-1">
+                <h3 className="text-lg font-black tracking-tight mt-1 text-white">
                   {isProcessing
                     ? mode === 'pull_confirm'
-                      ? 'Memuat Database Online MongoDB...'
+                      ? 'Memuat Database ke Local Storage...'
                       : 'Mengompresi & Push ke MongoDB...'
                     : mode === 'pull_confirm'
                     ? 'Konfirmasi Muat Database Online'
@@ -131,7 +183,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
         </div>
 
         {/* Body Content */}
-        <div className="p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-4">
           {isProcessing ? (
             /* ============================================================ */
             /* ANIMASI LOADING SAAT MEMUAT / PUSH DATABASE MONGODB          */
@@ -150,9 +202,9 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   {progressStage || 'Sedang memproses database...'}
                 </div>
                 <p className="text-xs text-slate-500">
-                  Mohon tunggu sebentar, sistem sedang menyinkronkan paket data terkompresi antara{' '}
-                  <strong className="text-slate-700">MongoDB Atlas</strong> dan{' '}
-                  <strong className="text-slate-700">Local Storage</strong>.
+                  Sistem sedang menyinkronkan paket data terkompresi antara{' '}
+                  <strong className="text-emerald-700">MongoDB Atlas Cluster0</strong> dan{' '}
+                  <strong className="text-slate-700">Local Storage</strong> perangkat ini.
                 </p>
               </div>
 
@@ -173,33 +225,124 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center gap-2 text-[11px] font-bold text-slate-600">
                 <FileArchive className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
-                  Kompresi Biner GZIP Level-9 Aktif • Menghemat hingga {savedPercent}% kuota MongoDB
+                  Biner GZIP Level-9 Aktif • Menghemat hingga {savedPercent}% kuota transfer data
                 </span>
               </div>
             </div>
           ) : (
             /* ============================================================ */
-            /* TAMPILAN KONFIRMASI SEBELUM MUAT / PUSH DATABASE             */
+            /* TAMPILAN KONFIRMASI DENGAN LIVE CEK KONEKSI MONGODB ATLAS    */
             /* ============================================================ */
             <>
+              {/* REAL-TIME CONNECTION CHECK CARD */}
+              <div
+                className={`p-4 rounded-2xl border transition-all duration-300 ${
+                  connCheck.status === 'checking'
+                    ? 'bg-amber-50/70 border-amber-200 text-amber-900'
+                    : isConnected100
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-xs'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                        connCheck.status === 'checking'
+                          ? 'bg-amber-100 text-amber-700'
+                          : isConnected100
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      {connCheck.status === 'checking' ? (
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                      ) : isConnected100 ? (
+                        <CheckCircle2 className="w-5 h-5" />
+                      ) : (
+                        <AlertCircle className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-black uppercase tracking-wider ${
+                            isConnected100
+                              ? 'text-emerald-800'
+                              : connCheck.status === 'checking'
+                              ? 'text-amber-800'
+                              : 'text-rose-800'
+                          }`}
+                        >
+                          {connCheck.status === 'checking'
+                            ? 'Memeriksa Koneksi Database...'
+                            : isConnected100
+                            ? 'Status: 100% Terkoneksi ke MongoDB Atlas'
+                            : 'Koneksi ke MongoDB Terhambat'}
+                        </span>
+                        {isConnected100 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white animate-pulse">
+                            ONLINE
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs mt-1 space-y-0.5 text-slate-600">
+                        {connCheck.status === 'checking' ? (
+                          <p>Menghubungi Cluster0 MongoDB Atlas & menguji respons jaringan...</p>
+                        ) : isConnected100 ? (
+                          <p className="leading-relaxed">
+                            Cluster:{' '}
+                            <strong className="text-slate-800 font-mono text-[11px]">
+                              {connCheck.cluster}
+                            </strong>{' '}
+                            • DB:{' '}
+                            <strong className="text-emerald-700 font-mono text-[11px]">
+                              {connCheck.database}
+                            </strong>{' '}
+                            • Latensi:{' '}
+                            <span className="font-bold text-emerald-700">
+                              {connCheck.latencyMs} ms
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-rose-700 font-semibold">
+                            {connCheck.errorMessage ||
+                              'Gagal menghubungi server MongoDB Atlas. Pastikan perangkat terhubung internet.'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Refresh Check Button */}
+                  <button
+                    type="button"
+                    onClick={verifyConnection}
+                    disabled={isVerifying}
+                    className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 transition shrink-0 cursor-pointer disabled:opacity-50"
+                    title="Uji Ulang Koneksi"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Informational Greeting */}
               <div className="text-xs text-slate-600 leading-relaxed">
                 {mode === 'pull_confirm' ? (
                   <>
-                    Halo <strong className="text-slate-900">{userName || 'Petugas'}</strong>! Sistem
-                    terhubung ke database utama{' '}
-                    <strong className="text-emerald-800">
-                      MongoDB Atlas (cluster0.pjvjiwl.mongodb.net)
-                    </strong>
-                    . Apakah Anda ingin memuat data online terbaru dari MongoDB ke{' '}
-                    <strong className="text-slate-900">Local Storage</strong> perangkat ini sekarang?
+                    Halo <strong className="text-slate-900">{userName || 'Petugas'}</strong>! Database
+                    utama <strong className="text-emerald-800">MongoDB Atlas</strong> siap dimuat ke
+                    penyimpanan lokal perangkat ini agar Anda dapat bekerja dengan kecepatan maksimal
+                    di browser/device mana pun.
                   </>
                 ) : (
                   <>
                     Anda masuk sebagai <strong className="text-indigo-900">Super Administrator</strong>.
-                    Seluruh perubahan, penambahan, pengurangan, atau impor data di{' '}
-                    <strong className="text-slate-900">Local Storage</strong> akan dikompresi secara
-                    otomatis menjadi paket biner kecil lalu di-push ke{' '}
-                    <strong className="text-emerald-800">MongoDB Atlas</strong>.
+                    Seluruh penambahan, pengeditan, atau impor data lokal dapat langsung di-push ke{' '}
+                    <strong className="text-emerald-800">MongoDB Atlas</strong> sehingga tersinkron ke
+                    semua pengguna lainnya secara instan.
                   </>
                 )}
               </div>
@@ -229,12 +372,12 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                     {mode === 'pull_confirm'
-                      ? 'Ringkasan Data Online di MongoDB Atlas'
+                      ? 'Ringkasan Data di MongoDB Atlas'
                       : 'Ringkasan Data Lokal yang Akan Di-Push'}
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>sipupuk_single_db</span>
+                  <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 font-mono">
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Cluster0 Primary</span>
                   </span>
                 </div>
 
@@ -244,7 +387,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       Master Petani
                     </div>
                     <div className="text-sm font-black text-slate-900 font-mono mt-0.5">
-                      {(activeCounts?.petani || 0).toLocaleString('id-ID')}
+                      {(displayCounts?.petani || 0).toLocaleString('id-ID')}
                     </div>
                     <div className="text-[10px] text-emerald-700 font-semibold">Baris e-RDKK</div>
                   </div>
@@ -254,7 +397,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       Kartu Tani
                     </div>
                     <div className="text-sm font-black text-slate-900 font-mono mt-0.5">
-                      {(activeCounts?.kt || 0).toLocaleString('id-ID')}
+                      {(displayCounts?.kt || 0).toLocaleString('id-ID')}
                     </div>
                     <div className="text-[10px] text-blue-700 font-semibold">Transaksi</div>
                   </div>
@@ -264,7 +407,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       i-Pubers
                     </div>
                     <div className="text-sm font-black text-slate-900 font-mono mt-0.5">
-                      {(activeCounts?.ip || 0).toLocaleString('id-ID')}
+                      {(displayCounts?.ip || 0).toLocaleString('id-ID')}
                     </div>
                     <div className="text-[10px] text-indigo-700 font-semibold">Transaksi</div>
                   </div>
@@ -274,10 +417,10 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       Wilayah & Desa
                     </div>
                     <div className="text-sm font-black text-slate-900 font-mono mt-0.5">
-                      {(activeCounts?.desa || 0).toLocaleString('id-ID')}
+                      {(displayCounts?.desa || 0).toLocaleString('id-ID')}
                     </div>
                     <div className="text-[10px] text-teal-700 font-semibold">
-                      {activeCounts?.wilayah || 0} Kecamatan
+                      {displayCounts?.wilayah || 0} Kecamatan
                     </div>
                   </div>
                 </div>
@@ -287,16 +430,13 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   <div className="flex items-center gap-1.5">
                     <HardDrive className="w-3.5 h-3.5 text-emerald-600" />
                     <span>
-                      Ukuran Kompresi MongoDB:{' '}
+                      Ukuran Paket Biner GZIP:{' '}
                       <strong className="text-emerald-800 font-mono">
-                        {formatBytes(compressionStats?.compressedBytes)}
+                        {formatBytes(
+                          connCheck.compressionStats?.compressedBytes ||
+                            compressionStats?.compressedBytes
+                        )}
                       </strong>
-                      {compressionStats?.rawBytes ? (
-                        <span className="text-slate-400">
-                          {' '}
-                          (dari {formatBytes(compressionStats.rawBytes)})
-                        </span>
-                      ) : null}
                     </span>
                   </div>
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">
@@ -305,22 +445,15 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 </div>
               </div>
 
-              {/* Role Info Note */}
+              {/* Multi-Device Support Note */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5 text-[11px] text-slate-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <Wifi className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
-                  {isSuperAdmin ? (
-                    <span>
-                      <strong>Mode Super Admin Aktif:</strong> Setelah database dimuat ke Local
-                      Storage, Anda bebas menambah/mengubah/impor banyak data dan melakukan{' '}
-                      <strong>Push Manual ke MongoDB</strong> setelah semua input selesai.
-                    </span>
-                  ) : (
-                    <span>
-                      <strong>Penyimpanan Lokal Aktif:</strong> Setelah dimuat dari MongoDB, seluruh
-                      data disimpan di Local Storage perangkat Anda untuk akses instan.
-                    </span>
-                  )}
+                  <strong>Satu Database Terpusat:</strong> Seluruh aplikasi yang diakses via{' '}
+                  <span className="font-mono text-emerald-800 font-bold">
+                    https://sipupukv2.vercel.app
+                  </span>{' '}
+                  maupun AI Studio menggunakan database MongoDB Atlas yang sama secara real-time.
                 </div>
               </div>
 
@@ -338,19 +471,57 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   <button
                     type="button"
                     onClick={onConfirmPull}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-md shadow-emerald-700/25 flex items-center justify-center gap-2 transition cursor-pointer"
+                    disabled={!isConnected100 || isVerifying}
+                    className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 transition cursor-pointer ${
+                      isConnected100 && !isVerifying
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-emerald-700/25'
+                        : 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                    }`}
                   >
-                    <CloudDownload className="w-4 h-4" />
-                    <span>Muat Database Online dari MongoDB</span>
+                    {isVerifying ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Memverifikasi Koneksi...</span>
+                      </>
+                    ) : isConnected100 ? (
+                      <>
+                        <CloudDownload className="w-4 h-4" />
+                        <span>Muat Database ke Local Storage (100% Terkoneksi)</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="w-4 h-4" />
+                        <span>Menunggu Koneksi 100% Terhubung...</span>
+                      </>
+                    )}
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onConfirmPush}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-black shadow-md shadow-indigo-700/25 flex items-center justify-center gap-2 transition cursor-pointer"
+                    disabled={!isConnected100 || isVerifying}
+                    className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 transition cursor-pointer ${
+                      isConnected100 && !isVerifying
+                        ? 'bg-indigo-700 hover:bg-indigo-800 text-white shadow-indigo-700/25'
+                        : 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                    }`}
                   >
-                    <CloudUpload className="w-4 h-4" />
-                    <span>Push Database ke MongoDB Sekarang</span>
+                    {isVerifying ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Memverifikasi Koneksi...</span>
+                      </>
+                    ) : isConnected100 ? (
+                      <>
+                        <CloudUpload className="w-4 h-4" />
+                        <span>Push Database ke MongoDB Sekarang</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="w-4 h-4" />
+                        <span>Menunggu Koneksi 100% Terhubung...</span>
+                      </>
+                    )}
                   </button>
                 )}
               </div>

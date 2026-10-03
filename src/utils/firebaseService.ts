@@ -122,6 +122,26 @@ async function compressTablesInBrowser(jsonStr: string): Promise<{
   };
 }
 
+export interface MongoConnectionCheckResult {
+  ok: boolean;
+  status: 'checking' | 'connected' | 'error';
+  latencyMs: number;
+  cluster: string;
+  database: string;
+  mongoConnected: boolean;
+  counts?: {
+    petani: number;
+    desa: number;
+    kt: number;
+    ip: number;
+    wilayah: number;
+    users: number;
+  };
+  compressionStats?: MongoCompressionStats;
+  errorMessage?: string;
+  testedAt: number;
+}
+
 /**
  * Checks connection & fetches lightweight metadata from MongoDB Atlas (`GET /api/single-db/checksum`)
  */
@@ -134,6 +154,65 @@ export async function fetchMongoMetadata(): Promise<MongoOnlineMetadata | null> 
     return data as MongoOnlineMetadata;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Performs a rigorous live connection test to MongoDB Atlas (Cluster0 • sipupuk_single_db)
+ * measuring response latency and confirming 100% online status before loading to Local Storage.
+ */
+export async function checkMongoConnectionDetailed(): Promise<MongoConnectionCheckResult> {
+  const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const testedAt = Date.now();
+  try {
+    const resp = await fetch('/api/single-db/checksum', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const latencyMs = Math.max(1, Math.round(end - start));
+
+    if (!resp.ok) {
+      return {
+        ok: false,
+        status: 'error',
+        latencyMs,
+        cluster: 'cluster0.pjvjiwl.mongodb.net',
+        database: 'sipupuk_single_db',
+        mongoConnected: false,
+        errorMessage: `Server mengembalikan status HTTP ${resp.status}`,
+        testedAt,
+      };
+    }
+
+    const data = await resp.json();
+    const isConnected = Boolean(data && data.mongoConnected);
+    return {
+      ok: isConnected,
+      status: isConnected ? 'connected' : 'error',
+      latencyMs,
+      cluster: data?.mongoCluster || 'cluster0.pjvjiwl.mongodb.net',
+      database: data?.mongoDatabase || 'sipupuk_single_db',
+      mongoConnected: isConnected,
+      counts: data?.counts,
+      compressionStats: data?.compressionStats,
+      errorMessage: isConnected ? undefined : 'Cluster MongoDB Atlas belum tersambung.',
+      testedAt,
+    };
+  } catch (err) {
+    const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const latencyMs = Math.max(1, Math.round(end - start));
+    return {
+      ok: false,
+      status: 'error',
+      latencyMs,
+      cluster: 'cluster0.pjvjiwl.mongodb.net',
+      database: 'sipupuk_single_db',
+      mongoConnected: false,
+      errorMessage: err instanceof Error ? err.message : 'Koneksi jaringan ke server terputus',
+      testedAt,
+    };
   }
 }
 
