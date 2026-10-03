@@ -36,6 +36,10 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
   // Mount API endpoints
+  app.get('/api/health', async (req, res) => {
+    const { default: healthHandler } = await import('./api/health');
+    return healthHandler(req, res);
+  });
   app.get('/api/single-db/checksum', handleGetChecksum);
   app.get('/api/single-db', handleGetSingleDb);
   app.post('/api/single-db/push-init', handlePushInit);

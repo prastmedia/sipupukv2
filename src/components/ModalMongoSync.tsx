@@ -326,6 +326,42 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                     <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
+
+                {!isConnected100 && connCheck.status === 'error' && (
+                  <div className="mt-3 pt-3 border-t border-rose-200/80 text-[11px] text-rose-900 space-y-2">
+                    <p className="font-bold flex items-center gap-1.5 text-rose-800">
+                      <span>⚠️ Panduan Setting Manual Agar Terintegrasi Penuh:</span>
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1 text-slate-700 font-medium leading-relaxed">
+                      <li>
+                        <strong>MongoDB Atlas Network Access (Paling Penting):</strong> Masuk ke{' '}
+                        <span className="font-mono text-emerald-800 font-semibold">cloud.mongodb.com</span> &rarr;
+                        menu <strong>Network Access</strong> &rarr; klik <strong>Add IP Address</strong> &rarr;
+                        pilih <strong>Allow Access from Anywhere (0.0.0.0/0)</strong> &rarr; <strong>Confirm</strong>.
+                      </li>
+                      <li>
+                        <strong>Vercel Environment Variables:</strong> Di Dashboard Vercel &rarr; Settings &rarr; Environment Variables &rarr; pastikan variabel <code className="bg-slate-100 px-1 py-0.5 rounded text-rose-600 font-mono text-[10px]">MONGODB_URI</code> sudah diisi nilai koneksi cluster.
+                      </li>
+                      <li>
+                        <strong>Vercel Node.js Version:</strong> Di Dashboard Vercel &rarr; Settings &rarr; General &rarr; Node.js Version &rarr; pastikan versi <strong>20.x</strong>.
+                      </li>
+                      <li>
+                        <strong>Redeploy di Vercel:</strong> Buka tab Deployments &rarr; klik (...) pada deployment terbaru &rarr; pilih <strong>Redeploy</strong>.
+                      </li>
+                    </ol>
+                    <div className="pt-1 flex items-center justify-end gap-2">
+                      <a
+                        href="/api/health"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-emerald-700 text-[11px] font-bold shadow-2xs hover:bg-slate-50 transition"
+                      >
+                        <Zap className="w-3 h-3 text-amber-500" />
+                        <span>Buka Cek Diagnostik API (/api/health)</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Informational Greeting */}

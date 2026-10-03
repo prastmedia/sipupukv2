@@ -174,6 +174,16 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
     const latencyMs = Math.max(1, Math.round(end - start));
 
     if (!resp.ok) {
+      const errBody = await resp.json().catch(() => null);
+      let diagnosisMsg = errBody?.error || `Server HTTP ${resp.status}`;
+      try {
+        const healthResp = await fetch('/api/health', { cache: 'no-store' });
+        if (healthResp.ok) {
+          const healthData = await healthResp.json();
+          if (healthData.diagnosis) diagnosisMsg = healthData.diagnosis;
+        }
+      } catch {}
+
       return {
         ok: false,
         status: 'error',
@@ -181,7 +191,7 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
         cluster: 'cluster0.pjvjiwl.mongodb.net',
         database: 'sipupuk_single_db',
         mongoConnected: false,
-        errorMessage: `Server mengembalikan status HTTP ${resp.status}`,
+        errorMessage: diagnosisMsg,
         testedAt,
       };
     }
@@ -197,7 +207,7 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
       mongoConnected: isConnected,
       counts: data?.counts,
       compressionStats: data?.compressionStats,
-      errorMessage: isConnected ? undefined : 'Cluster MongoDB Atlas belum tersambung.',
+      errorMessage: isConnected ? undefined : (data?.mongoError || 'Cluster MongoDB Atlas belum tersambung.'),
       testedAt,
     };
   } catch (err) {

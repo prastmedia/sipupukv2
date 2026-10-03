@@ -269,8 +269,8 @@ export async function initMongoConnection(forceReconnect = false): Promise<boole
     if (!mongoClient) {
       mongoClient = new MongoClient(MONGODB_URI, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 10000,
-        connectTimeoutMS: 10000,
+        serverSelectionTimeoutMS: 5000,
+        connectTimeoutMS: 5000,
       });
     }
     await mongoClient.connect();
@@ -848,6 +848,7 @@ export async function handleGetChecksum(req: any, res: any): Promise<void> {
       mongoConnected: isConnected,
       mongoCluster: 'cluster0.pjvjiwl.mongodb.net',
       mongoDatabase: MONGO_DB_NAME,
+      mongoError: isConnected ? null : (lastMongoError || 'Koneksi ke MongoDB Atlas gagal atau timeout'),
       compressionStats: lastCompressionStats,
       wilayahList: serverDb.wilayahList || [],
       usersList: serverDb.usersList || [],
