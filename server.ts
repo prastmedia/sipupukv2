@@ -12,7 +12,7 @@ import {
   handlePushFinalize,
   handleCommit,
   setCorsHeaders,
-} from './src/server/mongoBackend';
+} from './src/server/mongoBackend.ts';
 
 async function startServer() {
   loadServerDbFromDisk();
@@ -37,7 +37,7 @@ async function startServer() {
 
   // Mount API endpoints
   app.get('/api/health', async (req, res) => {
-    const { default: healthHandler } = await import('./api/health');
+    const { default: healthHandler } = await import('./api/health.ts');
     return healthHandler(req, res);
   });
   app.get('/api/single-db/checksum', handleGetChecksum);
