@@ -49,6 +49,10 @@ async function startServer() {
   app.post('/api/single-db/push-finalize', handlePushFinalize);
   app.get('/api/single-db/push-finalize', handlePushFinalize);
   app.post('/api/single-db/commit', handleCommit);
+  app.all('/api/single-db/cutoff', async (req, res) => {
+    const { default: cutoffHandler } = await import('./api/single-db/cutoff.ts');
+    return cutoffHandler(req, res);
+  });
 
   // Determine whether to run in production (static dist/) or development (Vite middleware)
   const distPath = path.join(process.cwd(), 'dist');
