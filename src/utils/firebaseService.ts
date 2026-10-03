@@ -495,7 +495,11 @@ export async function pushDatabaseToMongo(
       break;
     }
 
-    const initJson = await initResp.json().catch(() => null);
+    let initJson = await initResp.json().catch(() => null);
+    if (!initJson) {
+      const txt = await initResp.text().catch(() => '');
+      if (txt) initJson = { error: txt };
+    }
     if (initJson && initJson.retryPost && initAttempt === 0) {
       continue;
     }
