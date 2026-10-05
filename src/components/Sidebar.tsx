@@ -600,6 +600,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </button>
 
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('transaksi_petani')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'transaksi_petani'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Activity
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'transaksi_petani' ? 'text-white' : 'text-teal-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Monitoring Transaksi</span>
+                </div>
+              </button>
+
               {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
                 <button
                   type="button"
