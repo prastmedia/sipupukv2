@@ -592,6 +592,8 @@ export const parseExcelTransaksiKartuTani = async (
     ['nama poktan', 'poktan', 'kelompok tani', 'nama kelompok tani'],
     ['gapoktan']
   );
+  const idxKodeDesa = findIdx(['kode desa', 'kode_desa', 'id desa']);
+  const idxDesa = findIdx(['nama desa', 'desa', 'kelurahan', 'nama kelurahan'], ['kode', 'id']);
   const idxNik = findIdx(['nik petani', 'nik', 'ktp', 'no ktp', 'nomor ktp', 'no. ktp']);
   const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani'], ['kelompok', 'poktan', 'kios']);
   const idxBulan = findIdx(['bulan', 'bln', 'month', 'periode', 'musim tanam', 'mt']);
@@ -684,11 +686,45 @@ export const parseExcelTransaksiKartuTani = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer (mengabaikan kode kios di kartu tani)
+      const rawKodeDesa =
+        idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
+      const rawDesa =
+        idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
+      const rawPoktan =
+        idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+
+      // Match against Master e-RDKK strictly by NIK + Poktan + Desa + Nama Pengecer (mengabaikan kode kios di kartu tani)
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
-        if (rawNamaKios) {
+        // Priority 1: Match on Kios PPTS + Poktan (if present) + Desa (if present)
+        if (rawNamaKios || rawPoktan || rawKodeDesa || rawDesa) {
+          const candidates = farmerMasters.filter((mr) => {
+            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
+            const matchDesa =
+              (!rawKodeDesa && !rawDesa) ||
+              (rawKodeDesa && mr.kodeDesa === rawKodeDesa) ||
+              (rawDesa && mr.kodeDesa?.toLowerCase().includes(rawDesa.toLowerCase()));
+            return matchKios && matchPoktan && matchDesa;
+          });
+          if (candidates.length >= 1) {
+            matchedMaster = candidates[0];
+          }
+        }
+        // Priority 2: Match on Kios PPTS + Poktan
+        if (!matchedMaster && (rawNamaKios || rawPoktan)) {
+          const candidates = farmerMasters.filter((mr) => {
+            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
+            return matchKios && matchPoktan;
+          });
+          if (candidates.length >= 1) {
+            matchedMaster = candidates[0];
+          }
+        }
+        // Priority 3: Match on Kios PPTS
+        if (!matchedMaster && rawNamaKios) {
           const candidates = farmerMasters.filter((mr) =>
             isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
           );
@@ -712,8 +748,19 @@ export const parseExcelTransaksiKartuTani = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const rawPoktan =
-        idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+      const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
+      const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
+      const resolvedPoktan =
+        rawPoktan ||
+        matchedMaster?.namaPoktan ||
+        resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
+          namaKios,
+          kodeKios,
+          kecamatan: rowKec || wilayahMaster?.kecamatan,
+          kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten,
+          desa: effectiveDesa,
+          kodeDesa: effectiveKodeDesa,
+        });
 
       results.push({
         id: `tkt-${baseTs}-${i}`,
@@ -721,7 +768,9 @@ export const parseExcelTransaksiKartuTani = async (
         kecamatan: rowKec || wilayahMaster?.kecamatan || 'Rawamerta',
         kodeKios,
         namaKios,
-        poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
+        desa: effectiveDesa,
+        kodeDesa: effectiveKodeDesa,
+        poktan: resolvedPoktan,
         nik: cleanNikDigits || nik,
         namaPetani: nama || wilayahMaster?.namaPetani || 'Petani',
         bulan,
@@ -843,6 +892,8 @@ export const parseExcelTransaksiIpubers = async (
     ],
     ['gapoktan']
   );
+  const idxKodeDesa = findIdx(['kode desa', 'kode_desa', 'id desa']);
+  const idxDesa = findIdx(['nama desa', 'desa', 'kelurahan', 'nama kelurahan'], ['kode', 'id']);
   const idxNik = findIdx(['nik petani', 'nik', 'ktp', 'no ktp', 'nomor ktp', 'no. ktp']);
   const idxNama = findIdx(['nama petani', 'nama lengkap', 'petani'], ['kelompok', 'poktan', 'kios']);
   const idxKomoditas = findIdx(['komoditas', 'komoditi', 'subsektor']);
@@ -941,11 +992,45 @@ export const parseExcelTransaksiIpubers = async (
           ? String(row[idxNamaKios]).trim()
           : '';
 
-      // Match against Master e-RDKK strictly by NIK + Nama Pengecer / Kios
+      const rawKodeDesa =
+        idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
+      const rawDesa =
+        idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
+      const rawPoktan =
+        idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+
+      // Match against Master e-RDKK strictly by NIK + Poktan + Desa + Nama Pengecer / Kios
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
       if (farmerMasters && farmerMasters.length > 0) {
-        if (rawNamaKios) {
+        // Priority 1: Match on Kios PPTS + Poktan (if present) + Desa (if present)
+        if (rawNamaKios || rawPoktan || rawKodeDesa || rawDesa) {
+          const candidates = farmerMasters.filter((mr) => {
+            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
+            const matchDesa =
+              (!rawKodeDesa && !rawDesa) ||
+              (rawKodeDesa && mr.kodeDesa === rawKodeDesa) ||
+              (rawDesa && mr.kodeDesa?.toLowerCase().includes(rawDesa.toLowerCase()));
+            return matchKios && matchPoktan && matchDesa;
+          });
+          if (candidates.length >= 1) {
+            matchedMaster = candidates[0];
+          }
+        }
+        // Priority 2: Match on Kios PPTS + Poktan
+        if (!matchedMaster && (rawNamaKios || rawPoktan)) {
+          const candidates = farmerMasters.filter((mr) => {
+            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
+            return matchKios && matchPoktan;
+          });
+          if (candidates.length >= 1) {
+            matchedMaster = candidates[0];
+          }
+        }
+        // Priority 3: Match on Kios PPTS
+        if (!matchedMaster && rawNamaKios) {
           const candidates = farmerMasters.filter((mr) =>
             isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
           );
@@ -968,8 +1053,19 @@ export const parseExcelTransaksiIpubers = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const rawPoktan =
-        idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+      const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
+      const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
+      const resolvedPoktan =
+        rawPoktan ||
+        matchedMaster?.namaPoktan ||
+        resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
+          namaKios,
+          kodeKios,
+          kecamatan: rowKec || wilayahMaster?.kecamatan,
+          kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten,
+          desa: effectiveDesa,
+          kodeDesa: effectiveKodeDesa,
+        });
 
       results.push({
         id: `tip-${baseTs}-${i}`,
@@ -978,7 +1074,9 @@ export const parseExcelTransaksiIpubers = async (
         noTransaksi,
         kodeKios,
         namaKios,
-        poktan: rawPoktan || matchedMaster?.namaPoktan || resolvePoktanName(cleanNikDigits || nik, nama, ''),
+        desa: effectiveDesa,
+        kodeDesa: effectiveKodeDesa,
+        poktan: resolvedPoktan,
         nik: cleanNikDigits || nik,
         namaPetani: nama || wilayahMaster?.namaPetani || 'Petani',
         komoditas:

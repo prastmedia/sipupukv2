@@ -14,6 +14,7 @@ import {
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa, aggregateCommodities, aggregateByWilayah } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import {
   exportRekap1TahunToExcel,
   exportRekapWilayahToExcel,
@@ -237,7 +238,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
     activeRecords.forEach((r) => {
       const namaPoktan = (r.namaPoktan || '').trim() || 'Tanpa Poktan';
-      const namaDesa = (r.kodeDesa || '').trim() || 'Desa Umum';
+      const rawKodeDesa = (r.kodeDesa || '').trim();
+      const namaDesa =
+        getResolvedNamaDesa(rawKodeDesa, r.kabupaten, r.kecamatan) || rawKodeDesa || 'Desa Umum';
       const namaKecamatan = (r.kecamatan || '').trim() || 'Kecamatan Umum';
       const namaKabupaten = (r.kabupaten || '').trim() || 'Kabupaten Umum';
 

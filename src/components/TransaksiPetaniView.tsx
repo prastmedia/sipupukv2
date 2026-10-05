@@ -191,7 +191,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
       }
 
       if (fPok) {
-        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          desa: r.desa,
+          kodeDesa: r.kodeDesa,
+        });
         if (resolvedPoktan.toLowerCase() !== fPok) return false;
       }
 
@@ -206,7 +213,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         ) {
           return true;
         }
-        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          desa: r.desa,
+          kodeDesa: r.kodeDesa,
+        });
         return resolvedPoktan.toLowerCase().includes(q);
       }
 
@@ -246,7 +260,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
       }
 
       if (fPok) {
-        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          desa: r.desa,
+          kodeDesa: r.kodeDesa,
+        });
         if (resolvedPoktan.toLowerCase() !== fPok) return false;
       }
 
@@ -263,7 +284,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         ) {
           return true;
         }
-        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords);
+        const resolvedPoktan = resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          desa: r.desa,
+          kodeDesa: r.kodeDesa,
+        });
         return resolvedPoktan.toLowerCase().includes(q);
       }
 
@@ -1046,7 +1074,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                         <td className="px-3 py-2.5 font-mono text-slate-600">{r.kodeKios}</td>
                         <td className="px-3 py-2.5 text-slate-900 font-bold">{resolveKiosName(r.kodeKios, r.namaKios)}</td>
                         <td className="px-3 py-2.5 font-bold text-slate-800">
-                          {resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords)}
+                          {resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+                            namaKios: r.namaKios,
+                            kodeKios: r.kodeKios,
+                            kecamatan: r.kecamatan,
+                            kabupaten: r.kabupaten,
+                            desa: r.desa,
+                            kodeDesa: r.kodeDesa,
+                          })}
                         </td>
                         <td className="px-3 py-2.5 font-mono font-bold text-slate-900">{r.nik}</td>
                         <td className="px-3 py-2.5 font-bold text-emerald-950">{r.namaPetani}</td>
@@ -1251,7 +1286,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                         <td className="px-3 py-2.5 font-mono text-slate-600">{r.kodeKios}</td>
                         <td className="px-3 py-2.5 text-slate-900 font-bold">{resolveKiosName(r.kodeKios, r.namaKios)}</td>
                         <td className="px-3 py-2.5 font-bold text-slate-800">
-                          {resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords)}
+                          {resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+                            namaKios: r.namaKios,
+                            kodeKios: r.kodeKios,
+                            kecamatan: r.kecamatan,
+                            kabupaten: r.kabupaten,
+                            desa: r.desa,
+                            kodeDesa: r.kodeDesa,
+                          })}
                         </td>
                         <td className="px-3 py-2.5 font-mono font-bold text-slate-900">{r.nik}</td>
                         <td className="px-3 py-2.5 font-bold text-emerald-950">{r.namaPetani}</td>

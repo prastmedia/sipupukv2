@@ -878,6 +878,46 @@ export interface MonitoringKiosExportRow {
   keterangan: string;
 }
 
+export interface MonitoringPoktanExportRow {
+  namaPoktan: string;
+  kodeDesa: string;
+  namaDesa: string;
+  namaPpts: string;
+  kodePpts: string;
+  kecamatan: string;
+  kabupaten: string;
+  periode: string;
+  jumlahPetani: number;
+  alokasiUrea: number;
+  alokasiNpk: number;
+  alokasiZa: number;
+  alokasiSp36: number;
+  alokasiOrganik: number;
+  alokasiOrganikCair: number;
+  alokasiNpkFormula: number;
+  totalAlokasi: number;
+  ktTotal: number;
+  ipTotal: number;
+  totalTebus: number;
+  tebusUrea: number;
+  tebusNpk: number;
+  tebusZa: number;
+  tebusSp36: number;
+  tebusOrganik: number;
+  tebusOrganikCair: number;
+  tebusNpkFormula: number;
+  sisaUrea: number;
+  sisaNpk: number;
+  sisaZa: number;
+  sisaSp36: number;
+  sisaOrganik: number;
+  sisaOrganikCair: number;
+  sisaNpkFormula: number;
+  sisaTotal: number;
+  persentasePenyerapan: number;
+  status: string;
+}
+
 export function exportMonitoringTransaksiToExcel(
   items: MonitoringExportRow[],
   fileName = 'Monitoring_Transaksi_Petani_vs_eRDKK.xlsx',
@@ -1046,6 +1086,98 @@ export function exportMonitoringTransaksiToExcel(
     XLSX.utils.book_append_sheet(workbook, wsKios, 'Detail Per Kios PPTS');
   }
 
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportMonitoringPoktanToExcel(
+  items: MonitoringPoktanExportRow[],
+  fileName = 'Rekapitulasi_Transaksi_Per_Kelompok_Tani.xlsx'
+) {
+  const headers = [
+    'No',
+    'Nama Kelompok Tani (Poktan)',
+    'Kode Desa',
+    'Nama Desa',
+    'Nama Pengecer / PPTS',
+    'Kode Kios PPTS',
+    'Kecamatan',
+    'Kabupaten',
+    'Periode Musim Tanam',
+    'Jumlah Petani (NIK)',
+    'Alokasi Urea (Kg)',
+    'Alokasi NPK (Kg)',
+    'Alokasi ZA (Kg)',
+    'Alokasi SP36 (Kg)',
+    'Alokasi Organik (Kg)',
+    'Alokasi Organik Cair (L)',
+    'Alokasi NPK Formula Khusus (Kg)',
+    'TOTAL ALOKASI (Kg)',
+    'Tebus Kartu Tani (Kg)',
+    'Tebus i-Pubers (Kg)',
+    'TOTAL REALISASI TEBUS (Kg)',
+    'Tebus Urea (Kg)',
+    'Tebus NPK (Kg)',
+    'Tebus ZA (Kg)',
+    'Tebus SP36 (Kg)',
+    'Tebus Organik (Kg)',
+    'Tebus Organik Cair (L)',
+    'Tebus NPK Formula Khusus (Kg)',
+    'Sisa Kuota Urea (Kg)',
+    'Sisa Kuota NPK (Kg)',
+    'Sisa Kuota ZA (Kg)',
+    'Sisa Kuota SP36 (Kg)',
+    'Sisa Kuota Organik (Kg)',
+    'Sisa Kuota Organik Cair (L)',
+    'Sisa Kuota NPK Formula Khusus (Kg)',
+    'TOTAL SISA ALOKASI (Kg)',
+    'Penyerapan (%)',
+    'Status Kuota',
+  ];
+
+  const rows = items.map((p, idx) => [
+    idx + 1,
+    p.namaPoktan,
+    p.kodeDesa || '-',
+    p.namaDesa || '-',
+    p.namaPpts || '-',
+    p.kodePpts || '-',
+    p.kecamatan || '-',
+    p.kabupaten || '-',
+    p.periode,
+    p.jumlahPetani,
+    p.alokasiUrea,
+    p.alokasiNpk,
+    p.alokasiZa,
+    p.alokasiSp36,
+    p.alokasiOrganik,
+    p.alokasiOrganikCair,
+    p.alokasiNpkFormula,
+    p.totalAlokasi,
+    p.ktTotal,
+    p.ipTotal,
+    p.totalTebus,
+    p.tebusUrea,
+    p.tebusNpk,
+    p.tebusZa,
+    p.tebusSp36,
+    p.tebusOrganik,
+    p.tebusOrganikCair,
+    p.tebusNpkFormula,
+    p.sisaUrea,
+    p.sisaNpk,
+    p.sisaZa,
+    p.sisaSp36,
+    p.sisaOrganik,
+    p.sisaOrganikCair,
+    p.sisaNpkFormula,
+    p.sisaTotal,
+    `${p.persentasePenyerapan.toFixed(1)}%`,
+    p.status,
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Poktan');
   XLSX.writeFile(workbook, fileName);
 }
 

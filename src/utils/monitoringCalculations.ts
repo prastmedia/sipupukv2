@@ -14,6 +14,7 @@ import {
   getBulanFromDate,
   getMusimTanamFromDate,
 } from './transaksiStorage';
+import { getResolvedNamaDesa, getPoktanCompositeKey, resolvePoktanName } from './poktanUtils';
 
 export interface FertilizerBreakdown {
   urea: number;
@@ -100,15 +101,18 @@ export interface FarmerKiosMonitoring {
  * ensuring each Kios Pengecer is monitored accurately and never mixed.
  */
 export interface FarmerMonitoringRow {
-  rowKey: string; // Composite key: "${ktp}::${kiosKey}"
+  rowKey: string; // Composite key: "${ktp}::${poktanKey}::${kiosKey}"
   ktp: string;
   namaPetani: string;
   kiosKey: string;
-  namaKios: string;
-  kodeKios: string;
-  namaPoktan: string;
+  namaKios: string; // nama PPTS
+  kodeKios: string; // kode PPTS
+  namaPoktan: string; // Nama Kelompok Tani (Poktan)
+  kodeDesa: string; // Kode Desa resmi
+  namaDesa: string; // Nama Desa (hasil lookup dari Kode Desa)
+  poktanKey: string; // Composite key poktan (Poktan + Desa + PPTS + Kec)
   gapoktan: string;
-  desa: string;
+  desa: string; // Label Desa terformat lengkap
   kecamatan: string;
   kabupaten: string;
   // Metadata Registrasi e-RDKK & Multi-Kios untuk NIK ini
@@ -292,7 +296,7 @@ function createInitialMonthlyMap(): Map<string, MonthlyMonitoringBreakdown> {
 }
 
 interface CompositeIdentityBucket {
-  rowKey: string; // "${ktp}::${kiosKey}"
+  rowKey: string; // "${ktp}::${poktanKey}::${kiosKey}"
   ktp: string;
   namaPetani: string;
   kiosKey: string;
@@ -300,11 +304,13 @@ interface CompositeIdentityBucket {
   namaKios: string;
   kabupaten: string;
   kecamatan: string;
+  namaPoktan: string;
+  kodeDesa: string;
+  namaDesa: string;
+  poktanKey: string;
   isRegisteredInErdkk: boolean;
   erdkkRecordCount: number;
-  poktanSet: Set<string>;
   gapoktanSet: Set<string>;
-  desaSet: Set<string>;
   komoditasSet: Set<string>;
   luasLahanMT1: number;
   luasLahanMT2: number;
@@ -364,6 +370,7 @@ export function computeKecamatanMonitoringData(
       poktan?: string;
       gapoktan?: string;
       desa?: string;
+      kodeDesa?: string;
     }
   ): CompositeIdentityBucket => {
     const cleanNik = cleanNikFast(nikRaw);
@@ -382,39 +389,117 @@ export function computeKecamatanMonitoringData(
       'Rawamerta';
     const effectiveKecKey = cleanKecamatanKey(effectiveKec);
 
-    // 1. Check exact composite key match ("NIK::KEC::NAME:nama_pengecer")
-    const directRowKey = `${cleanNik}::${effectiveKecKey}::${candidateKiosKey}`;
+    const cleanPoktan = (meta.poktan || '').trim() || (fallbackBucket?.namaPoktan || 'Tanpa Poktan');
+    const rawKodeDesa = (meta.kodeDesa || meta.desa || '').trim() || (fallbackBucket?.kodeDesa || '-');
+    const resolvedNamaDesa = getResolvedNamaDesa(
+      rawKodeDesa,
+      meta.kabupaten || fallbackBucket?.kabupaten || selectedKabupaten,
+      effectiveKec
+    );
+
+    const cleanPoktanKey = cleanPoktan.toLowerCase();
+    const cleanDesaKey = resolvedNamaDesa.toLowerCase();
+    const poktanKey = getPoktanCompositeKey(cleanPoktan, resolvedNamaDesa, resolvedNama, effectiveKec);
+
+    // 1. Check exact composite key match ("NIK::POKTAN::DESA::KIOS::KEC")
+    const directRowKey = `${cleanNik}::${cleanPoktanKey}::${cleanDesaKey}::${candidateKiosKey}::${effectiveKecKey}`;
     const directMatch = identityMap.get(directRowKey);
     if (directMatch) {
       if (directMatch.kodeKios === '-' && cleanKode) directMatch.kodeKios = cleanKode;
       if (isErdkk) directMatch.isRegisteredInErdkk = true;
+      if (meta.namaPetani && (!directMatch.namaPetani || directMatch.namaPetani === '-' || directMatch.namaPetani === 'Petani')) {
+        directMatch.namaPetani = meta.namaPetani;
+      }
       return directMatch;
     }
 
-    // 2. Check matching bucket within the same NIK and same Kecamatan via isSameKios
-    const matchingBuckets = existingListForNik.filter(
-      (b) =>
-        cleanKecamatanKey(b.kecamatan) === effectiveKecKey &&
-        isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)
-    );
-    if (matchingBuckets.length === 1) {
-      const b = matchingBuckets[0];
-      if (b.kodeKios === '-' && cleanKode) b.kodeKios = cleanKode;
-      if (isErdkk) b.isRegisteredInErdkk = true;
-      return b;
+    // 2. If incoming transaction (!isErdkk), match against existing registered e-RDKK bucket for this NIK:
+    if (!isErdkk && existingListForNik.length > 0) {
+      const hasSpecificPoktan =
+        cleanPoktan &&
+        cleanPoktan !== 'Tanpa Poktan' &&
+        cleanPoktan !== '-' &&
+        cleanPoktan !== 'Poktan Umum';
+      const hasSpecificDesa = resolvedNamaDesa && resolvedNamaDesa !== '-';
+
+      // 2a. Match on ALL 4 attributes: (Poktan + Desa + Kios PPTS + Kecamatan)
+      if (hasSpecificPoktan && hasSpecificDesa) {
+        const matchAll = existingListForNik.find(
+          (b) =>
+            b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+            (b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa)) &&
+            isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama) &&
+            cleanKecamatanKey(b.kecamatan) === effectiveKecKey
+        );
+        if (matchAll) {
+          if (matchAll.kodeKios === '-' && cleanKode) matchAll.kodeKios = cleanKode;
+          return matchAll;
+        }
+      }
+
+      // 2b. Match on (Poktan + Kios PPTS + Kecamatan)
+      if (hasSpecificPoktan) {
+        const matchPoktanKios = existingListForNik.find(
+          (b) =>
+            b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+            isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama) &&
+            cleanKecamatanKey(b.kecamatan) === effectiveKecKey
+        );
+        if (matchPoktanKios) {
+          if (matchPoktanKios.kodeKios === '-' && cleanKode) matchPoktanKios.kodeKios = cleanKode;
+          return matchPoktanKios;
+        }
+
+        // 2c. Match on (Poktan + Desa)
+        if (hasSpecificDesa) {
+          const matchPoktanDesa = existingListForNik.find(
+            (b) =>
+              b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+              (b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa))
+          );
+          if (matchPoktanDesa) {
+            if (matchPoktanDesa.kodeKios === '-' && cleanKode) matchPoktanDesa.kodeKios = cleanKode;
+            return matchPoktanDesa;
+          }
+        }
+
+        // 2d. Match on Poktan alone if unique or matches
+        const matchPoktanOnly = existingListForNik.find(
+          (b) => b.namaPoktan.toLowerCase() === cleanPoktanKey
+        );
+        if (matchPoktanOnly) {
+          if (matchPoktanOnly.kodeKios === '-' && cleanKode) matchPoktanOnly.kodeKios = cleanKode;
+          return matchPoktanOnly;
+        }
+      }
+
+      // 2e. Match on (Kios PPTS + Kecamatan)
+      const kioskMatch = existingListForNik.find(
+        (b) =>
+          cleanKecamatanKey(b.kecamatan) === effectiveKecKey &&
+          isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama)
+      );
+      if (kioskMatch) {
+        if (kioskMatch.kodeKios === '-' && cleanKode) kioskMatch.kodeKios = cleanKode;
+        return kioskMatch;
+      }
+
+      // 2f. If candidateKiosKey is DEFAULT_KIOS and farmer has exactly 1 bucket
+      if (candidateKiosKey === 'DEFAULT_KIOS' && existingListForNik.length === 1) {
+        return existingListForNik[0];
+      }
+
+      // 2g. If farmer has exactly 1 bucket in e-RDKK, attribute transaction to it
+      if (existingListForNik.length === 1) {
+        return existingListForNik[0];
+      }
     }
 
-    // 3. Only if incoming transaction has NO Kios Name and NO Kios Code at all ('DEFAULT_KIOS')
-    //    and this NIK has exactly 1 registered e-RDKK Kios in this kecamatan
-    const existingInSameKec = existingListForNik.filter(
+    // 3. Otherwise create a NEW distinct segregated bucket:
+    const fallbackInSameKec = existingListForNik.find(
       (b) => cleanKecamatanKey(b.kecamatan) === effectiveKecKey
-    );
-    if (!isErdkk && candidateKiosKey === 'DEFAULT_KIOS' && existingInSameKec.length === 1) {
-      return existingInSameKec[0];
-    }
+    ) || fallbackBucket;
 
-    // 4. Otherwise create a NEW distinct (NIK/KTP + Kecamatan + Nama Kios) identity bucket!
-    const fallbackInSameKec = existingInSameKec[0] || fallbackBucket;
     const newBucket: CompositeIdentityBucket = {
       rowKey: directRowKey,
       ktp: cleanNik,
@@ -432,11 +517,13 @@ export function computeKecamatanMonitoringData(
         selectedKabupaten ||
         'Kabupaten Karawang',
       kecamatan: effectiveKec,
+      namaPoktan: cleanPoktan,
+      kodeDesa: rawKodeDesa,
+      namaDesa: resolvedNamaDesa,
+      poktanKey,
       isRegisteredInErdkk: isErdkk,
       erdkkRecordCount: 0,
-      poktanSet: new Set<string>(),
       gapoktanSet: new Set<string>(),
-      desaSet: new Set<string>(),
       komoditasSet: new Set<string>(),
       luasLahanMT1: 0,
       luasLahanMT2: 0,
@@ -449,9 +536,7 @@ export function computeKecamatanMonitoringData(
       ipTransactions: [],
     };
 
-    if (meta.poktan && meta.poktan !== '-') newBucket.poktanSet.add(meta.poktan.trim());
     if (meta.gapoktan && meta.gapoktan !== '-') newBucket.gapoktanSet.add(meta.gapoktan.trim());
-    if (meta.desa && meta.desa !== '-') newBucket.desaSet.add(meta.desa.trim());
 
     identityMap.set(directRowKey, newBucket);
     if (existingListForNik.length === 0) {
@@ -464,8 +549,8 @@ export function computeKecamatanMonitoringData(
   };
 
   // ============================================================================
-  // STEP 1: Hitung Alokasi Petani (Akumulasi e-RDKK berdasarkan NIK + Nama Pengecer)
-  //         Abaikan Nama Petani sebagai acuan pengelompokan!
+  // STEP 1: Hitung Alokasi Petani (Akumulasi e-RDKK per NIK + Poktan + Desa + PPTS + Kec)
+  //         Setiap Poktan dihitung terpisah dan tidak tercampur!
   // ============================================================================
   for (let i = 0; i < sourceRecords.length; i++) {
     const r = sourceRecords[i];
@@ -487,15 +572,14 @@ export function computeKecamatanMonitoringData(
       poktan: r.namaPoktan,
       gapoktan: r.gapoktan,
       desa: r.kodeDesa,
+      kodeDesa: r.kodeDesa,
     });
 
     bucket.erdkkRecordCount++;
     if (r.namaPetani && (!bucket.namaPetani || bucket.namaPetani === '-')) {
       bucket.namaPetani = r.namaPetani;
     }
-    if (r.namaPoktan) bucket.poktanSet.add(r.namaPoktan.trim());
     if (r.gapoktan) bucket.gapoktanSet.add(r.gapoktan.trim());
-    if (r.kodeDesa) bucket.desaSet.add(r.kodeDesa.trim());
     if (r.komoditasMT1) bucket.komoditasSet.add(r.komoditasMT1.trim());
     if (r.komoditasMT2) bucket.komoditasSet.add(r.komoditasMT2.trim());
     if (r.komoditasMT3) bucket.komoditasSet.add(r.komoditasMT3.trim());
@@ -559,11 +643,24 @@ export function computeKecamatanMonitoringData(
     }
 
     // Kode kios kartu tani diabaikan; gunakan acuan NIK/KTP + Nama Kios secara lengkap
+    const effectivePoktan =
+      kt.poktan && kt.poktan !== '-' && kt.poktan !== 'Poktan Umum'
+        ? kt.poktan
+        : resolvePoktanName(txNik, kt.namaPetani, kt.poktan, sourceRecords, {
+            namaKios: kt.namaKios,
+            kecamatan: kt.kecamatan || selectedKecamatan,
+            kabupaten: kt.kabupaten || selectedKabupaten,
+            desa: kt.desa,
+            kodeDesa: kt.kodeDesa,
+          });
+
     const bucket = getOrCreateIdentityBucket(txNik, undefined, kt.namaKios, false, {
       namaPetani: kt.namaPetani,
       kabupaten: kt.kabupaten,
       kecamatan: kt.kecamatan || selectedKecamatan,
-      poktan: kt.poktan,
+      poktan: effectivePoktan,
+      desa: kt.desa || kt.kodeDesa,
+      kodeDesa: kt.kodeDesa,
     });
 
     bucket.ktTransactions.push(kt);
@@ -607,11 +704,25 @@ export function computeKecamatanMonitoringData(
       }
     }
 
+    const effectivePoktan =
+      ip.poktan && ip.poktan !== '-' && ip.poktan !== 'Poktan Umum'
+        ? ip.poktan
+        : resolvePoktanName(txNik, ip.namaPetani, ip.poktan, sourceRecords, {
+            namaKios: ip.namaKios,
+            kodeKios: ip.kodeKios,
+            kecamatan: ip.kecamatan || selectedKecamatan,
+            kabupaten: ip.kabupaten || selectedKabupaten,
+            desa: ip.desa,
+            kodeDesa: ip.kodeDesa,
+          });
+
     const bucket = getOrCreateIdentityBucket(txNik, ip.kodeKios, ip.namaKios, false, {
       namaPetani: ip.namaPetani,
       kabupaten: ip.kabupaten,
       kecamatan: ip.kecamatan || selectedKecamatan,
-      poktan: ip.poktan,
+      poktan: effectivePoktan,
+      desa: ip.desa || ip.kodeDesa,
+      kodeDesa: ip.kodeDesa,
     });
 
     if (ip.komoditas && ip.komoditas !== '-') {
@@ -719,8 +830,8 @@ export function computeKecamatanMonitoringData(
       namaKios: b.namaKios,
       isRegisteredInErdkk: b.isRegisteredInErdkk,
       erdkkRecordCount: b.erdkkRecordCount,
-      poktanList: Array.from(b.poktanSet),
-      desaList: Array.from(b.desaSet),
+      poktanList: [b.namaPoktan],
+      desaList: [b.namaDesa || b.kodeDesa],
       komoditasList: Array.from(b.komoditasSet),
       luasLahanMT1: b.luasLahanMT1,
       luasLahanMT2: b.luasLahanMT2,
@@ -767,7 +878,7 @@ export function computeKecamatanMonitoringData(
     }
   }
 
-  // Build final FarmerMonitoringRow[] where EACH (NIK + Nama Pengecer) is its own independent row
+  // Build final FarmerMonitoringRow[] where EACH (NIK + Poktan + Desa + PPTS + Kec) is its own independent row
   const rows: FarmerMonitoringRow[] = [];
 
   for (const b of identityMap.values()) {
@@ -784,6 +895,15 @@ export function computeKecamatanMonitoringData(
       (s) => !s.isRegisteredInErdkk && (s.ktTransactions.length > 0 || s.ipTransactions.length > 0)
     );
 
+    const desaFormatted =
+      b.namaDesa && b.namaDesa !== '-'
+        ? b.kodeDesa && b.kodeDesa !== '-' && b.kodeDesa !== b.namaDesa
+          ? `${b.namaDesa} (${b.kodeDesa})`
+          : b.namaDesa
+        : b.kodeDesa && b.kodeDesa !== '-'
+        ? b.kodeDesa
+        : '-';
+
     rows.push({
       rowKey: b.rowKey,
       ktp: b.ktp,
@@ -791,9 +911,12 @@ export function computeKecamatanMonitoringData(
       kiosKey: b.kiosKey,
       namaKios: b.namaKios,
       kodeKios: b.kodeKios,
-      namaPoktan: Array.from(b.poktanSet).join(', ') || '-',
+      namaPoktan: b.namaPoktan || '-',
+      kodeDesa: b.kodeDesa || '-',
+      namaDesa: b.namaDesa || '-',
+      desa: desaFormatted,
+      poktanKey: b.poktanKey,
       gapoktan: Array.from(b.gapoktanSet).join(', ') || '-',
-      desa: Array.from(b.desaSet).join(', ') || '-',
       kecamatan: b.kecamatan,
       kabupaten: b.kabupaten,
       isRegisteredInErdkk: b.isRegisteredInErdkk,

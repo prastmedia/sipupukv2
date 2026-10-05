@@ -4,6 +4,8 @@ export interface TransaksiKartuTani {
   kecamatan: string;
   kodeKios: string;
   namaKios: string;
+  desa?: string;
+  kodeDesa?: string;
   poktan?: string;
   nik: string;
   namaPetani: string;
@@ -27,6 +29,8 @@ export interface TransaksiIpubers {
   noTransaksi: string;
   kodeKios: string;
   namaKios: string;
+  desa?: string;
+  kodeDesa?: string;
   poktan: string;
   nik: string;
   namaPetani: string;

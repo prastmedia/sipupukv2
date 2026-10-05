@@ -23,8 +23,10 @@ import { isSameKios } from '../utils/kiosUtils';
 import { resolvePoktanName } from '../utils/poktanUtils';
 import {
   exportMonitoringTransaksiToExcel,
+  exportMonitoringPoktanToExcel,
   MonitoringExportRow,
   MonitoringKiosExportRow,
+  MonitoringPoktanExportRow,
 } from '../utils/excelHandler';
 import {
   computeKecamatanMonitoringData,
@@ -34,6 +36,7 @@ import {
   sumBreakdowns,
   diffBreakdowns,
   checkExceeded,
+  finalizeBreakdownTotal,
 } from '../utils/monitoringCalculations';
 import { ModalDetailMonitoringKios } from './ModalDetailMonitoringKios';
 import { BULAN_LIST, getMusimTanamFromDate } from '../utils/transaksiStorage';
@@ -67,9 +70,18 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [multiKiosFilter, setMultiKiosFilter] = useState<MultiKiosFilter>('all');
   const [filterKios, setFilterKios] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
+  const [monitoringViewMode, setMonitoringViewMode] = useState<'per_petani' | 'rekap_poktan'>('per_petani');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
+
+  // Sorting & pagination state specifically for Tabel Rekap Kelompok Tani
+  const [sortPoktanField, setSortPoktanField] = useState<
+    'namaPoktan' | 'namaDesa' | 'namaPpts' | 'farmerCount' | 'alokasi' | 'kt' | 'ip' | 'tebus' | 'sisa' | 'status'
+  >('namaPoktan');
+  const [sortPoktanAsc, setSortPoktanAsc] = useState<boolean>(true);
+  const [currentPoktanPage, setCurrentPoktanPage] = useState<number>(1);
+  const poktanPageSize = 12;
 
   // Selected farmer & initial Kios key for detail modal
   const [detailFarmerState, setDetailFarmerState] = useState<{
@@ -77,7 +89,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     initialKiosKey: string;
   } | null>(null);
 
-  // Compute Monitoring Rows where each row = Composite Identity (NIK/KTP + Nama Pengecer)
+  // Compute Monitoring Rows where each row = Composite Identity (NIK + Poktan + Desa + PPTS + Kecamatan)
   const monitoringData: FarmerMonitoringRow[] = useMemo(() => {
     return computeKecamatanMonitoringData(
       farmers,
@@ -95,36 +107,6 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     selectedKabupaten,
     selectedKecamatan,
   ]);
-
-  // Distinct Kios Pengecer (PPTS) & Poktan options for filters
-  const { kiosOptions, poktanOptions } = useMemo(() => {
-    const kiosMap = new Map<string, string>();
-    const poktanSet = new Set<string>();
-
-    for (let i = 0; i < monitoringData.length; i++) {
-      const r = monitoringData[i];
-      if (r.namaPoktan && r.namaPoktan !== '-') {
-        r.namaPoktan.split(',').forEach((p) => {
-          const cleanP = p.trim();
-          if (cleanP) poktanSet.add(cleanP);
-        });
-      }
-      if (r.kiosKey && (r.namaKios !== '-' || r.kodeKios !== '-')) {
-        const label =
-          r.kodeKios && r.kodeKios !== '-'
-            ? `${r.namaKios} — Kode: ${r.kodeKios}`
-            : `${r.namaKios} (Tanpa Kode)`;
-        if (!kiosMap.has(r.kiosKey)) {
-          kiosMap.set(r.kiosKey, label);
-        }
-      }
-    }
-
-    return {
-      kiosOptions: Array.from(kiosMap.entries()).sort((a, b) => a[1].localeCompare(b[1])),
-      poktanOptions: Array.from(poktanSet).sort((a, b) => a.localeCompare(b)),
-    };
-  }, [monitoringData]);
 
   // Helper to get active metrics for a (NIK + Nama Pengecer) row respecting selectedBulan & selectedMT
   const getActiveRowMetrics = (row: FarmerMonitoringRow) => {
@@ -263,6 +245,198 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     };
   };
 
+  // Aggregated summaries per Kelompok Tani (Poktan) segregated strictly by (Nama Poktan + Nama Desa + Nama PPTS + Kecamatan)
+  const poktanSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        namaPoktan: string;
+        namaDesa: string;
+        kodeDesa: string;
+        namaPpts: string;
+        kodePpts: string;
+        kecamatan: string;
+        kabupaten: string;
+        label: string;
+        farmerCount: number;
+        uniqueNiks: Set<string>;
+        alokasi: FertilizerBreakdown;
+        kt: FertilizerBreakdown;
+        ip: FertilizerBreakdown;
+        tebus: FertilizerBreakdown;
+        sisa: FertilizerBreakdown;
+        status: 'MELEBIHI' | 'SESUAI' | 'BELUM_TEBUS';
+        exceededList: string[];
+      }
+    >();
+
+    for (let i = 0; i < monitoringData.length; i++) {
+      const r = monitoringData[i];
+      const p = (r.namaPoktan || '').trim();
+      if (!p || p === '-') continue;
+
+      const pKey = r.poktanKey || `${p}::${r.namaDesa}::${r.namaKios}::${r.kecamatan}`.toLowerCase();
+      let item = map.get(pKey);
+      if (!item) {
+        const desaLabel = r.namaDesa && r.namaDesa !== '-' ? `Desa ${r.namaDesa}` : `Desa ${r.desa}`;
+        const pptsLabel = r.namaKios && r.namaKios !== '-' ? `PPTS: ${r.namaKios}` : '';
+        const labelParts = [p, desaLabel, pptsLabel].filter(Boolean);
+        item = {
+          key: pKey,
+          namaPoktan: p,
+          namaDesa: r.namaDesa || r.desa,
+          kodeDesa: r.kodeDesa || '',
+          namaPpts: r.namaKios,
+          kodePpts: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          label: labelParts.join(' • '),
+          farmerCount: 0,
+          uniqueNiks: new Set<string>(),
+          alokasi: createEmptyBreakdown(),
+          kt: createEmptyBreakdown(),
+          ip: createEmptyBreakdown(),
+          tebus: createEmptyBreakdown(),
+          sisa: createEmptyBreakdown(),
+          status: 'BELUM_TEBUS',
+          exceededList: [],
+        };
+        map.set(pKey, item);
+      }
+
+      item.farmerCount++;
+      item.uniqueNiks.add(r.ktp);
+
+      const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
+      item.alokasi = sumBreakdowns(item.alokasi, alok);
+      item.kt = sumBreakdowns(item.kt, kt);
+      item.ip = sumBreakdowns(item.ip, ip);
+      item.tebus = sumBreakdowns(item.tebus, tebus);
+      item.sisa = sumBreakdowns(item.sisa, sisa);
+    }
+
+    for (const item of map.values()) {
+      finalizeBreakdownTotal(item.alokasi);
+      finalizeBreakdownTotal(item.kt);
+      finalizeBreakdownTotal(item.ip);
+      finalizeBreakdownTotal(item.tebus);
+      finalizeBreakdownTotal(item.sisa);
+      const chk = checkExceeded(item.alokasi, item.tebus);
+      item.status = chk.status;
+      item.exceededList = chk.exceededList;
+    }
+
+    return map;
+  }, [monitoringData, selectedMT, selectedBulan]);
+
+  // Distinct Kios Pengecer (PPTS) & Poktan options for filters
+  const { kiosOptions, poktanOptions } = useMemo(() => {
+    const kiosMap = new Map<string, string>();
+
+    for (let i = 0; i < monitoringData.length; i++) {
+      const r = monitoringData[i];
+      if (r.kiosKey && (r.namaKios !== '-' || r.kodeKios !== '-')) {
+        const label =
+          r.kodeKios && r.kodeKios !== '-'
+            ? `${r.namaKios} — Kode: ${r.kodeKios}`
+            : `${r.namaKios} (Tanpa Kode)`;
+        if (!kiosMap.has(r.kiosKey)) {
+          kiosMap.set(r.kiosKey, label);
+        }
+      }
+    }
+
+    const pOptions = Array.from(poktanSummaries.values())
+      .map((p) => ({
+        key: p.key,
+        namaPoktan: p.namaPoktan,
+        namaDesa: p.namaDesa,
+        kodeDesa: p.kodeDesa,
+        namaPpts: p.namaPpts,
+        kodePpts: p.kodePpts,
+        kecamatan: p.kecamatan,
+        label: `${p.namaPoktan} — Desa ${p.namaDesa}${p.kodeDesa && p.kodeDesa !== '-' ? ` (${p.kodeDesa})` : ''} — PPTS: ${p.namaPpts} — Kec. ${p.kecamatan} (${p.uniqueNiks.size} Petani)`,
+        shortLabel: `${p.namaPoktan} (${p.namaDesa} - ${p.namaPpts})`,
+        farmerCount: p.uniqueNiks.size,
+      }))
+      .sort((a, b) => a.namaPoktan.localeCompare(b.namaPoktan));
+
+    return {
+      kiosOptions: Array.from(kiosMap.entries()).sort((a, b) => a[1].localeCompare(b[1])),
+      poktanOptions: pOptions,
+    };
+  }, [monitoringData, poktanSummaries]);
+
+  // Selected Poktan Object if filterPoktan is active
+  const selectedPoktanObj = useMemo(() => {
+    if (!filterPoktan) return null;
+    return poktanSummaries.get(filterPoktan) || null;
+  }, [filterPoktan, poktanSummaries]);
+
+  // Filtered & Sorted Poktan summaries for the Tabel Rekap Poktan view
+  const filteredPoktanSummaries = useMemo(() => {
+    let list = Array.from(poktanSummaries.values());
+
+    if (filterPoktan) {
+      list = list.filter((p) => p.key === filterPoktan);
+    }
+
+    if (filterKios) {
+      list = list.filter((p) => {
+        return monitoringData.some(
+          (m) => (m.poktanKey === p.key || m.namaPoktan === p.namaPoktan) && m.kiosKey === filterKios
+        );
+      });
+    }
+
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      list = list.filter(
+        (p) =>
+          p.namaPoktan.toLowerCase().includes(q) ||
+          p.namaDesa.toLowerCase().includes(q) ||
+          p.kodeDesa.toLowerCase().includes(q) ||
+          p.namaPpts.toLowerCase().includes(q) ||
+          p.kodePpts.toLowerCase().includes(q) ||
+          p.kecamatan.toLowerCase().includes(q)
+      );
+    }
+
+    if (selectedStatus !== 'all') {
+      if (selectedStatus === 'melebihi') list = list.filter((p) => p.status === 'MELEBIHI');
+      else if (selectedStatus === 'sesuai') list = list.filter((p) => p.status === 'SESUAI');
+      else if (selectedStatus === 'belum_tebus') list = list.filter((p) => p.status === 'BELUM_TEBUS');
+    }
+
+    // Sort
+    list.sort((a, b) => {
+      let diff = 0;
+      if (sortPoktanField === 'namaPoktan') diff = a.namaPoktan.localeCompare(b.namaPoktan);
+      else if (sortPoktanField === 'namaDesa') diff = a.namaDesa.localeCompare(b.namaDesa);
+      else if (sortPoktanField === 'namaPpts') diff = a.namaPpts.localeCompare(b.namaPpts);
+      else if (sortPoktanField === 'farmerCount') diff = a.uniqueNiks.size - b.uniqueNiks.size;
+      else if (sortPoktanField === 'alokasi') diff = a.alokasi.total - b.alokasi.total;
+      else if (sortPoktanField === 'kt') diff = a.kt.total - b.kt.total;
+      else if (sortPoktanField === 'ip') diff = a.ip.total - b.ip.total;
+      else if (sortPoktanField === 'tebus') diff = a.tebus.total - b.tebus.total;
+      else if (sortPoktanField === 'sisa') diff = a.sisa.total - b.sisa.total;
+      else if (sortPoktanField === 'status') diff = a.status.localeCompare(b.status);
+      return sortPoktanAsc ? diff : -diff;
+    });
+
+    return list;
+  }, [
+    poktanSummaries,
+    filterPoktan,
+    filterKios,
+    searchTerm,
+    selectedStatus,
+    sortPoktanField,
+    sortPoktanAsc,
+    monitoringData,
+  ]);
+
   // Overall Kecamatan KPI and 7-Fertilizer Summary
   const overallStats = useMemo(() => {
     let overCountMT1 = 0;
@@ -347,7 +521,16 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       if (selectedStatus === 'sesuai' && status !== 'SESUAI') return false;
       if (selectedStatus === 'belum_tebus' && status !== 'BELUM_TEBUS') return false;
 
-      if (filterPoktan && !row.namaPoktan.includes(filterPoktan)) return false;
+      if (filterPoktan) {
+        const pObj = poktanSummaries.get(filterPoktan);
+        const match =
+          row.poktanKey === filterPoktan ||
+          (pObj &&
+            row.namaPoktan.toLowerCase() === pObj.namaPoktan.toLowerCase() &&
+            (row.namaDesa.toLowerCase() === pObj.namaDesa.toLowerCase() || row.kodeDesa === pObj.kodeDesa) &&
+            row.namaKios.toLowerCase() === pObj.namaPpts.toLowerCase());
+        if (!match) return false;
+      }
 
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase().trim();
@@ -455,6 +638,34 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     const start = (currentPage - 1) * pageSize;
     return sortedRows.slice(start, start + pageSize);
   }, [sortedRows, currentPage, pageSize]);
+
+  // Pagination & Sorting for Poktan Summary Table
+  const totalPoktanPages = Math.ceil(filteredPoktanSummaries.length / poktanPageSize) || 1;
+  const paginatedPoktanSummaries = useMemo(() => {
+    const start = (currentPoktanPage - 1) * poktanPageSize;
+    return filteredPoktanSummaries.slice(start, start + poktanPageSize);
+  }, [filteredPoktanSummaries, currentPoktanPage, poktanPageSize]);
+
+  const handleSortPoktan = (field: typeof sortPoktanField) => {
+    if (sortPoktanField === field) {
+      setSortPoktanAsc(!sortPoktanAsc);
+    } else {
+      setSortPoktanField(field);
+      setSortPoktanAsc(true);
+    }
+    setCurrentPoktanPage(1);
+  };
+
+  const renderSortPoktanIcon = (field: typeof sortPoktanField) => {
+    if (sortPoktanField !== field) {
+      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 inline ml-1" />;
+    }
+    return sortPoktanAsc ? (
+      <ArrowUp className="w-3.5 h-3.5 text-teal-400 inline ml-1" />
+    ) : (
+      <ArrowDown className="w-3.5 h-3.5 text-teal-400 inline ml-1" />
+    );
+  };
 
   // Active MT Label
   const getMTLabel = (mt: MusimTanamFilter) => {
@@ -632,6 +843,66 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       rowsToExport,
       `Monitoring_NIK_Pengecer_Kec_${selectedKecamatan}_${selectedBulan || selectedMT}.xlsx`,
       kiosRowsToExport
+    );
+  };
+
+  const handleExportPoktanExcel = () => {
+    const listToExport: MonitoringPoktanExportRow[] = filteredPoktanSummaries.map((p) => {
+      const alok = p.alokasi;
+      const kt = p.kt;
+      const ip = p.ip;
+      const tebus = p.tebus;
+      const sisa = p.sisa;
+      const persentase = alok.total > 0 ? (tebus.total / alok.total) * 100 : 0;
+      return {
+        namaPoktan: p.namaPoktan,
+        kodeDesa: p.kodeDesa,
+        namaDesa: p.namaDesa,
+        namaPpts: p.namaPpts,
+        kodePpts: p.kodePpts,
+        kecamatan: p.kecamatan,
+        kabupaten: p.kabupaten,
+        periode: selectedBulan ? `Bulan ${selectedBulan}` : getMTLabel(selectedMT),
+        jumlahPetani: p.uniqueNiks.size,
+        alokasiUrea: alok.urea,
+        alokasiNpk: alok.npk,
+        alokasiZa: alok.za,
+        alokasiSp36: alok.sp36,
+        alokasiOrganik: alok.organik,
+        alokasiOrganikCair: alok.organikCair,
+        alokasiNpkFormula: alok.npkFormula,
+        totalAlokasi: alok.total,
+        ktTotal: kt.total,
+        ipTotal: ip.total,
+        totalTebus: tebus.total,
+        tebusUrea: tebus.urea,
+        tebusNpk: tebus.npk,
+        tebusZa: tebus.za,
+        tebusSp36: tebus.sp36,
+        tebusOrganik: tebus.organik,
+        tebusOrganikCair: tebus.organikCair,
+        tebusNpkFormula: tebus.npkFormula,
+        sisaUrea: sisa.urea,
+        sisaNpk: sisa.npk,
+        sisaZa: sisa.za,
+        sisaSp36: sisa.sp36,
+        sisaOrganik: sisa.organik,
+        sisaOrganikCair: sisa.organikCair,
+        sisaNpkFormula: sisa.npkFormula,
+        sisaTotal: sisa.total,
+        persentasePenyerapan: persentase,
+        status:
+          p.status === 'MELEBIHI'
+            ? 'MELEBIHI ALOKASI'
+            : p.status === 'SESUAI'
+            ? 'SESUAI ALOKASI'
+            : 'BELUM TEBUS',
+      };
+    });
+
+    exportMonitoringPoktanToExcel(
+      listToExport,
+      `Rekap_Per_Kelompok_Tani_Kec_${selectedKecamatan}_${selectedBulan || selectedMT}.xlsx`
     );
   };
 
@@ -937,12 +1208,60 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleExportExcel}
-              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs transition cursor-pointer"
+              className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs transition cursor-pointer"
+              title="Ekspor Rincian Petani per NIK dan Kios ke Excel"
             >
               <Download className="w-4 h-4" />
-              <span>Ekspor Monitoring Per (NIK + Pengecer) (.xlsx)</span>
+              <span>Ekspor Rincian Petani (.xlsx)</span>
+            </button>
+            <button
+              onClick={handleExportPoktanExcel}
+              className="px-3.5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs transition cursor-pointer"
+              title="Ekspor Rekapitulasi Per Kelompok Tani ke Excel"
+            >
+              <Download className="w-4 h-4" />
+              <span>Ekspor Rekap Per Poktan (.xlsx)</span>
             </button>
           </div>
+        </div>
+
+        {/* View Mode Toggle: Per Petani vs Rekapitulasi Per Kelompok Tani */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 bg-slate-100/90 rounded-2xl border border-slate-200">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <button
+              onClick={() => {
+                setMonitoringViewMode('per_petani');
+                setCurrentPage(1);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                monitoringViewMode === 'per_petani'
+                  ? 'bg-white text-emerald-950 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-4 h-4 text-emerald-600" />
+              <span>Tabel Rincian Petani &amp; Pengecer ({filteredRows.length})</span>
+            </button>
+            <button
+              onClick={() => {
+                setMonitoringViewMode('rekap_poktan');
+                setCurrentPoktanPage(1);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                monitoringViewMode === 'rekap_poktan'
+                  ? 'bg-white text-teal-950 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="w-4 h-4 text-teal-600" />
+              <span>Tabel Rekapitulasi Per Kelompok Tani ({filteredPoktanSummaries.length} Poktan)</span>
+            </button>
+          </div>
+          <span className="text-[11px] text-slate-500 px-2 font-medium shrink-0">
+            {monitoringViewMode === 'rekap_poktan'
+              ? 'Dipilah mengacu: NIK + Poktan + Desa (cek kode desa) + PPTS + Kec'
+              : 'Tampilan rincian identitas per (NIK + Poktan + Desa + PPTS)'}
+          </span>
         </div>
 
         {/* Musim Tanam Sub-tabs & Bulan Selector */}
@@ -1150,13 +1469,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               onChange={(e) => {
                 setFilterPoktan(e.target.value);
                 setCurrentPage(1);
+                setCurrentPoktanPage(1);
               }}
               className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
             >
               <option value="">Semua Kelompok Tani ({poktanOptions.length})</option>
               {poktanOptions.map((pok) => (
-                <option key={pok} value={pok}>
-                  {pok}
+                <option key={pok.key} value={pok.key}>
+                  {pok.label}
                 </option>
               ))}
             </select>
@@ -1180,6 +1500,11 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 Kios Terpilih: {kiosOptions.find(([k]) => k === filterKios)?.[1] || filterKios}
               </span>
             )}
+            {filterPoktan && selectedPoktanObj && (
+              <span className="ml-2 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-950 font-bold">
+                Poktan: {selectedPoktanObj.namaPoktan} ({selectedPoktanObj.namaDesa})
+              </span>
+            )}
           </div>
           {(selectedStatus !== 'all' ||
             multiKiosFilter !== 'all' ||
@@ -1198,6 +1523,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 setSelectedBulan('');
                 setSelectedMT('all');
                 setCurrentPage(1);
+                setCurrentPoktanPage(1);
               }}
               className="font-bold text-rose-600 hover:text-rose-700 underline cursor-pointer"
             >
@@ -1206,8 +1532,428 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           )}
         </div>
 
-        {/* Monitoring Main Table */}
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+        {/* Banner Informative untuk Kelompok Tani Terpilih */}
+        {selectedPoktanObj && (
+          <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-300 rounded-2xl p-4 sm:p-5 shadow-xs transition">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white uppercase tracking-wider">
+                    Kelompok Tani Terpilih
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
+                    Tersaring Akurat (NIK + Poktan + Desa + PPTS + Kec)
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-slate-900">
+                  {selectedPoktanObj.namaPoktan}
+                </h3>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+                  <span>
+                    Desa: <strong className="text-slate-900">{selectedPoktanObj.namaDesa}</strong>{' '}
+                    {selectedPoktanObj.kodeDesa && selectedPoktanObj.kodeDesa !== '-'
+                      ? `(Kode: ${selectedPoktanObj.kodeDesa})`
+                      : ''}
+                  </span>
+                  <span className="text-slate-300">&bull;</span>
+                  <span>
+                    PPTS / Kios: <strong className="text-slate-900">{selectedPoktanObj.namaPpts}</strong>{' '}
+                    {selectedPoktanObj.kodePpts && selectedPoktanObj.kodePpts !== '-'
+                      ? `(Kode: ${selectedPoktanObj.kodePpts})`
+                      : ''}
+                  </span>
+                  <span className="text-slate-300">&bull;</span>
+                  <span>
+                    Kecamatan: <strong className="text-slate-900">{selectedPoktanObj.kecamatan}</strong>
+                  </span>
+                  <span className="text-slate-300">&bull;</span>
+                  <span>
+                    Petani:{' '}
+                    <strong className="text-emerald-800 font-extrabold">
+                      {selectedPoktanObj.uniqueNiks.size} NIK
+                    </strong>{' '}
+                    ({selectedPoktanObj.farmerCount} Baris Identitas)
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setFilterPoktan('')}
+                  className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-xs cursor-pointer transition"
+                >
+                  Tampilkan Semua Poktan
+                </button>
+              </div>
+            </div>
+
+            {/* Quick 4-box metrics for selected poktan */}
+            <div className="mt-4 pt-3 border-t border-emerald-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="bg-white/80 rounded-xl p-2.5 border border-emerald-200">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+                  Total Alokasi
+                </span>
+                <div className="text-sm font-black text-emerald-950 mt-0.5">
+                  {formatKg(selectedPoktanObj.alokasi.total)} Kg
+                </div>
+                <div className="text-[10px] text-slate-500 truncate">
+                  Urea: {formatKg(selectedPoktanObj.alokasi.urea)} &bull; NPK: {formatKg(selectedPoktanObj.alokasi.npk)}
+                </div>
+              </div>
+              <div className="bg-white/80 rounded-xl p-2.5 border border-blue-200">
+                <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider">
+                  Tebus Kartu Tani
+                </span>
+                <div className="text-sm font-black text-blue-900 mt-0.5">
+                  {formatKg(selectedPoktanObj.kt.total)} Kg
+                </div>
+                <div className="text-[10px] text-blue-600 truncate">
+                  Urea: {formatKg(selectedPoktanObj.kt.urea)} &bull; NPK: {formatKg(selectedPoktanObj.kt.npk)}
+                </div>
+              </div>
+              <div className="bg-white/80 rounded-xl p-2.5 border border-teal-200">
+                <span className="text-[10px] text-teal-700 font-bold uppercase tracking-wider">
+                  Tebus i-Pubers
+                </span>
+                <div className="text-sm font-black text-teal-900 mt-0.5">
+                  {formatKg(selectedPoktanObj.ip.total)} Kg
+                </div>
+                <div className="text-[10px] text-teal-600 truncate">
+                  Urea: {formatKg(selectedPoktanObj.ip.urea)} &bull; NPK: {formatKg(selectedPoktanObj.ip.npk)}
+                </div>
+              </div>
+              <div className="bg-white/80 rounded-xl p-2.5 border border-amber-200">
+                <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider">
+                  Sisa Kuota Poktan
+                </span>
+                <div
+                  className={`text-sm font-black mt-0.5 ${
+                    selectedPoktanObj.sisa.total < 0 ? 'text-rose-700' : 'text-slate-900'
+                  }`}
+                >
+                  {formatKg(selectedPoktanObj.sisa.total)} Kg
+                </div>
+                <div className="text-[10px] text-slate-500 truncate">
+                  Sisa Urea: {formatKg(selectedPoktanObj.sisa.urea)} &bull; NPK: {formatKg(selectedPoktanObj.sisa.npk)}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Monitoring Main Table: View Mode Conditional */}
+        {monitoringViewMode === 'rekap_poktan' ? (
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
+                  <tr>
+                    <th className="p-3 text-center">No</th>
+                    <th
+                      onClick={() => handleSortPoktan('namaPoktan')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Kelompok Tani (Poktan) {renderSortPoktanIcon('namaPoktan')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('namaDesa')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Desa (Cek Kode Desa) {renderSortPoktanIcon('namaDesa')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('namaPpts')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      PPTS / Pengecer Resmi {renderSortPoktanIcon('namaPpts')}
+                    </th>
+                    <th className="p-3">Kecamatan</th>
+                    <th
+                      onClick={() => handleSortPoktan('farmerCount')}
+                      className="p-3 text-center cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Petani (NIK) {renderSortPoktanIcon('farmerCount')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('alokasi')}
+                      className="p-3 text-right bg-slate-900 text-emerald-300 cursor-pointer hover:bg-slate-950 transition"
+                    >
+                      Alokasi ({selectedBulan || (selectedMT !== 'all' ? selectedMT : '1 Thn')}){' '}
+                      {renderSortPoktanIcon('alokasi')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('kt')}
+                      className="p-3 text-right text-blue-300 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Tebus KT {renderSortPoktanIcon('kt')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('ip')}
+                      className="p-3 text-right text-teal-300 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Tebus i-Pubers {renderSortPoktanIcon('ip')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('tebus')}
+                      className="p-3 text-right bg-slate-900 text-amber-300 font-extrabold cursor-pointer hover:bg-slate-950 transition"
+                    >
+                      Total Realisasi {renderSortPoktanIcon('tebus')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('sisa')}
+                      className="p-3 text-right cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Sisa Kuota Poktan {renderSortPoktanIcon('sisa')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPoktan('status')}
+                      className="p-3 text-center cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Status Kuota {renderSortPoktanIcon('status')}
+                    </th>
+                    <th className="p-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {paginatedPoktanSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={13} className="p-8 text-center text-slate-400">
+                        Tidak ditemukan data Kelompok Tani yang sesuai dengan filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedPoktanSummaries.map((pok, idx) => {
+                      const globalIdx = (currentPoktanPage - 1) * poktanPageSize + idx + 1;
+                      const isOver = pok.status === 'MELEBIHI';
+                      const isFiltered = filterPoktan === pok.key;
+
+                      return (
+                        <tr
+                          key={pok.key}
+                          className={`hover:bg-slate-50 transition ${
+                            isFiltered
+                              ? 'bg-emerald-50/70 ring-1 ring-emerald-300'
+                              : isOver
+                              ? 'bg-rose-50/40'
+                              : ''
+                          }`}
+                        >
+                          <td className="p-3 text-center font-mono text-slate-400">{globalIdx}</td>
+
+                          {/* Kelompok Tani */}
+                          <td className="p-3">
+                            <div className="font-black text-slate-900 text-xs flex items-center gap-1.5">
+                              <span>{pok.namaPoktan}</span>
+                              {isFiltered && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-600 text-white">
+                                  Aktif
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              {pok.farmerCount} Baris / {pok.uniqueNiks.size} NIK Terpilah
+                            </div>
+                          </td>
+
+                          {/* Desa (Cek Kode Desa) */}
+                          <td className="p-3">
+                            <div className="font-bold text-slate-800 text-xs">
+                              {pok.namaDesa}
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              Kode: {pok.kodeDesa && pok.kodeDesa !== '-' ? pok.kodeDesa : '-'}
+                            </div>
+                          </td>
+
+                          {/* PPTS / Kios */}
+                          <td className="p-3">
+                            <div className="font-extrabold text-purple-950 flex items-center gap-1 text-xs">
+                              <Store className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                              <span>{pok.namaPpts}</span>
+                            </div>
+                            <div className="text-[10px] text-purple-700 font-mono">
+                              Kode: {pok.kodePpts && pok.kodePpts !== '-' ? pok.kodePpts : '-'}
+                            </div>
+                          </td>
+
+                          {/* Kecamatan */}
+                          <td className="p-3">
+                            <span className="font-medium text-slate-700">{pok.kecamatan}</span>
+                          </td>
+
+                          {/* Petani (NIK) */}
+                          <td className="p-3 text-center">
+                            <span className="px-2 py-1 rounded-lg text-xs font-black bg-emerald-100 text-emerald-950 border border-emerald-300">
+                              {pok.uniqueNiks.size} NIK
+                            </span>
+                            <div className="text-[10px] text-slate-400 mt-1">{pok.farmerCount} Baris Identitas</div>
+                          </td>
+
+                          {/* Alokasi e-RDKK */}
+                          <td className="p-3 text-right bg-slate-50/50">
+                            <div className="font-black text-emerald-950 text-[13px]">
+                              {formatKg(pok.alokasi.total)} Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[190px] ml-auto">
+                              {renderFertilizerMiniSummary(pok.alokasi)}
+                            </div>
+                          </td>
+
+                          {/* Tebus Kartu Tani */}
+                          <td className="p-3 text-right">
+                            <div className="font-bold text-blue-700">{formatKg(pok.kt.total)} Kg</div>
+                            <div className="text-[10px] text-blue-600">
+                              U: {formatKg(pok.kt.urea)} &bull; N: {formatKg(pok.kt.npk)}
+                            </div>
+                          </td>
+
+                          {/* Tebus i-Pubers */}
+                          <td className="p-3 text-right">
+                            <div className="font-bold text-teal-700">{formatKg(pok.ip.total)} Kg</div>
+                            <div className="text-[10px] text-teal-600">
+                              U: {formatKg(pok.ip.urea)} &bull; N: {formatKg(pok.ip.npk)}
+                            </div>
+                          </td>
+
+                          {/* Total Realisasi Penebusan */}
+                          <td className="p-3 text-right bg-slate-50/80 font-bold">
+                            <div
+                              className={`font-black text-[13px] ${
+                                isOver ? 'text-rose-700' : 'text-slate-900'
+                              }`}
+                            >
+                              {formatKg(pok.tebus.total)} Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[190px] ml-auto">
+                              {renderFertilizerMiniSummary(pok.tebus)}
+                            </div>
+                          </td>
+
+                          {/* Sisa Kuota Poktan */}
+                          <td className="p-3 text-right">
+                            <div
+                              className={`font-black text-[13px] ${
+                                pok.sisa.total < 0 ? 'text-rose-600' : 'text-emerald-700'
+                              }`}
+                            >
+                              {pok.sisa.total < 0
+                                ? `-${formatKg(Math.abs(pok.sisa.total))}`
+                                : `${formatKg(pok.sisa.total)}`}{' '}
+                              Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight">
+                              U: {formatKg(pok.sisa.urea)} &bull; N: {formatKg(pok.sisa.npk)}
+                            </div>
+                          </td>
+
+                          {/* Status Kuota */}
+                          <td className="p-3 text-center">
+                            {pok.status === 'MELEBIHI' ? (
+                              <div className="inline-flex flex-col items-center">
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-600 text-white shadow-xs flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Melebihi Kuota</span>
+                                </span>
+                                {pok.exceededList.length > 0 && (
+                                  <span className="text-[9px] text-rose-600 font-bold mt-0.5">
+                                    {pok.exceededList.join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            ) : pok.status === 'SESUAI' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Sesuai Kuota</span>
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
+                                Belum Ada Tebus
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Aksi: Filter ke Rincian Petani */}
+                          <td className="p-3 text-center">
+                            <button
+                              onClick={() => {
+                                setFilterPoktan(pok.key);
+                                setMonitoringViewMode('per_petani');
+                                setCurrentPage(1);
+                              }}
+                              className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer shadow-xs"
+                              title="Tampilkan daftar seluruh petani untuk Kelompok Tani ini"
+                            >
+                              <Users className="w-3.5 h-3.5" />
+                              <span>Petani ({pok.uniqueNiks.size})</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination for Poktan Summary Table */}
+            {totalPoktanPages > 1 && (
+              <div className="flex items-center justify-between pt-2">
+                <div className="text-xs text-slate-500 font-medium">
+                  Halaman {currentPoktanPage} dari {totalPoktanPages} ({filteredPoktanSummaries.length} Poktan)
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    disabled={currentPoktanPage === 1}
+                    onClick={() => setCurrentPoktanPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-xs font-bold rounded-lg cursor-pointer transition"
+                  >
+                    Sebelumnya
+                  </button>
+                  {Array.from({ length: totalPoktanPages }).map((_, i) => {
+                    const pageNum = i + 1;
+                    if (
+                      pageNum === 1 ||
+                      pageNum === totalPoktanPages ||
+                      (pageNum >= currentPoktanPage - 1 && pageNum <= currentPoktanPage + 1)
+                    ) {
+                      return (
+                        <button
+                          key={pageNum}
+                          onClick={() => setCurrentPoktanPage(pageNum)}
+                          className={`w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            currentPoktanPage === pageNum
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    }
+                    if (pageNum === currentPoktanPage - 2 || pageNum === currentPoktanPage + 2) {
+                      return (
+                        <span key={pageNum} className="px-1 text-slate-400">
+                          ...
+                        </span>
+                      );
+                    }
+                    return null;
+                  })}
+                  <button
+                    disabled={currentPoktanPage === totalPoktanPages}
+                    onClick={() => setCurrentPoktanPage((p) => Math.min(totalPoktanPages, p + 1))}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-xs font-bold rounded-lg cursor-pointer transition"
+                  >
+                    Selanjutnya
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            {/* Monitoring Main Table */}
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
               <tr>
@@ -1344,7 +2090,16 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                       {/* Poktan & Desa */}
                       <td className="p-3">
                         <div className="font-bold text-slate-900">
-                          {resolvePoktanName(row.ktp, row.namaPetani, row.namaPoktan, records)}
+                          {row.namaPoktan && row.namaPoktan !== '-'
+                            ? row.namaPoktan
+                            : resolvePoktanName(row.ktp, row.namaPetani, row.namaPoktan, records, {
+                                namaKios: row.namaKios,
+                                kodeKios: row.kodeKios,
+                                kecamatan: row.kecamatan,
+                                kabupaten: row.kabupaten,
+                                desa: row.namaDesa,
+                                kodeDesa: row.kodeDesa,
+                              })}
                         </div>
                         <div className="text-[10px] text-slate-500">Desa: {row.desa}</div>
                       </td>
@@ -1511,6 +2266,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             </div>
           </div>
         )}
+      </div>
+      )}
       </div>
 
       {/* Modal Detail Monitoring & Riwayat Transaksi Per (NIK + Nama Pengecer) */}
