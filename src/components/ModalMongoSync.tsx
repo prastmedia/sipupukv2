@@ -169,7 +169,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
               </div>
             </div>
 
-            {!isProcessing && (
+            {!isProcessing && mode !== 'pull_confirm' && (
               <button
                 type="button"
                 onClick={onSkipOrClose}
@@ -495,13 +495,15 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={onSkipOrClose}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
-                >
-                  {mode === 'pull_confirm' ? 'Gunakan Data Lokal Saat Ini' : 'Nanti Saja (Batal)'}
-                </button>
+                {mode !== 'pull_confirm' && (
+                  <button
+                    type="button"
+                    onClick={onSkipOrClose}
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
+                  >
+                    Nanti Saja (Batal)
+                  </button>
+                )}
 
                 {mode === 'pull_confirm' ? (
                   <button

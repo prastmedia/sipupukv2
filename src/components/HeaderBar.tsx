@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
-import { isUserGlobalAdmin, getUserAllowedKabupatens } from '../utils/auth';
+import { isUserGlobalAdmin, getUserAllowedKabupatens, isUserGlobalKecamatan, getUserAllowedKecamatans } from '../utils/auth';
 import {
   TrxCutOffSetting,
   getStoredTrxCutOff,
@@ -240,6 +240,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               ) : (
                 <span className="text-xs font-black text-slate-900 leading-tight mt-0.5">
                   {activeKab}
+                  {!isUserGlobalKecamatan(currentUser) && (
+                    <span className="ml-1 text-[10px] text-amber-800 font-extrabold bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
+                      Kec. {getUserAllowedKecamatans(currentUser).join(', ')}
+                    </span>
+                  )}
                 </span>
               )}
             </div>

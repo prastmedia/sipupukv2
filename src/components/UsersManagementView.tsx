@@ -29,13 +29,16 @@ import {
   deduplicateUsers,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
+  isUserGlobalKecamatan,
+  getUserAllowedKecamatans,
 } from '../utils/auth';
-import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
+import { getAllKnownKabupatenList, isSameKabupaten, RegisteredWilayah, isSameKecamatan } from '../utils/wilayahUtils';
 
 interface UsersManagementViewProps {
   users: UserAccount[];
   currentUser: UserAccount | null;
   availableKabupatens?: string[];
+  registeredWilayah?: RegisteredWilayah[];
   onSaveUser: (user: UserAccount) => void;
   onDeleteUser: (userId: string, username?: string) => void;
   onResetDefaultUsers: () => void;
@@ -46,6 +49,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   users,
   currentUser,
   availableKabupatens,
+  registeredWilayah = [],
   onSaveUser,
   onDeleteUser,
   onResetDefaultUsers,
@@ -84,6 +88,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     jabatan: string;
     wilayahTugas: string;
     assignedKabupaten: string[];
+    assignedKecamatan: string[];
     isActive: boolean;
     permissions: UserPermissions;
   }>({
@@ -96,6 +101,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     jabatan: 'Petugas Verifikator Wilayah',
     wilayahTugas: kabupatenOptions[0] || 'Kabupaten Karawang',
     assignedKabupaten: [kabupatenOptions[0] || 'Kabupaten Karawang'],
+    assignedKecamatan: ['ALL'],
     isActive: true,
     permissions: getRoleDefaultPermissions('verifikator'),
   });
@@ -104,6 +110,20 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<UserAccount | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+
+  // Available kecamatan options for current selected kabupaten in modal
+  const availableKecamatansForSelectedKab = useMemo(() => {
+    const curKab = formData.assignedKabupaten[0];
+    if (!curKab || curKab === 'ALL') return [];
+    return Array.from(
+      new Set(
+        registeredWilayah
+          .filter((w) => isSameKabupaten(w.namaKabupaten, curKab))
+          .map((w) => w.namaKecamatan)
+          .filter(Boolean)
+      )
+    );
+  }, [formData.assignedKabupaten, registeredWilayah]);
 
   // Open modal for adding
   const handleOpenAdd = () => {
@@ -120,6 +140,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       jabatan: 'Petugas Verifikator e-RDKK',
       wilayahTugas: defaultKab,
       assignedKabupaten: [defaultKab],
+      assignedKecamatan: ['ALL'],
       isActive: true,
       permissions: getRoleDefaultPermissions('verifikator'),
     });
@@ -136,6 +157,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       ? allowedKabs
       : [kabupatenOptions[0] || 'Kabupaten Karawang'];
 
+    const allowedKecs = getUserAllowedKecamatans(user);
+
     setEditingUser(user);
     setFormError(null);
     setFormData({
@@ -148,6 +171,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       jabatan: user.jabatan,
       wilayahTugas: isGlobal ? user.wilayahTugas || 'Semua Wilayah' : effectiveAssigned.join(', '),
       assignedKabupaten: effectiveAssigned,
+      assignedKecamatan: allowedKecs,
       isActive: user.isActive,
       permissions: { ...user.permissions },
     });
@@ -233,6 +257,17 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       ? [formData.wilayahTugas.trim()]
       : [kabupatenOptions[0] || 'Kabupaten Karawang'];
 
+    const resolvedKecList =
+      isGlobal || !formData.assignedKecamatan || formData.assignedKecamatan.includes('ALL')
+        ? ['ALL']
+        : formData.assignedKecamatan.map((k) => k.trim()).filter(Boolean);
+
+    const wtDisplay = isGlobal
+      ? formData.wilayahTugas.trim() || 'Semua Wilayah'
+      : resolvedKecList.includes('ALL')
+      ? resolvedKabList.join(', ')
+      : `${resolvedKabList.join(', ')} (Kec. ${resolvedKecList.join(', ')})`;
+
     const savedUser: UserAccount = {
       id: formData.id || 'usr-' + Date.now(),
       username: formData.username.trim(),
@@ -241,10 +276,9 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       password: formData.password.trim(),
       role: formData.role,
       jabatan: formData.jabatan.trim() || 'Staf Operasional',
-      wilayahTugas: isGlobal
-        ? formData.wilayahTugas.trim() || 'Semua Wilayah'
-        : resolvedKabList.join(', '),
+      wilayahTugas: wtDisplay,
       assignedKabupaten: resolvedKabList,
+      assignedKecamatan: resolvedKecList,
       activeKabupaten: isGlobal ? 'ALL' : resolvedKabList[0],
       isActive: formData.isActive,
       createdAt: editingUser?.createdAt || new Date().toLocaleString('id-ID'),
@@ -488,14 +522,30 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                               🌐 Semua Wilayah (Global)
                             </span>
                           ) : (
-                            getUserAllowedKabupatens(user, kabupatenOptions).map((kab: string) => (
-                              <span
-                                key={kab}
-                                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              >
-                                🔒 {kab}
-                              </span>
-                            ))
+                            <>
+                              {getUserAllowedKabupatens(user, kabupatenOptions).map((kab: string) => (
+                                <span
+                                  key={kab}
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                >
+                                  🔒 {kab}
+                                </span>
+                              ))}
+                              {isUserGlobalKecamatan(user) ? (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                  Semua Kecamatan
+                                </span>
+                              ) : (
+                                getUserAllowedKecamatans(user).map((kec: string) => (
+                                  <span
+                                    key={kec}
+                                    className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-50 text-amber-900 border border-amber-300"
+                                  >
+                                    📍 Kec. {kec}
+                                  </span>
+                                ))
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -804,6 +854,78 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {/* Kecamatan Access Rights Field */}
+                  {!formData.assignedKabupaten?.includes('ALL') && formData.role !== 'super_admin' && (
+                    <div className="pt-2 border-t border-slate-200 mt-2 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-black text-slate-800 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-amber-700" />
+                          <span>Hak Akses Kecamatan (Pembatasan Wilayah Tugas) *</span>
+                        </label>
+                        <span className="text-[10px] text-slate-500">
+                          Pengguna dibatasi hanya dapat mengakses kecamatan ini
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={
+                            formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length
+                              ? 'ALL'
+                              : formData.assignedKecamatan[0]
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'ALL') {
+                              setFormData((prev) => ({
+                                ...prev,
+                                assignedKecamatan: ['ALL'],
+                              }));
+                            } else {
+                              setFormData((prev) => ({
+                                ...prev,
+                                assignedKecamatan: [val],
+                              }));
+                            }
+                          }}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        >
+                          <option value="ALL">🌐 Semua Kecamatan (Seluruh Kabupaten Tugas)</option>
+                          {availableKecamatansForSelectedKab.length > 0 ? (
+                            <optgroup label={`Kecamatan Terdaftar di ${formData.assignedKabupaten[0]}`}>
+                              {availableKecamatansForSelectedKab.map((kec) => (
+                                <option key={kec} value={kec}>
+                                  📍 Kec. {kec}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ) : (
+                            <optgroup label="Pilih Kecamatan">
+                              {formData.assignedKecamatan
+                                ?.filter((k) => k !== 'ALL')
+                                .map((kec) => (
+                                  <option key={kec} value={kec}>
+                                    📍 Kec. {kec}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                        </select>
+
+                        <div className="text-[11px] text-slate-600 flex items-center gap-1.5 px-2 py-1 bg-slate-50 rounded-lg border border-slate-200">
+                          <span className="font-bold text-slate-800">Akses Kecamatan:</span>
+                          {formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length ? (
+                            <span className="text-emerald-700 font-bold">Semua Kecamatan di Kabupaten</span>
+                          ) : (
+                            <span className="text-amber-800 font-extrabold">
+                              Terkunci di Kec. {formData.assignedKecamatan.join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-1 flex items-center gap-2">

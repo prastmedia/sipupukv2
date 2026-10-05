@@ -1,5 +1,5 @@
 import { UserAccount, UserPermissions } from '../types/fertilizer';
-import { cleanKabupatenKey, isSameKabupaten, getAllKnownKabupatenList } from './wilayahUtils';
+import { cleanKabupatenKey, isSameKabupaten, isSameKecamatan, cleanKecamatanKey, getAllKnownKabupatenList } from './wilayahUtils';
 
 export const USERS_STORAGE_KEY = 'si_pupuk_core_v3_users';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
@@ -319,6 +319,10 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
       Array.isArray(u.assignedKabupaten) && u.assignedKabupaten.length > 0
         ? u.assignedKabupaten
         : defaultMatch?.assignedKabupaten || ['Kabupaten Karawang'],
+    assignedKecamatan:
+      Array.isArray(u.assignedKecamatan) && u.assignedKecamatan.length > 0
+        ? u.assignedKecamatan
+        : defaultMatch?.assignedKecamatan || ['ALL'],
     activeKabupaten: u.activeKabupaten,
     isActive: effectiveIsActive,
     createdAt: u.createdAt || defaultMatch?.createdAt || '2026-01-01 08:00:00',
@@ -428,6 +432,52 @@ export function getUserAllowedKabupatens(
   }
 
   return [known[0] || 'Kabupaten Karawang'];
+}
+
+/**
+ * Determines whether a user has unrestricted access to all Kecamatans within their assigned Kabupaten.
+ */
+export function isUserGlobalKecamatan(user?: UserAccount | null): boolean {
+  if (!user) return false;
+  if (user.role === 'super_admin' || user.username.trim().toLowerCase() === 'pihc_klt') {
+    return true;
+  }
+  if (!user.assignedKecamatan || user.assignedKecamatan.length === 0 || user.assignedKecamatan.includes('ALL')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the strict list of Kecamatan names that a user is permitted to access.
+ */
+export function getUserAllowedKecamatans(user?: UserAccount | null): string[] {
+  if (!user) return ['ALL'];
+  if (isUserGlobalKecamatan(user)) return ['ALL'];
+
+  const explicit = (user.assignedKecamatan || [])
+    .map((k) => k.trim())
+    .filter((k) => Boolean(k) && k !== 'ALL');
+
+  if (explicit.length > 0) {
+    return Array.from(new Set(explicit));
+  }
+
+  return ['ALL'];
+}
+
+/**
+ * Checks if a specific kecamatan is allowed for the given user.
+ */
+export function isKecamatanAllowed(kecamatanName?: string, user?: UserAccount | null): boolean {
+  if (!user) return true;
+  if (isUserGlobalKecamatan(user)) return true;
+  if (!kecamatanName || kecamatanName === '-' || kecamatanName === 'Semua Kecamatan') return true;
+
+  const allowed = getUserAllowedKecamatans(user);
+  if (allowed.includes('ALL')) return true;
+
+  return allowed.some((ak) => isSameKecamatan(ak, kecamatanName));
 }
 
 /**
@@ -552,7 +602,7 @@ export function setSessionExpiredNotice(msg: string | null): void {
 
 export function getStoredSession(): UserAccount | null {
   try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (typeof window !== 'undefined') {
       if (isSessionExpiredByInactivity()) {
         setStoredSession(null);
         setSessionExpiredNotice(
@@ -560,7 +610,9 @@ export function getStoredSession(): UserAccount | null {
         );
         return null;
       }
-      const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+      const raw =
+        window.sessionStorage?.getItem(SESSION_STORAGE_KEY) ||
+        window.localStorage?.getItem(SESSION_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as UserAccount;
         if (parsed && parsed.username) {
@@ -579,15 +631,20 @@ export function setStoredSession(user: UserAccount | null): void {
   const normalized = user ? normalizeUserAccount(user) : null;
   memorySessionUser = normalized ? { ...normalized } : null;
   try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (typeof window !== 'undefined') {
       if (normalized) {
-        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(normalized));
+        const str = JSON.stringify(normalized);
+        window.sessionStorage?.setItem(SESSION_STORAGE_KEY, str);
+        window.localStorage?.setItem(SESSION_STORAGE_KEY, str);
         touchSessionActivity(true);
       } else {
-        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-        window.sessionStorage.removeItem(SESSION_LAST_ACTIVE_KEY);
-        window.sessionStorage.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
-        window.sessionStorage.removeItem(SESSION_NAV_STATE_KEY);
+        window.sessionStorage?.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage?.removeItem(SESSION_LAST_ACTIVE_KEY);
+        window.sessionStorage?.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
+        window.sessionStorage?.removeItem(SESSION_NAV_STATE_KEY);
+
+        window.localStorage?.removeItem(SESSION_STORAGE_KEY);
+        window.localStorage?.removeItem(SESSION_LAST_ACTIVE_KEY);
       }
     }
   } catch {}

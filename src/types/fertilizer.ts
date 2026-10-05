@@ -175,6 +175,7 @@ export interface UserAccount {
   jabatan: string;
   wilayahTugas?: string;
   assignedKabupaten?: string[]; // e.g. ['Kabupaten Karawang'], ['Kabupaten Subang'], or ['ALL']
+  assignedKecamatan?: string[]; // e.g. ['Rawamerta'], ['Wedi'], or ['ALL']
   activeKabupaten?: string; // The specific kabupaten active during current login session
   isActive: boolean;
   createdAt: string;

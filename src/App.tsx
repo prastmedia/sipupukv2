@@ -15,6 +15,9 @@ import {
   saveDeletedUsernames,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
+  isUserGlobalKecamatan,
+  getUserAllowedKecamatans,
+  isKecamatanAllowed,
 } from './utils/auth';
 import {
   saveMasterRecordsToDB,
@@ -103,8 +106,8 @@ import { ModalMongoSync } from './components/ModalMongoSync';
 import { LogOut } from 'lucide-react';
 
 export default function App() {
-  // Authentication State - always starts at Login Page first
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  // Authentication State - persisted across page refresh via session storage
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
@@ -496,11 +499,16 @@ export default function App() {
     [registeredWilayah, records, registeredDesa, kartuTaniRecords, ipubersRecords]
   );
 
-  // Strict User Kabupaten Access & Data Isolation
+  // Strict User Kabupaten & Kecamatan Access & Data Isolation
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
+  const isGlobalKecamatan = isUserGlobalKecamatan(currentUser);
   const userAllowedKabs = useMemo(
     () => getUserAllowedKabupatens(currentUser, knownKabupatens),
     [currentUser, knownKabupatens]
+  );
+  const userAllowedKecs = useMemo(
+    () => getUserAllowedKecamatans(currentUser),
+    [currentUser]
   );
   const isSuperAdminOrMulti = isGlobalAdmin || userAllowedKabs.length > 1;
 
@@ -514,46 +522,66 @@ export default function App() {
     return matched || userAllowedKabs[0] || 'Kabupaten Karawang';
   }, [currentUser, isGlobalAdmin, userAllowedKabs]);
 
-  // Scoped Data by Kabupaten according to user access rights (using normalized Kabupaten comparison)
+  // Scoped Data by Kabupaten & Kecamatan according to user access rights
   const scopedRecords = useMemo(() => {
     if (!currentUser) return [];
-    if (isGlobalAdmin && userActiveKab === 'ALL') {
-      return records;
+    let list = records;
+    if (!isGlobalAdmin || userActiveKab !== 'ALL') {
+      list = list.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
     }
-    return records.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [records, currentUser, isGlobalAdmin, userActiveKab]);
+    if (!isGlobalKecamatan) {
+      list = list.filter((r) => isKecamatanAllowed(r.kecamatan, currentUser));
+    }
+    return list;
+  }, [records, currentUser, isGlobalAdmin, isGlobalKecamatan, userActiveKab]);
 
   const scopedKartuTaniRecords = useMemo(() => {
     if (!currentUser) return [];
-    if (isGlobalAdmin && userActiveKab === 'ALL') {
-      return kartuTaniRecords;
+    let list = kartuTaniRecords;
+    if (!isGlobalAdmin || userActiveKab !== 'ALL') {
+      list = list.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
     }
-    return kartuTaniRecords.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [kartuTaniRecords, currentUser, isGlobalAdmin, userActiveKab]);
+    if (!isGlobalKecamatan) {
+      list = list.filter((r) => isKecamatanAllowed(r.kecamatan, currentUser));
+    }
+    return list;
+  }, [kartuTaniRecords, currentUser, isGlobalAdmin, isGlobalKecamatan, userActiveKab]);
 
   const scopedIpubersRecords = useMemo(() => {
     if (!currentUser) return [];
-    if (isGlobalAdmin && userActiveKab === 'ALL') {
-      return ipubersRecords;
+    let list = ipubersRecords;
+    if (!isGlobalAdmin || userActiveKab !== 'ALL') {
+      list = list.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
     }
-    return ipubersRecords.filter((r) => isSameKabupaten(r.kabupaten, userActiveKab));
-  }, [ipubersRecords, currentUser, isGlobalAdmin, userActiveKab]);
+    if (!isGlobalKecamatan) {
+      list = list.filter((r) => isKecamatanAllowed(r.kecamatan, currentUser));
+    }
+    return list;
+  }, [ipubersRecords, currentUser, isGlobalAdmin, isGlobalKecamatan, userActiveKab]);
 
   const scopedRegisteredWilayah = useMemo(() => {
     if (!currentUser) return [];
-    if (isGlobalAdmin && userActiveKab === 'ALL') {
-      return registeredWilayah;
+    let list = registeredWilayah;
+    if (!isGlobalAdmin || userActiveKab !== 'ALL') {
+      list = list.filter((w) => isSameKabupaten(w.namaKabupaten, userActiveKab));
     }
-    return registeredWilayah.filter((w) => isSameKabupaten(w.namaKabupaten, userActiveKab));
-  }, [registeredWilayah, currentUser, isGlobalAdmin, userActiveKab]);
+    if (!isGlobalKecamatan) {
+      list = list.filter((w) => isKecamatanAllowed(w.namaKecamatan, currentUser));
+    }
+    return list;
+  }, [registeredWilayah, currentUser, isGlobalAdmin, isGlobalKecamatan, userActiveKab]);
 
   const scopedRegisteredDesa = useMemo(() => {
     if (!currentUser) return [];
-    if (isGlobalAdmin && userActiveKab === 'ALL') {
-      return registeredDesa;
+    let list = registeredDesa;
+    if (!isGlobalAdmin || userActiveKab !== 'ALL') {
+      list = list.filter((d) => isSameKabupaten(d.namaKabupaten, userActiveKab));
     }
-    return registeredDesa.filter((d) => isSameKabupaten(d.namaKabupaten, userActiveKab));
-  }, [registeredDesa, currentUser, isGlobalAdmin, userActiveKab]);
+    if (!isGlobalKecamatan) {
+      list = list.filter((d) => isKecamatanAllowed(d.namaKecamatan, currentUser));
+    }
+    return list;
+  }, [registeredDesa, currentUser, isGlobalAdmin, isGlobalKecamatan, userActiveKab]);
 
   // Aggregated analytics engine based strictly on scopedRecords
   const { farmers, byNikMap, stats } = useMemo(() => {
@@ -1674,6 +1702,7 @@ export default function App() {
                 users={users}
                 currentUser={currentUser}
                 availableKabupatens={knownKabupatens}
+                registeredWilayah={registeredWilayah}
                 onSaveUser={handleSaveUser}
                 onDeleteUser={handleDeleteUser}
                 onResetDefaultUsers={handleResetDefaultUsers}
