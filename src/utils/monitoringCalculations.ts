@@ -382,6 +382,7 @@ export function computeKecamatanMonitoringData(
     const fallbackBucket = existingListForNik[0];
 
     const effectiveKec =
+      (targetKecKey ? selectedKecamatan : '') ||
       meta.kecamatan ||
       (isErdkk ? selectedKecamatan : '') ||
       fallbackBucket?.kecamatan ||
@@ -629,16 +630,20 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(kt.nik);
     if (!txNik) continue;
 
-    // Isolasi per kecamatan: jika sedang memonitor targetKecamatan tertentu,
-    // pastikan transaksi ini memang terjadi di kecamatan/kios kecamatan ini.
+    // Isolasi ketat per kecamatan: jika sedang memonitor targetKecamatan tertentu,
+    // pastikan transaksi ini murni milik kecamatan ini (tidak boleh bocor data transaksi kecamatan lain).
     if (targetKecKey) {
       const txKecKey = cleanKecamatanKey(kt.kecamatan);
       const txKiosKey = getKiosIdentityKey(undefined, kt.namaKios);
-      if (txKecKey && txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
+      if (txKecKey && txKecKey !== targetKecKey) {
         continue;
       }
-      if (!txKecKey && kt.namaKios && !kecKiosKeys.has(txKiosKey)) {
-        continue;
+      if (!txKecKey) {
+        const isNikInKec = bucketsByNik.has(txNik);
+        const isKiosInKec = kt.namaKios && kecKiosKeys.has(txKiosKey);
+        if (!isNikInKec && !isKiosInKec) {
+          continue;
+        }
       }
     }
 
@@ -691,16 +696,20 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(ip.nik);
     if (!txNik) continue;
 
-    // Isolasi per kecamatan: jika sedang memonitor targetKecamatan tertentu,
-    // pastikan transaksi ini memang terjadi di kecamatan/kios kecamatan ini.
+    // Isolasi ketat per kecamatan: jika sedang memonitor targetKecamatan tertentu,
+    // pastikan transaksi ini murni milik kecamatan ini (tidak boleh bocor data transaksi kecamatan lain).
     if (targetKecKey) {
       const txKecKey = cleanKecamatanKey(ip.kecamatan);
       const txKiosKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
-      if (txKecKey && txKecKey !== targetKecKey && !kecKiosKeys.has(txKiosKey)) {
+      if (txKecKey && txKecKey !== targetKecKey) {
         continue;
       }
-      if (!txKecKey && (ip.namaKios || ip.kodeKios) && !kecKiosKeys.has(txKiosKey)) {
-        continue;
+      if (!txKecKey) {
+        const isNikInKec = bucketsByNik.has(txNik);
+        const isKiosInKec = (ip.namaKios || ip.kodeKios) && kecKiosKeys.has(txKiosKey);
+        if (!isNikInKec && !isKiosInKec) {
+          continue;
+        }
       }
     }
 
@@ -960,6 +969,10 @@ export function computeKecamatanMonitoringData(
       ktTransactions: kObj.ktTransactions,
       ipTransactions: kObj.ipTransactions,
     });
+  }
+
+  if (targetKecKey) {
+    return rows.filter((r) => cleanKecamatanKey(r.kecamatan) === targetKecKey);
   }
 
   return rows;

@@ -47,7 +47,7 @@ import { ModalTransaksiIpubers } from './ModalTransaksiIpubers';
 import { ModalImportTransaksi } from './ModalImportTransaksi';
 import { ModalHapusMasal } from './ModalHapusMasal';
 import { resolveKiosName } from '../utils/kiosUtils';
-import { resolvePoktanName } from '../utils/poktanUtils';
+import { resolvePoktanName, getResolvedNamaDesa } from '../utils/poktanUtils';
 import { PetaniRecord } from '../types/fertilizer';
 
 interface TransaksiPetaniViewProps {
@@ -97,6 +97,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterKabupaten, setFilterKabupaten] = useState('');
   const [filterKecamatan, setFilterKecamatan] = useState('');
+  const [filterDesa, setFilterDesa] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterBulan, setFilterBulan] = useState('');
@@ -148,42 +149,101 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
   const fileInputKartuTaniRef = useRef<HTMLInputElement>(null);
   const fileInputIpubersRef = useRef<HTMLInputElement>(null);
 
-  // Distinct Poktan list from Master e-RDKK & Transaksi for filter dropdown (single fast pass)
+  // Distinct Desa list for filter dropdown
+  const desaOptions = useMemo(() => {
+    const set = new Set<string>();
+    const fKab = filterKabupaten.toLowerCase();
+    const fKec = filterKecamatan.toLowerCase();
+
+    const checkRecord = (rec: { kabupaten?: string; kecamatan?: string; desa?: string; kodeDesa?: string }) => {
+      if (fKab && rec.kabupaten && rec.kabupaten.toLowerCase() !== fKab) return;
+      if (fKec && rec.kecamatan && rec.kecamatan.toLowerCase() !== fKec) return;
+      const dName = (rec.desa || '').trim();
+      if (dName && dName !== '-') set.add(dName);
+      const kDesa = (rec.kodeDesa || '').trim();
+      if (kDesa && kDesa !== '-') {
+        const resolved = getResolvedNamaDesa(kDesa, rec.kabupaten, rec.kecamatan);
+        if (resolved && resolved !== '-') set.add(resolved);
+        else set.add(kDesa);
+      }
+    };
+
+    if (masterRecords) {
+      for (let i = 0; i < masterRecords.length; i++) checkRecord(masterRecords[i]);
+    }
+    for (let i = 0; i < kartuTaniRecords.length; i++) checkRecord(kartuTaniRecords[i]);
+    for (let i = 0; i < ipubersRecords.length; i++) checkRecord(ipubersRecords[i]);
+
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [masterRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan]);
+
+  // Distinct Poktan list from Master e-RDKK & Transaksi for filter dropdown (dynamically filtered by Desa)
   const poktanOptions = useMemo(() => {
     const set = new Set<string>();
+    const fKab = filterKabupaten.toLowerCase();
+    const fKec = filterKecamatan.toLowerCase();
+    const fDes = filterDesa.toLowerCase();
+
+    const matchDesa = (rec: { kabupaten?: string; kecamatan?: string; desa?: string; kodeDesa?: string }) => {
+      if (fKab && rec.kabupaten && rec.kabupaten.toLowerCase() !== fKab) return false;
+      if (fKec && rec.kecamatan && rec.kecamatan.toLowerCase() !== fKec) return false;
+      if (!fDes) return true;
+      const dName = (rec.desa || '').trim().toLowerCase();
+      const kDesa = (rec.kodeDesa || '').trim().toLowerCase();
+      const resolved = getResolvedNamaDesa(rec.kodeDesa, rec.kabupaten, rec.kecamatan).toLowerCase();
+      return dName === fDes || kDesa === fDes || resolved === fDes || dName.includes(fDes) || resolved.includes(fDes);
+    };
+
     if (masterRecords) {
       for (let i = 0; i < masterRecords.length; i++) {
-        const p = masterRecords[i].namaPoktan;
-        if (p && p.trim()) set.add(p.trim());
+        const r = masterRecords[i];
+        if (matchDesa(r)) {
+          const p = r.namaPoktan;
+          if (p && p.trim()) set.add(p.trim());
+        }
       }
     }
     for (let i = 0; i < kartuTaniRecords.length; i++) {
-      const p = kartuTaniRecords[i].poktan;
-      if (p && p !== '-' && p.trim()) set.add(p.trim());
+      const r = kartuTaniRecords[i];
+      if (matchDesa(r)) {
+        const p = r.poktan;
+        if (p && p !== '-' && p.trim()) set.add(p.trim());
+      }
     }
     for (let i = 0; i < ipubersRecords.length; i++) {
-      const p = ipubersRecords[i].poktan;
-      if (p && p !== '-' && p.trim()) set.add(p.trim());
+      const r = ipubersRecords[i];
+      if (matchDesa(r)) {
+        const p = r.poktan;
+        if (p && p !== '-' && p.trim()) set.add(p.trim());
+      }
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [masterRecords, kartuTaniRecords, ipubersRecords]);
+  }, [masterRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan, filterDesa]);
 
   // Filtered Transaksi Kartu Tani (short-circuits when no filters active; evaluates cheap filters first)
   const filteredKartuTani = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     const fKab = filterKabupaten.toLowerCase();
     const fKec = filterKecamatan.toLowerCase();
+    const fDes = filterDesa.toLowerCase();
     const fPok = filterPoktan.toLowerCase();
     const fSt = filterStatus.toLowerCase();
     const fBln = filterBulan.toLowerCase();
 
-    if (!q && !fKab && !fKec && !fPok && !fSt && !fBln) {
+    if (!q && !fKab && !fKec && !fDes && !fPok && !fSt && !fBln) {
       return kartuTaniRecords;
     }
 
     return kartuTaniRecords.filter((r) => {
       if (fKab && r.kabupaten.toLowerCase() !== fKab) return false;
       if (fKec && r.kecamatan.toLowerCase() !== fKec) return false;
+      if (fDes) {
+        const dName = (r.desa || '').toLowerCase();
+        const kDesa = (r.kodeDesa || '').toLowerCase();
+        const resolved = getResolvedNamaDesa(r.kodeDesa, r.kabupaten, r.kecamatan).toLowerCase();
+        const matchDes = dName === fDes || kDesa === fDes || resolved === fDes || dName.includes(fDes) || resolved.includes(fDes);
+        if (!matchDes) return false;
+      }
       if (fSt && r.status.toLowerCase() !== fSt) return false;
       if (fBln) {
         const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
@@ -231,6 +291,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     searchTerm,
     filterKabupaten,
     filterKecamatan,
+    filterDesa,
     filterPoktan,
     filterStatus,
     filterBulan,
@@ -242,17 +303,25 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     const q = searchTerm.trim().toLowerCase();
     const fKab = filterKabupaten.toLowerCase();
     const fKec = filterKecamatan.toLowerCase();
+    const fDes = filterDesa.toLowerCase();
     const fPok = filterPoktan.toLowerCase();
     const fSt = filterStatus.toLowerCase();
     const fBln = filterBulan.toLowerCase();
 
-    if (!q && !fKab && !fKec && !fPok && !fSt && !fBln) {
+    if (!q && !fKab && !fKec && !fDes && !fPok && !fSt && !fBln) {
       return ipubersRecords;
     }
 
     return ipubersRecords.filter((r) => {
       if (fKab && r.kabupaten.toLowerCase() !== fKab) return false;
       if (fKec && r.kecamatan.toLowerCase() !== fKec) return false;
+      if (fDes) {
+        const dName = (r.desa || '').toLowerCase();
+        const kDesa = (r.kodeDesa || '').toLowerCase();
+        const resolved = getResolvedNamaDesa(r.kodeDesa, r.kabupaten, r.kecamatan).toLowerCase();
+        const matchDes = dName === fDes || kDesa === fDes || resolved === fDes || dName.includes(fDes) || resolved.includes(fDes);
+        if (!matchDes) return false;
+      }
       if (fSt && r.status.toLowerCase() !== fSt) return false;
       if (fBln) {
         const rMonth = (r.bulan || getBulanFromDate(r.tglTebus)).toLowerCase();
@@ -302,6 +371,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     searchTerm,
     filterKabupaten,
     filterKecamatan,
+    filterDesa,
     filterPoktan,
     filterStatus,
     filterBulan,
@@ -758,6 +828,9 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
               value={filterKabupaten}
               onChange={(e) => {
                 setFilterKabupaten(e.target.value);
+                setFilterKecamatan('');
+                setFilterDesa('');
+                setFilterPoktan('');
                 setCurrentPage(1);
               }}
               className="bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -770,7 +843,48 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
               ))}
             </select>
 
-            {/* Filter Poktan */}
+            {/* Filter Kecamatan */}
+            {kecamatanList.length > 0 && (
+              <select
+                value={filterKecamatan}
+                onChange={(e) => {
+                  setFilterKecamatan(e.target.value);
+                  setFilterDesa('');
+                  setFilterPoktan('');
+                  setCurrentPage(1);
+                }}
+                className="bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="">Semua Kecamatan</option>
+                {kecamatanList.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Filter Desa */}
+            <select
+              value={filterDesa}
+              onChange={(e) => {
+                const newDesa = e.target.value;
+                setFilterDesa(newDesa);
+                setFilterPoktan('');
+                setCurrentPage(1);
+              }}
+              className="bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              title="Filter Berdasarkan Desa"
+            >
+              <option value="">Semua Desa ({desaOptions.length})</option>
+              {desaOptions.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+
+            {/* Filter Poktan (Muncul List Sesuai Desa Terpilih) */}
             <select
               value={filterPoktan}
               onChange={(e) => {
@@ -778,9 +892,17 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                 setCurrentPage(1);
               }}
               className="bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 max-w-[200px]"
-              title="Filter berdasarkan Nama Kelompok Tani (Poktan)"
+              title={
+                filterDesa
+                  ? `Kelompok Tani di ${filterDesa}`
+                  : 'Filter berdasarkan Nama Kelompok Tani (Poktan)'
+              }
             >
-              <option value="">Semua Poktan</option>
+              <option value="">
+                {filterDesa
+                  ? `Semua Poktan di ${filterDesa} (${poktanOptions.length})`
+                  : `Semua Poktan (${poktanOptions.length})`}
+              </option>
               {poktanOptions.map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -831,6 +953,31 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                 </option>
               ))}
             </select>
+
+            {/* Reset Filter Button */}
+            {(searchTerm ||
+              filterKabupaten ||
+              filterKecamatan ||
+              filterDesa ||
+              filterPoktan ||
+              filterStatus ||
+              filterBulan) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterKabupaten('');
+                  setFilterKecamatan('');
+                  setFilterDesa('');
+                  setFilterPoktan('');
+                  setFilterStatus('');
+                  setFilterBulan('');
+                  setCurrentPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer border border-rose-200"
+              >
+                Reset Filter
+              </button>
+            )}
           </div>
 
           {/* Action Buttons */}

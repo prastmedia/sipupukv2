@@ -68,6 +68,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [selectedBulan, setSelectedBulan] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
   const [multiKiosFilter, setMultiKiosFilter] = useState<MultiKiosFilter>('all');
+  const [filterDesa, setFilterDesa] = useState('');
   const [filterKios, setFilterKios] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
   const [monitoringViewMode, setMonitoringViewMode] = useState<'per_petani' | 'rekap_poktan'>('per_petani');
@@ -330,12 +331,22 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     return map;
   }, [monitoringData, selectedMT, selectedBulan]);
 
-  // Distinct Kios Pengecer (PPTS) & Poktan options for filters
-  const { kiosOptions, poktanOptions } = useMemo(() => {
+  // Distinct Desa, Kios Pengecer (PPTS) & Poktan options for filters
+  const { desaOptions, kiosOptions, poktanOptions } = useMemo(() => {
+    const desaMap = new Map<string, string>();
     const kiosMap = new Map<string, string>();
 
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
+      const dName = (r.namaDesa && r.namaDesa !== '-' ? r.namaDesa : r.desa || '').trim();
+      if (dName && dName !== '-') {
+        const val = dName.toLowerCase();
+        if (!desaMap.has(val)) {
+          const code = r.kodeDesa && r.kodeDesa !== '-' && r.kodeDesa !== dName ? ` (${r.kodeDesa})` : '';
+          desaMap.set(val, `Desa ${dName}${code}`);
+        }
+      }
+
       if (r.kiosKey && (r.namaKios !== '-' || r.kodeKios !== '-')) {
         const label =
           r.kodeKios && r.kodeKios !== '-'
@@ -347,7 +358,16 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       }
     }
 
-    const pOptions = Array.from(poktanSummaries.values())
+    const allPoktans = Array.from(poktanSummaries.values());
+    const filteredPoktans = filterDesa
+      ? allPoktans.filter(
+          (p) =>
+            (p.namaDesa && p.namaDesa.toLowerCase() === filterDesa.toLowerCase()) ||
+            (p.kodeDesa && p.kodeDesa.toLowerCase() === filterDesa.toLowerCase())
+        )
+      : allPoktans;
+
+    const pOptions = filteredPoktans
       .map((p) => ({
         key: p.key,
         namaPoktan: p.namaPoktan,
@@ -363,10 +383,11 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       .sort((a, b) => a.namaPoktan.localeCompare(b.namaPoktan));
 
     return {
+      desaOptions: Array.from(desaMap.entries()).sort((a, b) => a[1].localeCompare(b[1])),
       kiosOptions: Array.from(kiosMap.entries()).sort((a, b) => a[1].localeCompare(b[1])),
       poktanOptions: pOptions,
     };
-  }, [monitoringData, poktanSummaries]);
+  }, [monitoringData, poktanSummaries, filterDesa]);
 
   // Selected Poktan Object if filterPoktan is active
   const selectedPoktanObj = useMemo(() => {
@@ -377,6 +398,15 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Filtered & Sorted Poktan summaries for the Tabel Rekap Poktan view
   const filteredPoktanSummaries = useMemo(() => {
     let list = Array.from(poktanSummaries.values());
+
+    if (filterDesa) {
+      const fDesa = filterDesa.toLowerCase();
+      list = list.filter(
+        (p) =>
+          (p.namaDesa && p.namaDesa.toLowerCase() === fDesa) ||
+          (p.kodeDesa && p.kodeDesa.toLowerCase() === fDesa)
+      );
+    }
 
     if (filterPoktan) {
       list = list.filter((p) => p.key === filterPoktan);
@@ -428,6 +458,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     return list;
   }, [
     poktanSummaries,
+    filterDesa,
     filterPoktan,
     filterKios,
     searchTerm,
@@ -505,6 +536,16 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Filtered monitoring rows
   const filteredRows = useMemo(() => {
     return monitoringData.filter((row) => {
+      // Desa filter check
+      if (filterDesa) {
+        const fDesa = filterDesa.toLowerCase();
+        const matchDesa =
+          (row.namaDesa && row.namaDesa.toLowerCase() === fDesa) ||
+          (row.kodeDesa && row.kodeDesa.toLowerCase() === fDesa) ||
+          (row.desa && row.desa.toLowerCase().includes(fDesa));
+        if (!matchDesa) return false;
+      }
+
       // Kios filter check (strict match on this row's Nama Pengecer + Kode Kios Pengecer)
       if (filterKios && row.kiosKey !== filterKios) {
         return false;
@@ -552,6 +593,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     selectedBulan,
     selectedStatus,
     multiKiosFilter,
+    filterDesa,
     filterKios,
     filterPoktan,
     searchTerm,
@@ -1390,7 +1432,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         </div>
 
         {/* Filter Controls Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1401,45 +1443,69 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari NIK/KTP, Nama Pengecer, atau Kode Kios..."
+              placeholder="Cari NIK, Pengecer, Poktan..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
-          {/* Status Filter */}
+          {/* Filter Desa */}
           <div>
             <select
-              value={selectedStatus}
+              value={filterDesa}
               onChange={(e) => {
-                setSelectedStatus(e.target.value as StatusFilter);
+                const newDesa = e.target.value;
+                setFilterDesa(newDesa);
                 setCurrentPage(1);
+                setCurrentPoktanPage(1);
+                if (newDesa && filterPoktan) {
+                  const pObj = poktanSummaries.get(filterPoktan);
+                  if (
+                    pObj &&
+                    pObj.namaDesa.toLowerCase() !== newDesa.toLowerCase() &&
+                    pObj.kodeDesa.toLowerCase() !== newDesa.toLowerCase()
+                  ) {
+                    setFilterPoktan('');
+                  }
+                }
               }}
               className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
+              title="Filter Berdasarkan Desa di Kecamatan Ini"
             >
-              <option value="all">Semua Status Transaksi</option>
-              <option value="melebihi">🔴 Melebihi Alokasi (Over-quota)</option>
-              <option value="sesuai">🟢 Sesuai Alokasi (Pernah Tebus)</option>
-              <option value="belum_tebus">⚪ Belum Ada Transaksi Tebus</option>
+              <option value="">Semua Desa ({desaOptions.length})</option>
+              {desaOptions.map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
-          {/* Multi-Kios / Multi-Registrasi e-RDKK Filter */}
+          {/* Poktan Filter (List Muncul Sesuai Desa Terpilih) */}
           <div>
             <select
-              value={multiKiosFilter}
+              value={filterPoktan}
               onChange={(e) => {
-                setMultiKiosFilter(e.target.value as MultiKiosFilter);
+                setFilterPoktan(e.target.value);
                 setCurrentPage(1);
+                setCurrentPoktanPage(1);
               }}
-              className="w-full p-2 bg-purple-50/70 border border-purple-300 rounded-xl text-xs font-bold text-purple-950"
+              className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
+              title={
+                filterDesa
+                  ? `Kelompok Tani di ${desaOptions.find(([v]) => v === filterDesa)?.[1] || filterDesa}`
+                  : 'Semua Kelompok Tani'
+              }
             >
-              <option value="all">Semua Identitas (NIK + Nama + Kode Kios)</option>
-              <option value="multi_kios">
-                🟣 NIK di &gt;1 Kios Pengecer [{overallStats.multiKiosNiksCount} NIK /{' '}
-                {overallStats.multiKiosRowsCount} Baris]
+              <option value="">
+                {filterDesa
+                  ? `Semua Poktan di Desa Ini (${poktanOptions.length})`
+                  : `Semua Kelompok Tani (${poktanOptions.length})`}
               </option>
-              <option value="multi_erdkk">🟠 Registrasi e-RDKK &gt;1 Baris</option>
-              <option value="cross_kios">⚠️ Transaksi di Kios Non e-RDKK</option>
+              {poktanOptions.map((pok) => (
+                <option key={pok.key} value={pok.key}>
+                  {pok.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -1453,7 +1519,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }}
               className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
             >
-              <option value="">Semua Nama &amp; Kode Kios Pengecer ({kiosOptions.length})</option>
+              <option value="">Semua Kios PPTS ({kiosOptions.length})</option>
               {kiosOptions.map(([kKey, label]) => (
                 <option key={kKey} value={kKey}>
                   {label}
@@ -1462,23 +1528,39 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             </select>
           </div>
 
-          {/* Poktan Filter */}
+          {/* Status Filter */}
           <div>
             <select
-              value={filterPoktan}
+              value={selectedStatus}
               onChange={(e) => {
-                setFilterPoktan(e.target.value);
+                setSelectedStatus(e.target.value as StatusFilter);
                 setCurrentPage(1);
-                setCurrentPoktanPage(1);
               }}
               className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
             >
-              <option value="">Semua Kelompok Tani ({poktanOptions.length})</option>
-              {poktanOptions.map((pok) => (
-                <option key={pok.key} value={pok.key}>
-                  {pok.label}
-                </option>
-              ))}
+              <option value="all">Semua Status Transaksi</option>
+              <option value="melebihi">🔴 Melebihi Alokasi</option>
+              <option value="sesuai">🟢 Sesuai Alokasi</option>
+              <option value="belum_tebus">⚪ Belum Ada Tebus</option>
+            </select>
+          </div>
+
+          {/* Multi-Kios / Multi-Registrasi e-RDKK Filter */}
+          <div>
+            <select
+              value={multiKiosFilter}
+              onChange={(e) => {
+                setMultiKiosFilter(e.target.value as MultiKiosFilter);
+                setCurrentPage(1);
+              }}
+              className="w-full p-2 bg-purple-50/70 border border-purple-300 rounded-xl text-xs font-bold text-purple-950"
+            >
+              <option value="all">Semua Identitas Kios</option>
+              <option value="multi_kios">
+                🟣 NIK di &gt;1 Kios [{overallStats.multiKiosNiksCount}]
+              </option>
+              <option value="multi_erdkk">🟠 e-RDKK &gt;1 Baris</option>
+              <option value="cross_kios">⚠️ Kios Non e-RDKK</option>
             </select>
           </div>
         </div>
@@ -1495,9 +1577,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 Periode Bulan: {selectedBulan}
               </span>
             )}
+            {filterDesa && (
+              <span className="ml-2 px-2 py-0.5 rounded-lg bg-teal-100 text-teal-900 font-bold">
+                {desaOptions.find(([v]) => v === filterDesa)?.[1] || `Desa: ${filterDesa}`}
+              </span>
+            )}
             {filterKios && (
               <span className="ml-2 px-2 py-0.5 rounded-lg bg-purple-100 text-purple-900 font-bold">
-                Kios Terpilih: {kiosOptions.find(([k]) => k === filterKios)?.[1] || filterKios}
+                Kios: {kiosOptions.find(([k]) => k === filterKios)?.[1] || filterKios}
               </span>
             )}
             {filterPoktan && selectedPoktanObj && (
@@ -1508,6 +1595,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           </div>
           {(selectedStatus !== 'all' ||
             multiKiosFilter !== 'all' ||
+            filterDesa ||
             filterKios ||
             filterPoktan ||
             searchTerm ||
@@ -1517,6 +1605,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               onClick={() => {
                 setSelectedStatus('all');
                 setMultiKiosFilter('all');
+                setFilterDesa('');
                 setFilterKios('');
                 setFilterPoktan('');
                 setSearchTerm('');

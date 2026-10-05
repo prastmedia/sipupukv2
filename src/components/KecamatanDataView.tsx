@@ -33,6 +33,7 @@ import { PetaniRecord, FarmerAggregated, ActiveTab } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa, aggregateFarmers } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
 import { exportMasterDataToExcel, exportRekapWilayahToExcel } from '../utils/excelHandler';
 import {
@@ -113,6 +114,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
   // Master data table filters
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterDesa, setFilterDesa] = useState('');
   const [filterKomoditas, setFilterKomoditas] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -197,7 +199,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   // Filtered master records for the table (short-circuits when no filters active)
   const filteredMasterRecords = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    if (!q && !filterKomoditas && !filterPoktan) {
+    if (!q && !filterDesa && !filterKomoditas && !filterPoktan) {
       return kecamatanRecords;
     }
 
@@ -211,6 +213,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
         r.kodeDesa.toLowerCase().includes(q) ||
         (r.alamat && r.alamat.toLowerCase().includes(q));
 
+      const matchDesa = !filterDesa || r.kodeDesa === filterDesa;
+
       const matchKomoditas =
         !filterKomoditas ||
         r.komoditasMT1 === filterKomoditas ||
@@ -219,9 +223,9 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
       const matchPoktan = !filterPoktan || r.namaPoktan === filterPoktan;
 
-      return matchSearch && matchKomoditas && matchPoktan;
+      return matchSearch && matchDesa && matchKomoditas && matchPoktan;
     });
-  }, [kecamatanRecords, searchTerm, filterKomoditas, filterPoktan]);
+  }, [kecamatanRecords, searchTerm, filterDesa, filterKomoditas, filterPoktan]);
 
   // Pagination for master table
   const totalPages = Math.ceil(filteredMasterRecords.length / pageSize) || 1;
@@ -229,6 +233,20 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     const start = (currentPage - 1) * pageSize;
     return filteredMasterRecords.slice(start, start + pageSize);
   }, [filteredMasterRecords, currentPage]);
+
+  // Distinct Desa in this Kecamatan
+  const desaInKec = useMemo(() => {
+    const map = new Map<string, string>();
+    kecamatanRecords.forEach((r) => {
+      const raw = (r.kodeDesa || '').trim();
+      if (raw) {
+        const resolved = getResolvedNamaDesa(raw, r.kabupaten, r.kecamatan);
+        const label = resolved && resolved !== '-' ? `Desa ${resolved} (${raw})` : `Desa ${raw}`;
+        map.set(raw, label);
+      }
+    });
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [kecamatanRecords]);
 
   // Distinct commodities in this Kecamatan
   const commoditiesInKec = useMemo(() => {
@@ -241,14 +259,16 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     return Array.from(set).sort();
   }, [kecamatanRecords]);
 
-  // Distinct Poktan in this Kecamatan
+  // Distinct Poktan in this Kecamatan (dynamically filtered by selected Desa)
   const poktanInKec = useMemo(() => {
     const set = new Set<string>();
     kecamatanRecords.forEach((r) => {
-      if (r.namaPoktan) set.add(r.namaPoktan);
+      if (!filterDesa || r.kodeDesa === filterDesa) {
+        if (r.namaPoktan) set.add(r.namaPoktan.trim());
+      }
     });
-    return Array.from(set).sort();
-  }, [kecamatanRecords]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [kecamatanRecords, filterDesa]);
 
   // Handler for navigation from inside DashboardOverview
   const handleDashboardNavigate = (tab: ActiveTab) => {
@@ -633,6 +653,28 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
                 />
               </div>
 
+              {/* Desa Filter */}
+              {desaInKec.length > 0 && (
+                <select
+                  value={filterDesa}
+                  onChange={(e) => {
+                    const newDesa = e.target.value;
+                    setFilterDesa(newDesa);
+                    setFilterPoktan('');
+                    setCurrentPage(1);
+                  }}
+                  className="p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700"
+                  title="Filter Berdasarkan Desa"
+                >
+                  <option value="">Semua Desa ({desaInKec.length})</option>
+                  {desaInKec.map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               {/* Poktan Filter */}
               {poktanInKec.length > 0 && (
                 <select
@@ -642,8 +684,11 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
                     setCurrentPage(1);
                   }}
                   className="p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700"
+                  title={filterDesa ? `Poktan di Desa Terpilih` : 'Semua Poktan'}
                 >
-                  <option value="">Semua Poktan ({poktanInKec.length})</option>
+                  <option value="">
+                    {filterDesa ? `Semua Poktan di Desa Ini (${poktanInKec.length})` : `Semua Poktan (${poktanInKec.length})`}
+                  </option>
                   {poktanInKec.map((p) => (
                     <option key={p} value={p}>
                       {p}

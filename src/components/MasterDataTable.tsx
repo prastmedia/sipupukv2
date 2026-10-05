@@ -16,6 +16,7 @@ import {
 import { PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import { exportMasterDataToExcel } from '../utils/excelHandler';
 
 interface MasterDataTableProps {
@@ -82,6 +83,22 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
     return Array.from(new Set(source.map((r) => r.kecamatan).filter(Boolean))) as string[];
   }, [records, filterKabupaten]);
 
+  const desaOptions = useMemo(() => {
+    let source = records;
+    if (filterKabupaten) source = source.filter((r) => r.kabupaten === filterKabupaten);
+    if (filterKecamatan) source = source.filter((r) => r.kecamatan === filterKecamatan);
+    const map = new Map<string, string>();
+    source.forEach((r) => {
+      const code = (r.kodeDesa || '').trim();
+      if (code) {
+        const resolved = getResolvedNamaDesa(code, r.kabupaten, r.kecamatan);
+        const label = resolved && resolved !== '-' ? `Desa ${resolved} (${code})` : `Desa ${code}`;
+        map.set(code, label);
+      }
+    });
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [records, filterKabupaten, filterKecamatan]);
+
   const kiosOptions = useMemo(() => {
     const set = new Set<string>();
     records.forEach((r) => {
@@ -92,8 +109,14 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
   }, [records]);
 
   const poktanOptions = useMemo(() => {
-    return Array.from(new Set(records.map((r) => r.namaPoktan).filter(Boolean)));
-  }, [records]);
+    let source = records;
+    if (filterKabupaten) source = source.filter((r) => r.kabupaten === filterKabupaten);
+    if (filterKecamatan) source = source.filter((r) => r.kecamatan === filterKecamatan);
+    if (filterDesa) source = source.filter((r) => r.kodeDesa === filterDesa);
+    return Array.from(new Set(source.map((r) => r.namaPoktan).filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b)
+    );
+  }, [records, filterKabupaten, filterKecamatan, filterDesa]);
 
   const subsektorOptions = useMemo(() => {
     return Array.from(new Set(records.map((r) => r.subsektor).filter(Boolean)));
