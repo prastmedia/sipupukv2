@@ -318,7 +318,48 @@ export const resolvePoktanName = (
       // 1. If explicit fallbackPoktan is provided (from transaction), match against registered Poktans first
       if (hasExplicitFallback) {
         const matchFallback = entries.find((e) => isPoktanNameMatch(e.poktan, trimmedFallback));
-        if (matchFallback) return matchFallback.poktan;
+        if (matchFallback) {
+          // If transaction fertilizer context is supplied, verify fallback Poktan actually has allocation for that fertilizer
+          if (context?.transactedFertilizers) {
+            const txUrea = Number(context.transactedFertilizers.urea) || 0;
+            const txNpk = Number(context.transactedFertilizers.npk) || 0;
+            const txZa = Number(context.transactedFertilizers.za) || 0;
+            const txSp36 = Number(context.transactedFertilizers.sp36) || 0;
+            const txOrganik = Number(context.transactedFertilizers.organik) || 0;
+            const txOrganikCair = Number(context.transactedFertilizers.organikCair) || 0;
+            const txNpkFormula = Number(context.transactedFertilizers.npkFormula) || 0;
+
+            let fallbackHasQuota = true;
+            if (txUrea > 0 && matchFallback.alokasiUrea === 0) fallbackHasQuota = false;
+            if (txNpk > 0 && matchFallback.alokasiNpk === 0) fallbackHasQuota = false;
+            if (txZa > 0 && matchFallback.alokasiZa === 0) fallbackHasQuota = false;
+            if (txSp36 > 0 && matchFallback.alokasiSp36 === 0) fallbackHasQuota = false;
+            if (txOrganik > 0 && matchFallback.alokasiOrganik === 0) fallbackHasQuota = false;
+            if (txOrganikCair > 0 && matchFallback.alokasiOrganikCair === 0) fallbackHasQuota = false;
+            if (txNpkFormula > 0 && matchFallback.alokasiNpkFormula === 0) fallbackHasQuota = false;
+
+            if (fallbackHasQuota) {
+              return matchFallback.poktan;
+            }
+
+            // Fallback Poktan has 0 allocation for this transacted fertilizer; find another registered Poktan for this NIK with positive allocation
+            const candidateWithQuota = entries.find((e) => {
+              if (txUrea > 0 && e.alokasiUrea > 0) return true;
+              if (txNpk > 0 && e.alokasiNpk > 0) return true;
+              if (txZa > 0 && e.alokasiZa > 0) return true;
+              if (txSp36 > 0 && e.alokasiSp36 > 0) return true;
+              if (txOrganik > 0 && e.alokasiOrganik > 0) return true;
+              if (txOrganikCair > 0 && e.alokasiOrganikCair > 0) return true;
+              if (txNpkFormula > 0 && e.alokasiNpkFormula > 0) return true;
+              return false;
+            });
+
+            if (candidateWithQuota) {
+              return candidateWithQuota.poktan;
+            }
+          }
+          return matchFallback.poktan;
+        }
         return trimmedFallback;
       }
 
