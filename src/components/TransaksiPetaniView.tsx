@@ -258,6 +258,15 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           kabupaten: r.kabupaten,
           desa: r.desa,
           kodeDesa: r.kodeDesa,
+          transactedFertilizers: {
+            urea: Number(r.urea) || 0,
+            npk: Number(r.npk) || 0,
+            za: Number(r.za) || 0,
+            sp36: Number(r.sp36) || 0,
+            organik: Number(r.organik) || 0,
+            organikCair: Number(r.organikCair) || 0,
+            npkFormula: Number(r.npkFormula) || 0,
+          },
         });
         if (resolvedPoktan.toLowerCase() !== fPok) return false;
       }
@@ -280,6 +289,15 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           kabupaten: r.kabupaten,
           desa: r.desa,
           kodeDesa: r.kodeDesa,
+          transactedFertilizers: {
+            urea: Number(r.urea) || 0,
+            npk: Number(r.npk) || 0,
+            za: Number(r.za) || 0,
+            sp36: Number(r.sp36) || 0,
+            organik: Number(r.organik) || 0,
+            organikCair: Number(r.organikCair) || 0,
+            npkFormula: Number(r.npkFormula) || 0,
+          },
         });
         return resolvedPoktan.toLowerCase().includes(q);
       }
@@ -336,6 +354,16 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           kabupaten: r.kabupaten,
           desa: r.desa,
           kodeDesa: r.kodeDesa,
+          komoditas: r.komoditas,
+          transactedFertilizers: {
+            urea: Number(r.urea) || 0,
+            npk: Number(r.npk) || 0,
+            za: Number(r.za) || 0,
+            sp36: Number(r.sp36) || 0,
+            organik: Number(r.organik) || 0,
+            organikCair: Number(r.organikCair) || 0,
+            npkFormula: Number(r.npkFormula) || 0,
+          },
         });
         if (resolvedPoktan.toLowerCase() !== fPok) return false;
       }
@@ -360,6 +388,16 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           kabupaten: r.kabupaten,
           desa: r.desa,
           kodeDesa: r.kodeDesa,
+          komoditas: r.komoditas,
+          transactedFertilizers: {
+            urea: Number(r.urea) || 0,
+            npk: Number(r.npk) || 0,
+            za: Number(r.za) || 0,
+            sp36: Number(r.sp36) || 0,
+            organik: Number(r.organik) || 0,
+            organikCair: Number(r.organikCair) || 0,
+            npkFormula: Number(r.npkFormula) || 0,
+          },
         });
         return resolvedPoktan.toLowerCase().includes(q);
       }

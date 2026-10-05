@@ -136,6 +136,20 @@ export const PENYULUH_PERMISSIONS: UserPermissions = {
 // Default seed users, featuring the required default credentials and kabupaten assignments
 export const DEFAULT_USERS: UserAccount[] = [
   {
+    id: 'user-admin-default',
+    username: 'admin',
+    password: 'admin123',
+    namaLengkap: 'Administrator SI-PUPUK Admin PUD',
+    email: 'admin@pupuk-indonesia.co.id',
+    role: 'super_admin',
+    jabatan: 'Administrator Sistem & Wilayah',
+    wilayahTugas: 'Semua Wilayah (Nasional)',
+    assignedKabupaten: ['ALL'],
+    isActive: true,
+    createdAt: '2026-01-01 08:00:00',
+    permissions: ALL_PERMISSIONS_GRANTED,
+  },
+  {
     id: 'user-pihc-klt',
     username: 'pihc_klt',
     password: 'klt3310',
@@ -620,10 +634,11 @@ export function authenticateUser(
     };
   }
 
-  // Allow pihc_klt to authenticate with either 'klt3310' or '123' or its custom password
+  // Allow pihc_klt and admin to authenticate with default fallback passwords
   const isPasswordValid =
     found.password === cleanPassword ||
-    (found.username.toLowerCase() === 'pihc_klt' && (cleanPassword === 'klt3310' || cleanPassword === '123'));
+    (found.username.toLowerCase() === 'pihc_klt' && (cleanPassword === 'klt3310' || cleanPassword === '123')) ||
+    (found.username.toLowerCase() === 'admin' && (cleanPassword === 'admin123' || cleanPassword === 'klt3310' || cleanPassword === '123'));
 
   if (!isPasswordValid) {
     return {

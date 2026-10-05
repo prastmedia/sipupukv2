@@ -2279,7 +2279,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                           onClick={() =>
                             setDetailFarmerState({
                               farmer: row,
-                              initialKiosKey: row.kiosKey,
+                              initialKiosKey: row.rowKey || row.kiosKey,
                             })
                           }
                           className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer ${

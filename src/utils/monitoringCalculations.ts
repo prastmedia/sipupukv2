@@ -14,7 +14,7 @@ import {
   getBulanFromDate,
   getMusimTanamFromDate,
 } from './transaksiStorage';
-import { getResolvedNamaDesa, getPoktanCompositeKey, resolvePoktanName } from './poktanUtils';
+import { getResolvedNamaDesa, getPoktanCompositeKey, resolvePoktanName, isPoktanNameMatch } from './poktanUtils';
 
 export interface FertilizerBreakdown {
   urea: number;
@@ -371,6 +371,16 @@ export function computeKecamatanMonitoringData(
       gapoktan?: string;
       desa?: string;
       kodeDesa?: string;
+      komoditas?: string;
+      transactedFertilizers?: {
+        urea?: number;
+        npk?: number;
+        za?: number;
+        sp36?: number;
+        organik?: number;
+        organikCair?: number;
+        npkFormula?: number;
+      };
     }
   ): CompositeIdentityBucket => {
     const cleanNik = cleanNikFast(nikRaw);
@@ -423,11 +433,11 @@ export function computeKecamatanMonitoringData(
         cleanPoktan !== 'Poktan Umum';
       const hasSpecificDesa = resolvedNamaDesa && resolvedNamaDesa !== '-';
 
-      // 2a. Match on ALL 4 attributes: (Poktan + Desa + Kios PPTS + Kecamatan)
+      // 2a. Match on Poktan (fuzzy/normalized) + Desa + Kios PPTS + Kecamatan
       if (hasSpecificPoktan && hasSpecificDesa) {
         const matchAll = existingListForNik.find(
           (b) =>
-            b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+            isPoktanNameMatch(b.namaPoktan, cleanPoktan) &&
             (b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa)) &&
             isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama) &&
             cleanKecamatanKey(b.kecamatan) === effectiveKecKey
@@ -438,11 +448,11 @@ export function computeKecamatanMonitoringData(
         }
       }
 
-      // 2b. Match on (Poktan + Kios PPTS + Kecamatan)
+      // 2b. Match on Poktan (fuzzy/normalized) + Kios PPTS + Kecamatan
       if (hasSpecificPoktan) {
         const matchPoktanKios = existingListForNik.find(
           (b) =>
-            b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+            isPoktanNameMatch(b.namaPoktan, cleanPoktan) &&
             isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama) &&
             cleanKecamatanKey(b.kecamatan) === effectiveKecKey
         );
@@ -451,11 +461,11 @@ export function computeKecamatanMonitoringData(
           return matchPoktanKios;
         }
 
-        // 2c. Match on (Poktan + Desa)
+        // 2c. Match on Poktan (fuzzy/normalized) + Desa
         if (hasSpecificDesa) {
           const matchPoktanDesa = existingListForNik.find(
             (b) =>
-              b.namaPoktan.toLowerCase() === cleanPoktanKey &&
+              isPoktanNameMatch(b.namaPoktan, cleanPoktan) &&
               (b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa))
           );
           if (matchPoktanDesa) {
@@ -464,9 +474,9 @@ export function computeKecamatanMonitoringData(
           }
         }
 
-        // 2d. Match on Poktan alone (strictly binds transaction to the matching Poktan)
-        const matchPoktanOnly = existingListForNik.find(
-          (b) => b.namaPoktan.toLowerCase() === cleanPoktanKey
+        // 2d. Match on Poktan alone (fuzzy/normalized match strictly binds transaction to the matching Poktan)
+        const matchPoktanOnly = existingListForNik.find((b) =>
+          isPoktanNameMatch(b.namaPoktan, cleanPoktan)
         );
         if (matchPoktanOnly) {
           if (matchPoktanOnly.kodeKios === '-' && cleanKode) matchPoktanOnly.kodeKios = cleanKode;
@@ -474,7 +484,74 @@ export function computeKecamatanMonitoringData(
         }
       }
 
-      // 2e. If NO specific poktan provided on transaction, match by Desa first (more granular than Kios)
+      // 2e. Quota / Fertilizer-Type Intelligence for Multi-Poktan Farmers:
+      // If transacted fertilizer volume is known (e.g. Urea 800 kg), match the Poktan that has positive allocation for it
+      if (meta.transactedFertilizers) {
+        const txU = Number(meta.transactedFertilizers.urea) || 0;
+        const txN = Number(meta.transactedFertilizers.npk) || 0;
+        const txZ = Number(meta.transactedFertilizers.za) || 0;
+        const txSp = Number(meta.transactedFertilizers.sp36) || 0;
+        const txO = Number(meta.transactedFertilizers.organik) || 0;
+        const txOc = Number(meta.transactedFertilizers.organikCair) || 0;
+        const txNf = Number(meta.transactedFertilizers.npkFormula) || 0;
+
+        if (txU > 0) {
+          const bucketsWithUrea = existingListForNik.filter(
+            (b) => b.alokasiMT1.urea + b.alokasiMT2.urea + b.alokasiMT3.urea > 0
+          );
+          if (bucketsWithUrea.length === 1) {
+            if (bucketsWithUrea[0].kodeKios === '-' && cleanKode) bucketsWithUrea[0].kodeKios = cleanKode;
+            return bucketsWithUrea[0];
+          }
+          if (bucketsWithUrea.length > 1) {
+            const matchK = bucketsWithUrea.find((b) => isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama));
+            if (matchK) return matchK;
+            bucketsWithUrea.sort(
+              (a, b) =>
+                b.alokasiMT1.urea + b.alokasiMT2.urea + b.alokasiMT3.urea -
+                (a.alokasiMT1.urea + a.alokasiMT2.urea + a.alokasiMT3.urea)
+            );
+            return bucketsWithUrea[0];
+          }
+        }
+
+        if (txN > 0) {
+          const bucketsWithNpk = existingListForNik.filter(
+            (b) => b.alokasiMT1.npk + b.alokasiMT2.npk + b.alokasiMT3.npk > 0
+          );
+          if (bucketsWithNpk.length === 1) {
+            if (bucketsWithNpk[0].kodeKios === '-' && cleanKode) bucketsWithNpk[0].kodeKios = cleanKode;
+            return bucketsWithNpk[0];
+          }
+          if (bucketsWithNpk.length > 1) {
+            const matchK = bucketsWithNpk.find((b) => isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama));
+            if (matchK) return matchK;
+            bucketsWithNpk.sort(
+              (a, b) =>
+                b.alokasiMT1.npk + b.alokasiMT2.npk + b.alokasiMT3.npk -
+                (a.alokasiMT1.npk + a.alokasiMT2.npk + a.alokasiMT3.npk)
+            );
+            return bucketsWithNpk[0];
+          }
+        }
+
+        if (txZ > 0 || txSp > 0 || txO > 0 || txOc > 0 || txNf > 0) {
+          const bucketsWithFert = existingListForNik.filter((b) => {
+            if (txZ > 0 && b.alokasiMT1.za + b.alokasiMT2.za + b.alokasiMT3.za > 0) return true;
+            if (txSp > 0 && b.alokasiMT1.sp36 + b.alokasiMT2.sp36 + b.alokasiMT3.sp36 > 0) return true;
+            if (txO > 0 && b.alokasiMT1.organik + b.alokasiMT2.organik + b.alokasiMT3.organik > 0) return true;
+            if (txOc > 0 && b.alokasiMT1.organikCair + b.alokasiMT2.organikCair + b.alokasiMT3.organikCair > 0) return true;
+            if (txNf > 0 && b.alokasiMT1.npkFormula + b.alokasiMT2.npkFormula + b.alokasiMT3.npkFormula > 0) return true;
+            return false;
+          });
+          if (bucketsWithFert.length === 1) {
+            if (bucketsWithFert[0].kodeKios === '-' && cleanKode) bucketsWithFert[0].kodeKios = cleanKode;
+            return bucketsWithFert[0];
+          }
+        }
+      }
+
+      // 2f. If NO specific poktan provided on transaction, match by Desa first (more granular than Kios)
       if (hasSpecificDesa) {
         const matchDesaKios = existingListForNik.find(
           (b) =>
@@ -497,7 +574,7 @@ export function computeKecamatanMonitoringData(
         }
       }
 
-      // 2f. Match on (Kios PPTS + Kecamatan)
+      // 2g. Match on (Kios PPTS + Kecamatan)
       const kioskMatch = existingListForNik.find(
         (b) =>
           cleanKecamatanKey(b.kecamatan) === effectiveKecKey &&
@@ -508,12 +585,12 @@ export function computeKecamatanMonitoringData(
         return kioskMatch;
       }
 
-      // 2g. If candidateKiosKey is DEFAULT_KIOS and farmer has exactly 1 bucket
+      // 2h. If candidateKiosKey is DEFAULT_KIOS and farmer has exactly 1 bucket
       if (candidateKiosKey === 'DEFAULT_KIOS' && existingListForNik.length === 1) {
         return existingListForNik[0];
       }
 
-      // 2h. If farmer has exactly 1 bucket in e-RDKK, attribute transaction to it
+      // 2i. If farmer has exactly 1 bucket in e-RDKK, attribute transaction to it
       if (existingListForNik.length === 1) {
         return existingListForNik[0];
       }
@@ -670,17 +747,25 @@ export function computeKecamatanMonitoringData(
       }
     }
 
-    // Kode kios kartu tani diabaikan; gunakan acuan NIK/KTP + Nama Kios secara lengkap
-    const effectivePoktan =
-      kt.poktan && kt.poktan !== '-' && kt.poktan !== 'Poktan Umum'
-        ? kt.poktan
-        : resolvePoktanName(txNik, kt.namaPetani, kt.poktan, sourceRecords, {
-            namaKios: kt.namaKios,
-            kecamatan: kt.kecamatan || selectedKecamatan,
-            kabupaten: kt.kabupaten || selectedKabupaten,
-            desa: kt.desa,
-            kodeDesa: kt.kodeDesa,
-          });
+    const ktFertilizers = {
+      urea: Number(kt.urea) || 0,
+      npk: Number(kt.npk) || 0,
+      za: Number(kt.za) || 0,
+      sp36: Number(kt.sp36) || 0,
+      organik: Number(kt.organik) || 0,
+      organikCair: Number(kt.organikCair) || 0,
+      npkFormula: Number(kt.npkFormula) || 0,
+    };
+
+    // Resolusi nama Poktan dengan kecerdasan alokasi & normalisasi nama poktan
+    const effectivePoktan = resolvePoktanName(txNik, kt.namaPetani, kt.poktan, sourceRecords, {
+      namaKios: kt.namaKios,
+      kecamatan: kt.kecamatan || selectedKecamatan,
+      kabupaten: kt.kabupaten || selectedKabupaten,
+      desa: kt.desa,
+      kodeDesa: kt.kodeDesa,
+      transactedFertilizers: ktFertilizers,
+    });
 
     const bucket = getOrCreateIdentityBucket(txNik, undefined, kt.namaKios, false, {
       namaPetani: kt.namaPetani,
@@ -689,6 +774,7 @@ export function computeKecamatanMonitoringData(
       poktan: effectivePoktan,
       desa: kt.desa || kt.kodeDesa,
       kodeDesa: kt.kodeDesa,
+      transactedFertilizers: ktFertilizers,
     });
 
     bucket.ktTransactions.push(kt);
@@ -736,17 +822,26 @@ export function computeKecamatanMonitoringData(
       }
     }
 
-    const effectivePoktan =
-      ip.poktan && ip.poktan !== '-' && ip.poktan !== 'Poktan Umum'
-        ? ip.poktan
-        : resolvePoktanName(txNik, ip.namaPetani, ip.poktan, sourceRecords, {
-            namaKios: ip.namaKios,
-            kodeKios: ip.kodeKios,
-            kecamatan: ip.kecamatan || selectedKecamatan,
-            kabupaten: ip.kabupaten || selectedKabupaten,
-            desa: ip.desa,
-            kodeDesa: ip.kodeDesa,
-          });
+    const ipFertilizers = {
+      urea: Number(ip.urea) || 0,
+      npk: Number(ip.npk) || 0,
+      za: Number(ip.za) || 0,
+      sp36: Number(ip.sp36) || 0,
+      organik: Number(ip.organik) || 0,
+      organikCair: Number(ip.organikCair) || 0,
+      npkFormula: Number(ip.npkFormula) || 0,
+    };
+
+    const effectivePoktan = resolvePoktanName(txNik, ip.namaPetani, ip.poktan, sourceRecords, {
+      namaKios: ip.namaKios,
+      kodeKios: ip.kodeKios,
+      kecamatan: ip.kecamatan || selectedKecamatan,
+      kabupaten: ip.kabupaten || selectedKabupaten,
+      desa: ip.desa,
+      kodeDesa: ip.kodeDesa,
+      komoditas: ip.komoditas,
+      transactedFertilizers: ipFertilizers,
+    });
 
     const bucket = getOrCreateIdentityBucket(txNik, ip.kodeKios, ip.namaKios, false, {
       namaPetani: ip.namaPetani,
@@ -755,6 +850,8 @@ export function computeKecamatanMonitoringData(
       poktan: effectivePoktan,
       desa: ip.desa || ip.kodeDesa,
       kodeDesa: ip.kodeDesa,
+      komoditas: ip.komoditas,
+      transactedFertilizers: ipFertilizers,
     });
 
     if (ip.komoditas && ip.komoditas !== '-') {

@@ -34,12 +34,12 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
   const defaultKey =
     initialKiosKey && initialKiosKey !== 'ALL'
       ? initialKiosKey
-      : farmer.kiosKey || farmer.kiosBreakdowns[0]?.kiosKey || '';
+      : farmer.rowKey || farmer.kiosKey || farmer.kiosBreakdowns[0]?.rowKey || '';
 
   const [activeKiosKey, setActiveKiosKey] = useState<string>(defaultKey);
 
   const selectedKiosObj =
-    farmer.kiosBreakdowns.find((k) => k.kiosKey === activeKiosKey) ||
+    farmer.kiosBreakdowns.find((k) => k.rowKey === activeKiosKey || k.kiosKey === activeKiosKey) ||
     farmer.kiosBreakdowns[0] ||
     null;
 
@@ -242,7 +242,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
           {/* Kios Selector Tabs (Each tab is a separate NIK + Nama Pengecer identity) */}
           <div className="flex flex-wrap items-center gap-2">
             {farmer.kiosBreakdowns.map((kb, idx) => {
-              const isSelected = activeKiosKey === kb.kiosKey;
+              const itemKey = kb.rowKey || `${kb.kiosKey}-${idx}`;
+              const isSelected = selectedKiosObj ? selectedKiosObj.rowKey === kb.rowKey || activeKiosKey === kb.rowKey || activeKiosKey === kb.kiosKey : activeKiosKey === kb.kiosKey;
               const isOverKios =
                 kb.statusMT1 === 'MELEBIHI' ||
                 kb.statusMT2 === 'MELEBIHI' ||
@@ -250,9 +251,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                 kb.statusTahunan === 'MELEBIHI';
               return (
                 <button
-                  key={kb.kiosKey}
+                  key={itemKey}
                   type="button"
-                  onClick={() => setActiveKiosKey(kb.kiosKey)}
+                  onClick={() => setActiveKiosKey(kb.rowKey || kb.kiosKey)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 border ${
                     isSelected
                       ? 'bg-purple-700 text-white border-purple-700 shadow-xs'
@@ -301,7 +302,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {farmer.kiosBreakdowns.map((kb, idx) => {
-                  const isSelected = activeKiosKey === kb.kiosKey;
+                  const itemKey = kb.rowKey || `${kb.kiosKey}-${idx}`;
+                  const isSelected = selectedKiosObj ? selectedKiosObj.rowKey === kb.rowKey || activeKiosKey === kb.rowKey || activeKiosKey === kb.kiosKey : activeKiosKey === kb.kiosKey;
                   const isOver =
                     kb.statusMT1 === 'MELEBIHI' ||
                     kb.statusMT2 === 'MELEBIHI' ||
@@ -309,8 +311,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                     kb.statusTahunan === 'MELEBIHI';
                   return (
                     <tr
-                      key={kb.kiosKey}
-                      onClick={() => setActiveKiosKey(kb.kiosKey)}
+                      key={itemKey}
+                      onClick={() => setActiveKiosKey(kb.rowKey || kb.kiosKey)}
                       className={`cursor-pointer transition ${
                         isSelected ? 'bg-purple-50/90 font-semibold' : 'hover:bg-slate-50'
                       }`}

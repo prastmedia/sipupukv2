@@ -10,6 +10,15 @@ export interface PoktanMasterEntry {
   namaKios: string; // PPTS
   kecamatan: string;
   kabupaten: string;
+  komoditasList: string[];
+  alokasiUrea: number;
+  alokasiNpk: number;
+  alokasiZa: number;
+  alokasiSp36: number;
+  alokasiOrganik: number;
+  alokasiOrganikCair: number;
+  alokasiNpkFormula: number;
+  totalAlokasi: number;
 }
 
 export interface PoktanContext {
@@ -19,7 +28,60 @@ export interface PoktanContext {
   kodeKios?: string;
   kecamatan?: string;
   kabupaten?: string;
+  komoditas?: string;
+  transactedFertilizers?: {
+    urea?: number;
+    npk?: number;
+    za?: number;
+    sp36?: number;
+    organik?: number;
+    organikCair?: number;
+    npkFormula?: number;
+  };
 }
+
+/**
+ * Normalizes Poktan name for robust comparison by stripping prefixes (Poktan, Kelompok Tani, etc.)
+ * and non-alphanumeric characters.
+ */
+export const normalizePoktanComparisonName = (name?: string): string => {
+  if (!name) return '';
+  return name
+    .toLowerCase()
+    .replace(/\b(kelompok\s*tani|poktan|gapoktan|kelompok|kt)\b/gi, '')
+    .replace(/[^\w\d]/g, '')
+    .trim();
+};
+
+/**
+ * Robust fuzzy & normalized Poktan name matching.
+ */
+export const isPoktanNameMatch = (nameA?: string, nameB?: string): boolean => {
+  if (!nameA || !nameB) return false;
+  const rawA = nameA.trim().toLowerCase();
+  const rawB = nameB.trim().toLowerCase();
+  if (rawA === rawB) return true;
+
+  const cleanA = normalizePoktanComparisonName(nameA);
+  const cleanB = normalizePoktanComparisonName(nameB);
+  if (!cleanA || !cleanB) return false;
+  if (cleanA === cleanB) return true;
+
+  // Substring inclusion (e.g., "ngudi rahayu" vs "ngud rahayu" or "poktan ngudi rahayu")
+  if (cleanA.includes(cleanB) || cleanB.includes(cleanA)) return true;
+
+  // Prefix matching & high character overlap (handles typo like "ngud rahayu" vs "ngudirahayu")
+  if (cleanA.length >= 4 && cleanB.length >= 4) {
+    if (cleanA.startsWith(cleanB) || cleanB.startsWith(cleanA)) return true;
+    let matches = 0;
+    const minLen = Math.min(cleanA.length, cleanB.length);
+    for (let i = 0; i < minLen; i++) {
+      if (cleanA[i] === cleanB[i]) matches++;
+    }
+    if (matches / Math.max(cleanA.length, cleanB.length) >= 0.75) return true;
+  }
+  return false;
+};
 
 interface PoktanIndex {
   byNik: Map<string, string>;
@@ -111,25 +173,71 @@ export const buildPoktanIndex = (records: PetaniRecord[]): PoktanIndex => {
     const resolvedKec = (r.kecamatan || '').trim();
     const resolvedKab = (r.kabupaten || '').trim();
 
+    const u = (Number(r.pupukUreaMT1) || 0) + (Number(r.pupukUreaMT2) || 0) + (Number(r.pupukUreaMT3) || 0);
+    const n = (Number(r.pupukNpkMT1) || 0) + (Number(r.pupukNpkMT2) || 0) + (Number(r.pupukNpkMT3) || 0);
+    const z = (Number(r.pupukZaMT1) || 0) + (Number(r.pupukZaMT2) || 0) + (Number(r.pupukZaMT3) || 0);
+    const sp = (Number(r.pupukSp36MT1) || 0) + (Number(r.pupukSp36MT2) || 0) + (Number(r.pupukSp36MT3) || 0);
+    const o = (Number(r.pupukOrganikMT1) || 0) + (Number(r.pupukOrganikMT2) || 0) + (Number(r.pupukOrganikMT3) || 0);
+    const oc = (Number(r.pupukOrganikCairMT1) || 0) + (Number(r.pupukOrganikCairMT2) || 0) + (Number(r.pupukOrganikCairMT3) || 0);
+    const nf = (Number(r.pupukNpkFormulaMT1) || 0) + (Number(r.pupukNpkFormulaMT2) || 0) + (Number(r.pupukNpkFormulaMT3) || 0);
+    const tot = u + n + z + sp + o + oc + nf;
+
+    const komList: string[] = [];
+    if (r.komoditasMT1 && r.komoditasMT1 !== '-') komList.push(r.komoditasMT1.trim());
+    if (r.komoditasMT2 && r.komoditasMT2 !== '-') komList.push(r.komoditasMT2.trim());
+    if (r.komoditasMT3 && r.komoditasMT3 !== '-') komList.push(r.komoditasMT3.trim());
+
     if (cleanNik) {
       let list = byNikEntries.get(cleanNik);
       if (!list) {
         list = [];
         byNikEntries.set(cleanNik, list);
       }
-      list.push({
-        poktan,
-        kodeDesa: (r.kodeDesa || '').trim(),
-        namaDesa: resolvedDesa,
-        namaKios: resolvedKios,
-        kecamatan: resolvedKec,
-        kabupaten: resolvedKab,
-      });
+
+      // Check if entry for exact poktan + desa + kios already exists in list (sum allocations)
+      const existingEntry = list.find(
+        (e) =>
+          e.poktan.toLowerCase() === poktan.toLowerCase() &&
+          e.namaDesa.toLowerCase() === resolvedDesa.toLowerCase() &&
+          e.namaKios.toLowerCase() === resolvedKios.toLowerCase()
+      );
+
+      if (existingEntry) {
+        existingEntry.alokasiUrea += u;
+        existingEntry.alokasiNpk += n;
+        existingEntry.alokasiZa += z;
+        existingEntry.alokasiSp36 += sp;
+        existingEntry.alokasiOrganik += o;
+        existingEntry.alokasiOrganikCair += oc;
+        existingEntry.alokasiNpkFormula += nf;
+        existingEntry.totalAlokasi += tot;
+        for (const k of komList) {
+          if (!existingEntry.komoditasList.includes(k)) existingEntry.komoditasList.push(k);
+        }
+      } else {
+        list.push({
+          poktan,
+          kodeDesa: (r.kodeDesa || '').trim(),
+          namaDesa: resolvedDesa,
+          namaKios: resolvedKios,
+          kecamatan: resolvedKec,
+          kabupaten: resolvedKab,
+          komoditasList: komList,
+          alokasiUrea: u,
+          alokasiNpk: n,
+          alokasiZa: z,
+          alokasiSp36: sp,
+          alokasiOrganik: o,
+          alokasiOrganikCair: oc,
+          alokasiNpkFormula: nf,
+          totalAlokasi: tot,
+        });
+      }
 
       const existing = byNik.get(cleanNik);
       if (!existing) {
         byNik.set(cleanNik, poktan);
-      } else if (existing !== poktan && !existing.includes(poktan)) {
+      } else if (!existing.toLowerCase().includes(poktan.toLowerCase())) {
         byNik.set(cleanNik, `${existing}, ${poktan}`);
       }
     }
@@ -184,7 +292,8 @@ const getOrCreateIndex = (masterRecords?: PetaniRecord[]): PoktanIndex => {
 
 /**
  * Resolves the Kelompok Tani (Poktan) name in O(1) constant time.
- * If context (PPTS/Kios, Desa, Kecamatan) is supplied, resolves the exact Poktan for multi-poktan farmers.
+ * If context (PPTS/Kios, Desa, Kecamatan, transacted fertilizer quota) is supplied,
+ * resolves the exact Poktan for multi-poktan farmers.
  */
 export const resolvePoktanName = (
   nik?: string,
@@ -208,22 +317,82 @@ export const resolvePoktanName = (
     if (entries && entries.length > 0) {
       // 1. If explicit fallbackPoktan is provided (from transaction), match against registered Poktans first
       if (hasExplicitFallback) {
-        const matchFallback = entries.find(
-          (e) =>
-            e.poktan.toLowerCase() === trimmedFallback.toLowerCase() ||
-            e.poktan.toLowerCase().includes(trimmedFallback.toLowerCase()) ||
-            trimmedFallback.toLowerCase().includes(e.poktan.toLowerCase())
-        );
+        const matchFallback = entries.find((e) => isPoktanNameMatch(e.poktan, trimmedFallback));
         if (matchFallback) return matchFallback.poktan;
         return trimmedFallback;
       }
 
-      // 2. If context is provided (PPTS/Kios, Desa, Kecamatan), match the most specific Poktan
+      // 2. If farmer is registered in exactly 1 poktan
+      if (entries.length === 1) {
+        return entries[0].poktan;
+      }
+
+      // 3. Multi-poktan farmer: Check transaction fertilizer quota/type intelligence
+      if (context?.transactedFertilizers) {
+        const txUrea = Number(context.transactedFertilizers.urea) || 0;
+        const txNpk = Number(context.transactedFertilizers.npk) || 0;
+        const txZa = Number(context.transactedFertilizers.za) || 0;
+        const txSp36 = Number(context.transactedFertilizers.sp36) || 0;
+        const txOrganik = Number(context.transactedFertilizers.organik) || 0;
+        const txOrganikCair = Number(context.transactedFertilizers.organikCair) || 0;
+        const txNpkFormula = Number(context.transactedFertilizers.npkFormula) || 0;
+
+        // If transaction has Urea (>0), find poktans with Urea allocation
+        if (txUrea > 0) {
+          const poktanWithUrea = entries.filter((e) => e.alokasiUrea > 0);
+          if (poktanWithUrea.length === 1) {
+            return poktanWithUrea[0].poktan;
+          }
+          if (poktanWithUrea.length > 1) {
+            // Pick the one with closest or highest quota
+            poktanWithUrea.sort((a, b) => b.alokasiUrea - a.alokasiUrea);
+            return poktanWithUrea[0].poktan;
+          }
+        }
+
+        // If transaction has NPK (>0), find poktans with NPK allocation
+        if (txNpk > 0) {
+          const poktanWithNpk = entries.filter((e) => e.alokasiNpk > 0);
+          if (poktanWithNpk.length === 1) {
+            return poktanWithNpk[0].poktan;
+          }
+          if (poktanWithNpk.length > 1) {
+            poktanWithNpk.sort((a, b) => b.alokasiNpk - a.alokasiNpk);
+            return poktanWithNpk[0].poktan;
+          }
+        }
+
+        // If other fertilizers
+        if (txZa > 0 || txSp36 > 0 || txOrganik > 0 || txOrganikCair > 0 || txNpkFormula > 0) {
+          const poktanWithFert = entries.filter((e) => {
+            if (txZa > 0 && e.alokasiZa > 0) return true;
+            if (txSp36 > 0 && e.alokasiSp36 > 0) return true;
+            if (txOrganik > 0 && e.alokasiOrganik > 0) return true;
+            if (txOrganikCair > 0 && e.alokasiOrganikCair > 0) return true;
+            if (txNpkFormula > 0 && e.alokasiNpkFormula > 0) return true;
+            return false;
+          });
+          if (poktanWithFert.length === 1) {
+            return poktanWithFert[0].poktan;
+          }
+        }
+      }
+
+      // 4. Contextual match on (PPTS/Kios, Desa, Kecamatan, Komoditas)
       if (context) {
         const ctxKios = (context.namaKios || '').trim().toLowerCase();
         const ctxDesa = (context.desa || '').trim().toLowerCase();
         const ctxKodeDesa = (context.kodeDesa || '').trim().toLowerCase();
         const ctxKec = (context.kecamatan || '').trim().toLowerCase();
+        const ctxKomoditas = (context.komoditas || '').trim().toLowerCase();
+
+        // Match on Komoditas
+        if (ctxKomoditas) {
+          const matchKom = entries.find((e) =>
+            e.komoditasList.some((k) => k.toLowerCase().includes(ctxKomoditas) || ctxKomoditas.includes(k.toLowerCase()))
+          );
+          if (matchKom) return matchKom.poktan;
+        }
 
         // Exact match on Kios (PPTS) + Desa
         if (ctxKios && (ctxDesa || ctxKodeDesa)) {
@@ -240,7 +409,7 @@ export const resolvePoktanName = (
           if (matchBoth) return matchBoth.poktan;
         }
 
-        // Match on Desa / KodeDesa (more specific than Kios because 1 Kios serves multiple Desas)
+        // Match on Desa / KodeDesa
         if (ctxDesa || ctxKodeDesa) {
           const matchDesa = entries.find(
             (e) =>
@@ -264,28 +433,18 @@ export const resolvePoktanName = (
 
         // Match on Kecamatan
         if (ctxKec) {
-          const matchKec = entries.find(
-            (e) => e.kecamatan.toLowerCase() === ctxKec
-          );
+          const matchKec = entries.find((e) => e.kecamatan.toLowerCase() === ctxKec);
           if (matchKec) return matchKec.poktan;
         }
       }
 
-      // 3. If exactly 1 poktan registered for this NIK
-      if (entries.length === 1) {
-        return entries[0].poktan;
-      }
-
-      // If multiple poktans and no context matched, return first registered poktan
-      return entries[0].poktan;
+      // If multiple poktans and no specific match, return poktan with largest allocation
+      const sortedByAlokasi = [...entries].sort((a, b) => b.totalAlokasi - a.totalAlokasi);
+      return sortedByAlokasi[0].poktan;
     }
 
     const byNikMatch = index.byNik.get(cleanNik);
     if (byNikMatch) return byNikMatch;
-  }
-
-  if (hasExplicitFallback) {
-    return trimmedFallback;
   }
 
   const cleanNama = (namaPetani || '').trim().toLowerCase();
@@ -294,9 +453,9 @@ export const resolvePoktanName = (
     if (byNameMatch) return byNameMatch;
   }
 
-  if (trimmedFallback && trimmedFallback !== '-') {
+  if (hasExplicitFallback) {
     return trimmedFallback;
   }
 
-  return '-';
+  return 'Tanpa Poktan';
 };

@@ -584,7 +584,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setShowKiosDetailModal(monRow.kiosKey)}
+                        onClick={() => setShowKiosDetailModal(monRow.rowKey || monRow.kiosKey)}
                         className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -596,7 +596,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {monRow.kiosBreakdowns.map((kb, idx) => (
                           <div
-                            key={kb.kiosKey}
+                            key={kb.rowKey || `${kb.kiosKey}-${idx}`}
                             className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
                           >
                             <div className="flex items-start justify-between gap-2">
@@ -614,7 +614,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => setShowKiosDetailModal(kb.kiosKey)}
+                                onClick={() => setShowKiosDetailModal(kb.rowKey || kb.kiosKey)}
                                 className="px-2.5 py-1 rounded-lg bg-white hover:bg-purple-50 border border-purple-300 text-purple-800 text-[10px] font-bold cursor-pointer transition shrink-0"
                               >
                                 Cek Riwayat ({kb.ktTransactions.length + kb.ipTransactions.length}x)
