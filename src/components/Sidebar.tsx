@@ -204,212 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Menus (Scrollable) */}
         <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
-          {/* 1. MENU UTAMA (KONSOLIDASI & ANALISIS) */}
-          <div>
-            <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
-              Menu Utama &amp; Analisis
-            </div>
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => handleSelectGlobalTab('dashboard')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'dashboard'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <LayoutDashboard
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'dashboard' ? 'text-white' : 'text-emerald-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Dashboard Utama</span>
-                </div>
-              </button>
-
-              {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectGlobalTab('audit')}
-                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                    activeTab === 'audit'
-                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldAlert
-                      className={`w-4 h-4 shrink-0 ${
-                        activeTab === 'audit' ? 'text-white' : 'text-rose-400'
-                      }`}
-                    />
-                    <span className="text-xs truncate">Audit Integritas NIK</span>
-                  </div>
-                  {anomalyCount > 0 && (
-                    <span
-                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded font-bold shrink-0 ${
-                        activeTab === 'audit'
-                          ? 'bg-white/20 text-white'
-                          : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {anomalyCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => handleSelectGlobalTab('by_name_nik')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'by_name_nik'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <UserCheck
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'by_name_nik' ? 'text-white' : 'text-teal-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">By Name By NIK</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectGlobalTab('rekapitulasi')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'rekapitulasi'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <BarChart3
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'rekapitulasi' ? 'text-white' : 'text-blue-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Rekapitulasi Alokasi</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectGlobalTab('master_data')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'master_data'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <TableProperties
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'master_data' ? 'text-white' : 'text-amber-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Master Data e-RDKK</span>
-                </div>
-                <span
-                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
-                    activeTab === 'master_data' ? 'text-emerald-100' : 'text-slate-400'
-                  }`}
-                >
-                  {totalRecords.toLocaleString('id-ID')}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* 2. MENU TRANSAKSI PETANI */}
-          <div>
-            <div className="flex items-center justify-between px-2.5 mb-1.5">
-              <span className="text-[11px] font-bold text-slate-400 tracking-wide">
-                Transaksi Penyaluran
-              </span>
-              <span className="text-[10px] font-mono tabular-nums text-emerald-400 font-semibold">
-                {(totalKartuTani + totalIpubers).toLocaleString('id-ID')} Trx
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('transaksi_petani');
-                  if (setTransaksiSubTab) setTransaksiSubTab('kartu_tani');
-                  if (isOpenMobile) onCloseMobile();
-                }}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CreditCard
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                        ? 'text-white'
-                        : 'text-emerald-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Transaksi Kartu Tani</span>
-                </div>
-                <span
-                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
-                    activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                      ? 'text-emerald-100'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {totalKartuTani.toLocaleString('id-ID')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('transaksi_petani');
-                  if (setTransaksiSubTab) setTransaksiSubTab('ipubers');
-                  if (isOpenMobile) onCloseMobile();
-                }}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                    ? 'bg-teal-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Smartphone
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                        ? 'text-white'
-                        : 'text-teal-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Transaksi i-Pubers</span>
-                </div>
-                <span
-                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
-                    activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                      ? 'text-teal-100'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {totalIpubers.toLocaleString('id-ID')}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* 3. WILAYAH KABUPATEN & KECAMATAN */}
+          {/* 1. WILAYAH KECAMATAN & KABUPATEN */}
           <div>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
               <span className="text-[11px] font-bold text-slate-400 tracking-wide">
@@ -695,6 +490,211 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 2. TRANSAKSI PENYALURAN */}
+          <div>
+            <div className="flex items-center justify-between px-2.5 mb-1.5">
+              <span className="text-[11px] font-bold text-slate-400 tracking-wide">
+                Transaksi Penyaluran
+              </span>
+              <span className="text-[10px] font-mono tabular-nums text-emerald-400 font-semibold">
+                {(totalKartuTani + totalIpubers).toLocaleString('id-ID')} Trx
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('transaksi_petani');
+                  if (setTransaksiSubTab) setTransaksiSubTab('kartu_tani');
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CreditCard
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                        ? 'text-white'
+                        : 'text-emerald-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Transaksi Kartu Tani</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
+                      ? 'text-emerald-100'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {totalKartuTani.toLocaleString('id-ID')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('transaksi_petani');
+                  if (setTransaksiSubTab) setTransaksiSubTab('ipubers');
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                    ? 'bg-teal-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Smartphone
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                        ? 'text-white'
+                        : 'text-teal-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Transaksi i-Pubers</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
+                      ? 'text-teal-100'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {totalIpubers.toLocaleString('id-ID')}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3. MENU UTAMA & ANALISIS */}
+          <div>
+            <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
+              Menu Utama &amp; Analisis
+            </div>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('dashboard')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'dashboard'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <LayoutDashboard
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'dashboard' ? 'text-white' : 'text-emerald-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Dashboard Utama</span>
+                </div>
+              </button>
+
+              {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectGlobalTab('audit')}
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                    activeTab === 'audit'
+                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldAlert
+                      className={`w-4 h-4 shrink-0 ${
+                        activeTab === 'audit' ? 'text-white' : 'text-rose-400'
+                      }`}
+                    />
+                    <span className="text-xs truncate">Audit Integritas NIK</span>
+                  </div>
+                  {anomalyCount > 0 && (
+                    <span
+                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                        activeTab === 'audit'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {anomalyCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('by_name_nik')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'by_name_nik'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'by_name_nik' ? 'text-white' : 'text-teal-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">By Name By NIK</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('rekapitulasi')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'rekapitulasi'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BarChart3
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'rekapitulasi' ? 'text-white' : 'text-blue-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Rekapitulasi Alokasi</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('master_data')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'master_data'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TableProperties
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'master_data' ? 'text-white' : 'text-amber-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Master Data e-RDKK</span>
+                </div>
+                <span
+                  className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                    activeTab === 'master_data' ? 'text-emerald-100' : 'text-slate-400'
+                  }`}
+                >
+                  {totalRecords.toLocaleString('id-ID')}
+                </span>
+              </button>
             </div>
           </div>
 
