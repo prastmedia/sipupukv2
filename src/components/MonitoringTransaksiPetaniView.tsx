@@ -1685,8 +1685,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 <div className="text-sm font-black text-emerald-950 mt-0.5">
                   {formatKg(selectedPoktanObj.alokasi.total)} Kg
                 </div>
-                <div className="text-[10px] text-slate-500 truncate">
-                  Urea: {formatKg(selectedPoktanObj.alokasi.urea)} &bull; NPK: {formatKg(selectedPoktanObj.alokasi.npk)}
+                <div className="text-[10px] text-slate-500 leading-tight">
+                  {renderFertilizerMiniSummary(selectedPoktanObj.alokasi)}
                 </div>
               </div>
               <div className="bg-white/80 rounded-xl p-2.5 border border-blue-200">
@@ -1696,8 +1696,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 <div className="text-sm font-black text-blue-900 mt-0.5">
                   {formatKg(selectedPoktanObj.kt.total)} Kg
                 </div>
-                <div className="text-[10px] text-blue-600 truncate">
-                  Urea: {formatKg(selectedPoktanObj.kt.urea)} &bull; NPK: {formatKg(selectedPoktanObj.kt.npk)}
+                <div className="text-[10px] text-blue-600 leading-tight">
+                  {renderFertilizerMiniSummary(selectedPoktanObj.kt)}
                 </div>
               </div>
               <div className="bg-white/80 rounded-xl p-2.5 border border-teal-200">
@@ -1707,8 +1707,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 <div className="text-sm font-black text-teal-900 mt-0.5">
                   {formatKg(selectedPoktanObj.ip.total)} Kg
                 </div>
-                <div className="text-[10px] text-teal-600 truncate">
-                  Urea: {formatKg(selectedPoktanObj.ip.urea)} &bull; NPK: {formatKg(selectedPoktanObj.ip.npk)}
+                <div className="text-[10px] text-teal-600 leading-tight">
+                  {renderFertilizerMiniSummary(selectedPoktanObj.ip)}
                 </div>
               </div>
               <div className="bg-white/80 rounded-xl p-2.5 border border-amber-200">
@@ -1722,8 +1722,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                 >
                   {formatKg(selectedPoktanObj.sisa.total)} Kg
                 </div>
-                <div className="text-[10px] text-slate-500 truncate">
-                  Sisa Urea: {formatKg(selectedPoktanObj.sisa.urea)} &bull; NPK: {formatKg(selectedPoktanObj.sisa.npk)}
+                <div className="text-[10px] text-slate-500 leading-tight">
+                  {renderFertilizerMiniSummary(selectedPoktanObj.sisa)}
                 </div>
               </div>
             </div>
@@ -1891,16 +1891,16 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                           {/* Tebus Kartu Tani */}
                           <td className="p-3 text-right">
                             <div className="font-bold text-blue-700">{formatKg(pok.kt.total)} Kg</div>
-                            <div className="text-[10px] text-blue-600">
-                              U: {formatKg(pok.kt.urea)} &bull; N: {formatKg(pok.kt.npk)}
+                            <div className="text-[10px] text-blue-600 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(pok.kt)}
                             </div>
                           </td>
 
                           {/* Tebus i-Pubers */}
                           <td className="p-3 text-right">
                             <div className="font-bold text-teal-700">{formatKg(pok.ip.total)} Kg</div>
-                            <div className="text-[10px] text-teal-600">
-                              U: {formatKg(pok.ip.urea)} &bull; N: {formatKg(pok.ip.npk)}
+                            <div className="text-[10px] text-teal-600 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(pok.ip)}
                             </div>
                           </td>
 
@@ -1930,8 +1930,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                                 : `${formatKg(pok.sisa.total)}`}{' '}
                               Kg
                             </div>
-                            <div className="text-[10px] text-slate-500 leading-tight">
-                              U: {formatKg(pok.sisa.urea)} &bull; N: {formatKg(pok.sisa.npk)}
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(pok.sisa)}
                             </div>
                           </td>
 

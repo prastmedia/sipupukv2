@@ -16,6 +16,8 @@ export interface AggregateFarmersResult {
     totalNpkFormula: number;
     totalOrganik: number;
     totalZa: number;
+    totalSp36: number;
+    totalOrganikCair: number;
     grandTotalPupuk: number;
     totalLuasLahanHa: number;
   };
@@ -60,6 +62,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   let totalNpkFormula = 0;
   let totalOrganik = 0;
   let totalZa = 0;
+  let totalSp36 = 0;
+  let totalOrganikCair = 0;
   let grandTotalPupuk = 0;
   let totalLuasLahanHa = 0;
 
@@ -83,18 +87,24 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     let npkFormulaMT1 = 0;
     let organikMT1 = 0;
     let zaMT1 = 0;
+    let sp36MT1 = 0;
+    let organikCairMT1 = 0;
 
     let ureaMT2 = 0;
     let npkMT2 = 0;
     let npkFormulaMT2 = 0;
     let organikMT2 = 0;
     let zaMT2 = 0;
+    let sp36MT2 = 0;
+    let organikCairMT2 = 0;
 
     let ureaMT3 = 0;
     let npkMT3 = 0;
     let npkFormulaMT3 = 0;
     let organikMT3 = 0;
     let zaMT3 = 0;
+    let sp36MT3 = 0;
+    let organikCairMT3 = 0;
 
     farmerRecords.forEach((r) => {
       if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
@@ -127,29 +137,37 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       npkFormulaMT1 += Number(r.pupukNpkFormulaMT1) || 0;
       organikMT1 += Number(r.pupukOrganikMT1) || 0;
       zaMT1 += Number(r.pupukZaMT1) || 0;
+      sp36MT1 += Number(r.pupukSp36MT1) || 0;
+      organikCairMT1 += Number(r.pupukOrganikCairMT1) || 0;
 
       ureaMT2 += Number(r.pupukUreaMT2) || 0;
       npkMT2 += Number(r.pupukNpkMT2) || 0;
       npkFormulaMT2 += Number(r.pupukNpkFormulaMT2) || 0;
       organikMT2 += Number(r.pupukOrganikMT2) || 0;
       zaMT2 += Number(r.pupukZaMT2) || 0;
+      sp36MT2 += Number(r.pupukSp36MT2) || 0;
+      organikCairMT2 += Number(r.pupukOrganikCairMT2) || 0;
 
       ureaMT3 += Number(r.pupukUreaMT3) || 0;
       npkMT3 += Number(r.pupukNpkMT3) || 0;
       npkFormulaMT3 += Number(r.pupukNpkFormulaMT3) || 0;
       organikMT3 += Number(r.pupukOrganikMT3) || 0;
       zaMT3 += Number(r.pupukZaMT3) || 0;
+      sp36MT3 += Number(r.pupukSp36MT3) || 0;
+      organikCairMT3 += Number(r.pupukOrganikCairMT3) || 0;
     });
 
-    const totalMT1 = ureaMT1 + npkMT1 + npkFormulaMT1 + organikMT1 + zaMT1;
-    const totalMT2 = ureaMT2 + npkMT2 + npkFormulaMT2 + organikMT2 + zaMT2;
-    const totalMT3 = ureaMT3 + npkMT3 + npkFormulaMT3 + organikMT3 + zaMT3;
+    const totalMT1 = ureaMT1 + npkMT1 + npkFormulaMT1 + organikMT1 + zaMT1 + sp36MT1 + organikCairMT1;
+    const totalMT2 = ureaMT2 + npkMT2 + npkFormulaMT2 + organikMT2 + zaMT2 + sp36MT2 + organikCairMT2;
+    const totalMT3 = ureaMT3 + npkMT3 + npkFormulaMT3 + organikMT3 + zaMT3 + sp36MT3 + organikCairMT3;
 
     const totalUrea1Tahun = ureaMT1 + ureaMT2 + ureaMT3;
     const totalNpk1Tahun = npkMT1 + npkMT2 + npkMT3;
     const totalNpkFormula1Tahun = npkFormulaMT1 + npkFormulaMT2 + npkFormulaMT3;
     const totalOrganik1Tahun = organikMT1 + organikMT2 + organikMT3;
     const totalZa1Tahun = zaMT1 + zaMT2 + zaMT3;
+    const totalSp361Tahun = sp36MT1 + sp36MT2 + sp36MT3;
+    const totalOrganikCair1Tahun = organikCairMT1 + organikCairMT2 + organikCairMT3;
     const grandTotalPupuk1Tahun = totalMT1 + totalMT2 + totalMT3;
 
     const maxLuasLahanMT = Math.max(totalLuasLahanMT1, totalLuasLahanMT2, totalLuasLahanMT3);
@@ -214,6 +232,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       npkFormulaMT1,
       organikMT1,
       zaMT1,
+      sp36MT1,
+      organikCairMT1,
       totalMT1,
 
       ureaMT2,
@@ -221,6 +241,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       npkFormulaMT2,
       organikMT2,
       zaMT2,
+      sp36MT2,
+      organikCairMT2,
       totalMT2,
 
       ureaMT3,
@@ -228,6 +250,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       npkFormulaMT3,
       organikMT3,
       zaMT3,
+      sp36MT3,
+      organikCairMT3,
       totalMT3,
 
       totalUrea1Tahun,
@@ -235,6 +259,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       totalNpkFormula1Tahun,
       totalOrganik1Tahun,
       totalZa1Tahun,
+      totalSp361Tahun,
+      totalOrganikCair1Tahun,
       grandTotalPupuk1Tahun,
 
       komoditasList: Array.from(komoditasSet).filter(Boolean),
@@ -255,6 +281,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     totalNpkFormula += totalNpkFormula1Tahun;
     totalOrganik += totalOrganik1Tahun;
     totalZa += totalZa1Tahun;
+    totalSp36 += totalSp361Tahun;
+    totalOrganikCair += totalOrganikCair1Tahun;
     grandTotalPupuk += grandTotalPupuk1Tahun;
     totalLuasLahanHa += maxLuasLahanMT;
   });
@@ -274,6 +302,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       totalNpkFormula,
       totalOrganik,
       totalZa,
+      totalSp36,
+      totalOrganikCair,
       grandTotalPupuk,
       totalLuasLahanHa,
     },
@@ -300,6 +330,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
     npkFormulaKg: number;
     organikKg: number;
     zaKg: number;
+    sp36Kg: number;
+    organikCairKg: number;
     totalPupukKg: number;
     petaniCount: Set<string>;
   }>();
@@ -318,6 +350,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
           npkFormulaKg: 0,
           organikKg: 0,
           zaKg: 0,
+          sp36Kg: 0,
+          organikCairKg: 0,
           totalPupukKg: 0,
           petaniCount: new Set(),
         });
@@ -329,6 +363,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
       entry.npkFormulaKg += Number(r.pupukNpkFormulaMT1) || 0;
       entry.organikKg += Number(r.pupukOrganikMT1) || 0;
       entry.zaKg += Number(r.pupukZaMT1) || 0;
+      entry.sp36Kg += Number(r.pupukSp36MT1) || 0;
+      entry.organikCairKg += Number(r.pupukOrganikCairMT1) || 0;
       if (r.ktp) entry.petaniCount.add(r.ktp);
     }
 
@@ -345,6 +381,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
           npkFormulaKg: 0,
           organikKg: 0,
           zaKg: 0,
+          sp36Kg: 0,
+          organikCairKg: 0,
           totalPupukKg: 0,
           petaniCount: new Set(),
         });
@@ -356,6 +394,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
       entry.npkFormulaKg += Number(r.pupukNpkFormulaMT2) || 0;
       entry.organikKg += Number(r.pupukOrganikMT2) || 0;
       entry.zaKg += Number(r.pupukZaMT2) || 0;
+      entry.sp36Kg += Number(r.pupukSp36MT2) || 0;
+      entry.organikCairKg += Number(r.pupukOrganikCairMT2) || 0;
       if (r.ktp) entry.petaniCount.add(r.ktp);
     }
 
@@ -372,6 +412,8 @@ export function aggregateCommodities(records: PetaniRecord[]) {
           npkFormulaKg: 0,
           organikKg: 0,
           zaKg: 0,
+          sp36Kg: 0,
+          organikCairKg: 0,
           totalPupukKg: 0,
           petaniCount: new Set(),
         });
@@ -383,13 +425,22 @@ export function aggregateCommodities(records: PetaniRecord[]) {
       entry.npkFormulaKg += Number(r.pupukNpkFormulaMT3) || 0;
       entry.organikKg += Number(r.pupukOrganikMT3) || 0;
       entry.zaKg += Number(r.pupukZaMT3) || 0;
+      entry.sp36Kg += Number(r.pupukSp36MT3) || 0;
+      entry.organikCairKg += Number(r.pupukOrganikCairMT3) || 0;
       if (r.ktp) entry.petaniCount.add(r.ktp);
     }
   });
 
   const list = Array.from(map.values()).map((item) => ({
     ...item,
-    totalPupukKg: item.ureaKg + item.npkKg + item.npkFormulaKg + item.organikKg + item.zaKg,
+    totalPupukKg:
+      item.ureaKg +
+      item.npkKg +
+      item.npkFormulaKg +
+      item.organikKg +
+      item.zaKg +
+      item.sp36Kg +
+      item.organikCairKg,
     totalPetani: item.petaniCount.size,
   }));
 
@@ -421,6 +472,8 @@ export interface WilayahSummary {
   npkFormulaKg: number;
   organikKg: number;
   zaKg: number;
+  sp36Kg: number;
+  organikCairKg: number;
   totalPupukKg: number;
 }
 
@@ -443,6 +496,8 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     npkFormulaKg: number;
     organikKg: number;
     zaKg: number;
+    sp36Kg: number;
+    organikCairKg: number;
   }>();
 
   records.forEach((r) => {
@@ -464,6 +519,8 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
         npkFormulaKg: 0,
         organikKg: 0,
         zaKg: 0,
+        sp36Kg: 0,
+        organikCairKg: 0,
       });
     }
 
@@ -486,12 +543,16 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     const nf = (Number(r.pupukNpkFormulaMT1) || 0) + (Number(r.pupukNpkFormulaMT2) || 0) + (Number(r.pupukNpkFormulaMT3) || 0);
     const o = (Number(r.pupukOrganikMT1) || 0) + (Number(r.pupukOrganikMT2) || 0) + (Number(r.pupukOrganikMT3) || 0);
     const z = (Number(r.pupukZaMT1) || 0) + (Number(r.pupukZaMT2) || 0) + (Number(r.pupukZaMT3) || 0);
+    const sp = (Number(r.pupukSp36MT1) || 0) + (Number(r.pupukSp36MT2) || 0) + (Number(r.pupukSp36MT3) || 0);
+    const oc = (Number(r.pupukOrganikCairMT1) || 0) + (Number(r.pupukOrganikCairMT2) || 0) + (Number(r.pupukOrganikCairMT3) || 0);
 
     item.ureaKg += u;
     item.npkKg += n;
     item.npkFormulaKg += nf;
     item.organikKg += o;
     item.zaKg += z;
+    item.sp36Kg += sp;
+    item.organikCairKg += oc;
   });
 
   const list: WilayahSummary[] = Array.from(map.values()).map((v) => ({
@@ -507,7 +568,16 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     npkFormulaKg: v.npkFormulaKg,
     organikKg: v.organikKg,
     zaKg: v.zaKg,
-    totalPupukKg: v.ureaKg + v.npkKg + v.npkFormulaKg + v.organikKg + v.zaKg,
+    sp36Kg: v.sp36Kg,
+    organikCairKg: v.organikCairKg,
+    totalPupukKg:
+      v.ureaKg +
+      v.npkKg +
+      v.npkFormulaKg +
+      v.organikKg +
+      v.zaKg +
+      v.sp36Kg +
+      v.organikCairKg,
   }));
 
   list.sort((a, b) => {

@@ -83,6 +83,8 @@ export interface FarmerAggregated {
   npkFormulaMT1: number;
   organikMT1: number;
   zaMT1: number;
+  sp36MT1?: number;
+  organikCairMT1?: number;
   totalMT1: number;
 
   // Allocations MT2
@@ -91,6 +93,8 @@ export interface FarmerAggregated {
   npkFormulaMT2: number;
   organikMT2: number;
   zaMT2: number;
+  sp36MT2?: number;
+  organikCairMT2?: number;
   totalMT2: number;
 
   // Allocations MT3
@@ -99,6 +103,8 @@ export interface FarmerAggregated {
   npkFormulaMT3: number;
   organikMT3: number;
   zaMT3: number;
+  sp36MT3?: number;
+  organikCairMT3?: number;
   totalMT3: number;
 
   // Annual Totals (1 Tahun / 3 Musim Tanam)
@@ -107,6 +113,8 @@ export interface FarmerAggregated {
   totalNpkFormula1Tahun: number;
   totalOrganik1Tahun: number;
   totalZa1Tahun: number;
+  totalSp361Tahun?: number;
+  totalOrganikCair1Tahun?: number;
   grandTotalPupuk1Tahun: number;
 
   // Commodities

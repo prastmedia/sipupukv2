@@ -209,6 +209,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     'NPK Form MT1 (Kg)',
     'Organik MT1 (Kg)',
     'ZA MT1 (Kg)',
+    'SP-36 MT1 (Kg)',
+    'Org Cair MT1 (L)',
     'Total MT1 (Kg)',
     // MT2
     'Luas MT2 (Ha)',
@@ -217,6 +219,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     'NPK Form MT2 (Kg)',
     'Organik MT2 (Kg)',
     'ZA MT2 (Kg)',
+    'SP-36 MT2 (Kg)',
+    'Org Cair MT2 (L)',
     'Total MT2 (Kg)',
     // MT3
     'Luas MT3 (Ha)',
@@ -225,6 +229,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     'NPK Form MT3 (Kg)',
     'Organik MT3 (Kg)',
     'ZA MT3 (Kg)',
+    'SP-36 MT3 (Kg)',
+    'Org Cair MT3 (L)',
     'Total MT3 (Kg)',
     // 1 Tahun Total
     'Total Urea 1 Thn (Kg)',
@@ -232,6 +238,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     'Total NPK Form 1 Thn (Kg)',
     'Total Organik 1 Thn (Kg)',
     'Total ZA 1 Thn (Kg)',
+    'Total SP-36 1 Thn (Kg)',
+    'Total Org Cair 1 Thn (L)',
     'GRAND TOTAL 1 THN (Kg)',
   ];
 
@@ -252,6 +260,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     f.npkFormulaMT1,
     f.organikMT1,
     f.zaMT1,
+    f.sp36MT1 || 0,
+    f.organikCairMT1 || 0,
     f.totalMT1,
     // MT2
     f.totalLuasLahanMT2,
@@ -260,6 +270,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     f.npkFormulaMT2,
     f.organikMT2,
     f.zaMT2,
+    f.sp36MT2 || 0,
+    f.organikCairMT2 || 0,
     f.totalMT2,
     // MT3
     f.totalLuasLahanMT3,
@@ -268,6 +280,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     f.npkFormulaMT3,
     f.organikMT3,
     f.zaMT3,
+    f.sp36MT3 || 0,
+    f.organikCairMT3 || 0,
     f.totalMT3,
     // 1 Tahun
     f.totalUrea1Tahun,
@@ -275,6 +289,8 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     f.totalNpkFormula1Tahun,
     f.totalOrganik1Tahun,
     f.totalZa1Tahun,
+    f.totalSp361Tahun || 0,
+    f.totalOrganikCair1Tahun || 0,
     f.grandTotalPupuk1Tahun,
   ]);
 
@@ -298,6 +314,8 @@ export function exportRekapWilayahToExcel(wilayahList: WilayahSummary[], fileNam
     'Total NPK Formula (Kg)',
     'Total Organik (Kg)',
     'Total ZA (Kg)',
+    'Total SP-36 (Kg)',
+    'Total Organik Cair (L)',
     'Grand Total Pupuk (Kg)',
   ];
 
@@ -314,6 +332,8 @@ export function exportRekapWilayahToExcel(wilayahList: WilayahSummary[], fileNam
     w.npkFormulaKg,
     w.organikKg,
     w.zaKg,
+    w.sp36Kg || 0,
+    w.organikCairKg || 0,
     w.totalPupukKg,
   ]);
 

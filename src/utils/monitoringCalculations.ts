@@ -464,7 +464,7 @@ export function computeKecamatanMonitoringData(
           }
         }
 
-        // 2d. Match on Poktan alone if unique or matches
+        // 2d. Match on Poktan alone (strictly binds transaction to the matching Poktan)
         const matchPoktanOnly = existingListForNik.find(
           (b) => b.namaPoktan.toLowerCase() === cleanPoktanKey
         );
@@ -474,7 +474,30 @@ export function computeKecamatanMonitoringData(
         }
       }
 
-      // 2e. Match on (Kios PPTS + Kecamatan)
+      // 2e. If NO specific poktan provided on transaction, match by Desa first (more granular than Kios)
+      if (hasSpecificDesa) {
+        const matchDesaKios = existingListForNik.find(
+          (b) =>
+            (b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa)) &&
+            isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama) &&
+            cleanKecamatanKey(b.kecamatan) === effectiveKecKey
+        );
+        if (matchDesaKios) {
+          if (matchDesaKios.kodeKios === '-' && cleanKode) matchDesaKios.kodeKios = cleanKode;
+          return matchDesaKios;
+        }
+
+        const matchDesaOnly = existingListForNik.find(
+          (b) =>
+            b.namaDesa.toLowerCase() === cleanDesaKey || (rawKodeDesa && b.kodeDesa === rawKodeDesa)
+        );
+        if (matchDesaOnly) {
+          if (matchDesaOnly.kodeKios === '-' && cleanKode) matchDesaOnly.kodeKios = cleanKode;
+          return matchDesaOnly;
+        }
+      }
+
+      // 2f. Match on (Kios PPTS + Kecamatan)
       const kioskMatch = existingListForNik.find(
         (b) =>
           cleanKecamatanKey(b.kecamatan) === effectiveKecKey &&
@@ -485,12 +508,12 @@ export function computeKecamatanMonitoringData(
         return kioskMatch;
       }
 
-      // 2f. If candidateKiosKey is DEFAULT_KIOS and farmer has exactly 1 bucket
+      // 2g. If candidateKiosKey is DEFAULT_KIOS and farmer has exactly 1 bucket
       if (candidateKiosKey === 'DEFAULT_KIOS' && existingListForNik.length === 1) {
         return existingListForNik[0];
       }
 
-      // 2g. If farmer has exactly 1 bucket in e-RDKK, attribute transaction to it
+      // 2h. If farmer has exactly 1 bucket in e-RDKK, attribute transaction to it
       if (existingListForNik.length === 1) {
         return existingListForNik[0];
       }

@@ -194,13 +194,31 @@ export const resolvePoktanName = (
   context?: PoktanContext
 ): string => {
   const trimmedFallback = fallbackPoktan ? fallbackPoktan.trim() : '';
+  const hasExplicitFallback =
+    trimmedFallback &&
+    trimmedFallback !== '-' &&
+    trimmedFallback !== 'Poktan Umum' &&
+    trimmedFallback !== 'Tanpa Poktan';
+
   const index = getOrCreateIndex(masterRecords);
   const cleanNik = normalizeNik(nik);
 
   if (cleanNik) {
     const entries = index.byNikEntries?.get(cleanNik);
     if (entries && entries.length > 0) {
-      // 1. If context is provided (PPTS / Kios, Desa, Kecamatan), match the most specific Poktan
+      // 1. If explicit fallbackPoktan is provided (from transaction), match against registered Poktans first
+      if (hasExplicitFallback) {
+        const matchFallback = entries.find(
+          (e) =>
+            e.poktan.toLowerCase() === trimmedFallback.toLowerCase() ||
+            e.poktan.toLowerCase().includes(trimmedFallback.toLowerCase()) ||
+            trimmedFallback.toLowerCase().includes(e.poktan.toLowerCase())
+        );
+        if (matchFallback) return matchFallback.poktan;
+        return trimmedFallback;
+      }
+
+      // 2. If context is provided (PPTS/Kios, Desa, Kecamatan), match the most specific Poktan
       if (context) {
         const ctxKios = (context.namaKios || '').trim().toLowerCase();
         const ctxDesa = (context.desa || '').trim().toLowerCase();
@@ -213,23 +231,16 @@ export const resolvePoktanName = (
             const matchKios =
               e.namaKios.toLowerCase().includes(ctxKios) || ctxKios.includes(e.namaKios.toLowerCase());
             const matchDesa =
-              (ctxDesa && (e.namaDesa.toLowerCase().includes(ctxDesa) || ctxDesa.includes(e.namaDesa.toLowerCase()))) ||
+              (ctxDesa &&
+                (e.namaDesa.toLowerCase().includes(ctxDesa) ||
+                  ctxDesa.includes(e.namaDesa.toLowerCase()))) ||
               (ctxKodeDesa && e.kodeDesa.toLowerCase() === ctxKodeDesa);
             return matchKios && matchDesa;
           });
           if (matchBoth) return matchBoth.poktan;
         }
 
-        // Match on Kios (PPTS)
-        if (ctxKios) {
-          const matchKios = entries.find(
-            (e) =>
-              e.namaKios.toLowerCase().includes(ctxKios) || ctxKios.includes(e.namaKios.toLowerCase())
-          );
-          if (matchKios) return matchKios.poktan;
-        }
-
-        // Match on Desa / KodeDesa
+        // Match on Desa / KodeDesa (more specific than Kios because 1 Kios serves multiple Desas)
         if (ctxDesa || ctxKodeDesa) {
           const matchDesa = entries.find(
             (e) =>
@@ -241,6 +252,16 @@ export const resolvePoktanName = (
           if (matchDesa) return matchDesa.poktan;
         }
 
+        // Match on Kios (PPTS)
+        if (ctxKios) {
+          const matchKios = entries.find(
+            (e) =>
+              e.namaKios.toLowerCase().includes(ctxKios) ||
+              ctxKios.includes(e.namaKios.toLowerCase())
+          );
+          if (matchKios) return matchKios.poktan;
+        }
+
         // Match on Kecamatan
         if (ctxKec) {
           const matchKec = entries.find(
@@ -250,25 +271,20 @@ export const resolvePoktanName = (
         }
       }
 
-      // If fallbackPoktan matches one of the farmer's registered poktans
-      if (trimmedFallback && trimmedFallback !== '-' && trimmedFallback !== 'Poktan Umum') {
-        const matchFallback = entries.find(
-          (e) => e.poktan.toLowerCase() === trimmedFallback.toLowerCase()
-        );
-        if (matchFallback) return matchFallback.poktan;
-      }
-
-      // If exactly 1 poktan registered for this NIK
+      // 3. If exactly 1 poktan registered for this NIK
       if (entries.length === 1) {
         return entries[0].poktan;
       }
+
+      // If multiple poktans and no context matched, return first registered poktan
+      return entries[0].poktan;
     }
 
     const byNikMatch = index.byNik.get(cleanNik);
     if (byNikMatch) return byNikMatch;
   }
 
-  if (trimmedFallback && trimmedFallback !== '-' && trimmedFallback !== 'Poktan Umum') {
+  if (hasExplicitFallback) {
     return trimmedFallback;
   }
 

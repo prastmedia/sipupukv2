@@ -234,6 +234,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           const nf1 = Number(r.pupukNpkFormulaMT1) || 0;
           const o1 = Number(r.pupukOrganikMT1) || 0;
           const z1 = Number(r.pupukZaMT1) || 0;
+          const sp1 = Number(r.pupukSp36MT1) || 0;
+          const oc1 = Number(r.pupukOrganikCairMT1) || 0;
           const l1 = Number(r.luasLahanMT1) || 0;
 
           const u2 = Number(r.pupukUreaMT2) || 0;
@@ -241,6 +243,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           const nf2 = Number(r.pupukNpkFormulaMT2) || 0;
           const o2 = Number(r.pupukOrganikMT2) || 0;
           const z2 = Number(r.pupukZaMT2) || 0;
+          const sp2 = Number(r.pupukSp36MT2) || 0;
+          const oc2 = Number(r.pupukOrganikCairMT2) || 0;
           const l2 = Number(r.luasLahanMT2) || 0;
 
           const u3 = Number(r.pupukUreaMT3) || 0;
@@ -248,6 +252,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           const nf3 = Number(r.pupukNpkFormulaMT3) || 0;
           const o3 = Number(r.pupukOrganikMT3) || 0;
           const z3 = Number(r.pupukZaMT3) || 0;
+          const sp3 = Number(r.pupukSp36MT3) || 0;
+          const oc3 = Number(r.pupukOrganikCairMT3) || 0;
           const l3 = Number(r.luasLahanMT3) || 0;
 
           acc.mt1.urea += u1;
@@ -255,31 +261,37 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           acc.mt1.npkFormula += nf1;
           acc.mt1.organik += o1;
           acc.mt1.za += z1;
+          acc.mt1.sp36 += sp1;
+          acc.mt1.organikCair += oc1;
           acc.mt1.lahan += l1;
-          acc.mt1.pupuk += u1 + n1 + nf1 + o1 + z1;
+          acc.mt1.pupuk += u1 + n1 + nf1 + o1 + z1 + sp1 + oc1;
 
           acc.mt2.urea += u2;
           acc.mt2.npk += n2;
           acc.mt2.npkFormula += nf2;
           acc.mt2.organik += o2;
           acc.mt2.za += z2;
+          acc.mt2.sp36 += sp2;
+          acc.mt2.organikCair += oc2;
           acc.mt2.lahan += l2;
-          acc.mt2.pupuk += u2 + n2 + nf2 + o2 + z2;
+          acc.mt2.pupuk += u2 + n2 + nf2 + o2 + z2 + sp2 + oc2;
 
           acc.mt3.urea += u3;
           acc.mt3.npk += n3;
           acc.mt3.npkFormula += nf3;
           acc.mt3.organik += o3;
           acc.mt3.za += z3;
+          acc.mt3.sp36 += sp3;
+          acc.mt3.organikCair += oc3;
           acc.mt3.lahan += l3;
-          acc.mt3.pupuk += u3 + n3 + nf3 + o3 + z3;
+          acc.mt3.pupuk += u3 + n3 + nf3 + o3 + z3 + sp3 + oc3;
 
           return acc;
         },
         {
-          mt1: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
-          mt2: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
-          mt3: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, pupuk: 0, lahan: 0 },
+          mt1: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, pupuk: 0, lahan: 0 },
+          mt2: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, pupuk: 0, lahan: 0 },
+          mt3: { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, pupuk: 0, lahan: 0 },
         }
       ),
     [records]
@@ -299,7 +311,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     [farmers]
   );
 
-  // Side-by-Side Comparison Matrix Rows (per fertilizer type)
+  // Side-by-Side Comparison Matrix Rows (per fertilizer type) - All 7 types strictly present
   const comparisonRows = useMemo(() => {
     const list = [
       {
@@ -327,28 +339,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         ip: tebusSummary.byType.npk.ip,
       },
       {
-        id: 'npk_formula',
-        nama: 'NPK Khusus / Formula',
-        kode: 'Kakao/Kopi/Horti',
-        badgeColor: 'bg-teal-100 text-teal-800 border-teal-200',
-        barColor: 'bg-teal-600',
-        erdkk: stats.totalNpkFormula,
-        sk: currentSKDinas?.npkFormula || 0,
-        tebus: tebusSummary.byType.npkFormula.total,
-        kt: tebusSummary.byType.npkFormula.kt,
-        ip: tebusSummary.byType.npkFormula.ip,
-      },
-      {
-        id: 'organik',
-        nama: 'Pupuk Organik',
-        kode: 'Petroganik / Kompos',
-        badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
-        barColor: 'bg-amber-600',
-        erdkk: stats.totalOrganik,
-        sk: currentSKDinas?.organik || 0,
-        tebus: tebusSummary.byType.organik.total,
-        kt: tebusSummary.byType.organik.kt,
-        ip: tebusSummary.byType.organik.ip,
+        id: 'sp36',
+        nama: 'Pupuk SP-36',
+        kode: 'Fosfat Super',
+        badgeColor: 'bg-purple-100 text-purple-800 border-purple-200',
+        barColor: 'bg-purple-600',
+        erdkk: stats.totalSp36 || 0,
+        sk: currentSKDinas?.sp36 || 0,
+        tebus: tebusSummary.byType.sp36.total,
+        kt: tebusSummary.byType.sp36.kt,
+        ip: tebusSummary.byType.sp36.ip,
       },
       {
         id: 'za',
@@ -362,34 +362,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         kt: tebusSummary.byType.za.kt,
         ip: tebusSummary.byType.za.ip,
       },
-    ];
-
-    // Add SP-36 or Organik Cair if values exist
-    const hasSp36 =
-      (stats.totalSp36 || 0) > 0 ||
-      (currentSKDinas?.sp36 || 0) > 0 ||
-      tebusSummary.byType.sp36.total > 0;
-    if (hasSp36) {
-      list.push({
-        id: 'sp36',
-        nama: 'Pupuk SP-36',
-        kode: 'Fosfat Super',
-        badgeColor: 'bg-purple-100 text-purple-800 border-purple-200',
-        barColor: 'bg-purple-600',
-        erdkk: stats.totalSp36 || 0,
-        sk: currentSKDinas?.sp36 || 0,
-        tebus: tebusSummary.byType.sp36.total,
-        kt: tebusSummary.byType.sp36.kt,
-        ip: tebusSummary.byType.sp36.ip,
-      });
-    }
-
-    const hasOrganikCair =
-      (stats.totalOrganikCair || 0) > 0 ||
-      (currentSKDinas?.organikCair || 0) > 0 ||
-      tebusSummary.byType.organikCair.total > 0;
-    if (hasOrganikCair) {
-      list.push({
+      {
+        id: 'organik',
+        nama: 'Pupuk Organik',
+        kode: 'Petroganik / Granul',
+        badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
+        barColor: 'bg-amber-600',
+        erdkk: stats.totalOrganik,
+        sk: currentSKDinas?.organik || 0,
+        tebus: tebusSummary.byType.organik.total,
+        kt: tebusSummary.byType.organik.kt,
+        ip: tebusSummary.byType.organik.ip,
+      },
+      {
         id: 'organik_cair',
         nama: 'Organik Cair',
         kode: 'POC (Liter)',
@@ -400,8 +385,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         tebus: tebusSummary.byType.organikCair.total,
         kt: tebusSummary.byType.organikCair.kt,
         ip: tebusSummary.byType.organikCair.ip,
-      });
-    }
+      },
+      {
+        id: 'npk_formula',
+        nama: 'NPK Formula Khusus',
+        kode: 'Kakao/Kopi/Horti',
+        badgeColor: 'bg-teal-100 text-teal-800 border-teal-200',
+        barColor: 'bg-teal-600',
+        erdkk: stats.totalNpkFormula,
+        sk: currentSKDinas?.npkFormula || 0,
+        tebus: tebusSummary.byType.npkFormula.total,
+        kt: tebusSummary.byType.npkFormula.kt,
+        ip: tebusSummary.byType.npkFormula.ip,
+      },
+    ];
 
     return list.map((item) => {
       const sisaErdkk = item.erdkk - item.tebus;
