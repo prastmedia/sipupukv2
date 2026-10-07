@@ -1605,6 +1605,8 @@ export default function App() {
           isCloudConnected={isCloudConnected}
           pendingMongoChanges={pendingMongoChanges}
           hasCloudUpdates={hasCloudUpdates}
+          kartuTaniRecords={kartuTaniRecords}
+          ipubersRecords={ipubersRecords}
           onOpenMongoPush={
             isGlobalAdmin
               ? () => {

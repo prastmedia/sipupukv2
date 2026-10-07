@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Menu,
@@ -16,14 +16,22 @@ import {
   Sparkles,
   CloudDownload,
   RefreshCw,
+  Zap,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
-import { isUserGlobalAdmin, getUserAllowedKabupatens, isUserGlobalKecamatan, getUserAllowedKecamatans } from '../utils/auth';
+import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import {
+  isUserGlobalAdmin,
+  getUserAllowedKabupatens,
+  isUserGlobalKecamatan,
+  getUserAllowedKecamatans,
+} from '../utils/auth';
 import {
   TrxCutOffSetting,
   getStoredTrxCutOff,
   fetchTrxCutOffFromServer,
   saveTrxCutOffToServer,
+  computeLatestTrxCutOff,
 } from '../utils/trxCutoff';
 
 interface HeaderBarProps {
@@ -43,6 +51,8 @@ interface HeaderBarProps {
   onOpenMongoPush?: () => void;
   onOpenMongoPull?: () => void;
   hasCloudUpdates?: boolean;
+  kartuTaniRecords?: TransaksiKartuTani[];
+  ipubersRecords?: TransaksiIpubers[];
 }
 
 function normalizeDate(str: string): string {
@@ -75,6 +85,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   availableKabupatens = [],
   onOpenMongoPull,
   hasCloudUpdates = false,
+  kartuTaniRecords = [],
+  ipubersRecords = [],
 }) => {
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
@@ -93,6 +105,24 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [inputDate, setInputDate] = useState(cutOff.date);
   const [inputTime, setInputTime] = useState(cutOff.time);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Compute latest cut off automatically from transaction records
+  const computedAutoCutOff = useMemo(() => {
+    return computeLatestTrxCutOff(kartuTaniRecords, ipubersRecords);
+  }, [kartuTaniRecords, ipubersRecords]);
+
+  // Effective Cut Off displayed on Header:
+  // If Super Admin explicitly set a manual override, use cutOff.
+  // Otherwise, if automatic date is calculated from transactions, use computedAutoCutOff!
+  const effectiveCutOff: TrxCutOffSetting = useMemo(() => {
+    if (cutOff.isManualOverride) {
+      return cutOff;
+    }
+    if (computedAutoCutOff) {
+      return computedAutoCutOff;
+    }
+    return cutOff;
+  }, [cutOff, computedAutoCutOff]);
 
   useEffect(() => {
     fetchTrxCutOffFromServer().then((remote) => {
@@ -116,8 +146,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   }, []);
 
   const handleOpenEditModal = () => {
-    setInputDate(cutOff.date);
-    setInputTime(cutOff.time);
+    setInputDate(effectiveCutOff.date);
+    setInputTime(effectiveCutOff.time);
     setIsEditModalOpen(true);
   };
 
@@ -139,7 +169,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const handleSetCurrentTimeWIB = () => {
     const now = new Date();
-    // Calculate WIB (UTC+7)
     const utc = now.getTime() + now.getTimezoneOffset() * 60000;
     const wib = new Date(utc + 7 * 3600000);
     const dd = String(wib.getDate()).padStart(2, '0');
@@ -151,11 +180,29 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     setInputTime(`${hh}:${min}`);
   };
 
+  const handleResetToAutoCutOff = async () => {
+    setIsSaving(true);
+    const newSetting: TrxCutOffSetting = computedAutoCutOff || {
+      date: '02-10-2026',
+      time: '18:00',
+      isManualOverride: false,
+    };
+    newSetting.isManualOverride = false;
+    setCutOff(newSetting);
+    await saveTrxCutOffToServer(newSetting, currentUser?.role);
+    setIsSaving(false);
+    setIsEditModalOpen(false);
+  };
+
   const handleSaveCutOff = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanDate = normalizeDate(inputDate) || cutOff.date;
-    const cleanTime = normalizeTime(inputTime) || cutOff.time;
-    const newSetting: TrxCutOffSetting = { date: cleanDate, time: cleanTime };
+    const cleanDate = normalizeDate(inputDate) || effectiveCutOff.date;
+    const cleanTime = normalizeTime(inputTime) || effectiveCutOff.time;
+    const newSetting: TrxCutOffSetting = {
+      date: cleanDate,
+      time: cleanTime,
+      isManualOverride: true,
+    };
 
     setIsSaving(true);
     setCutOff(newSetting);
@@ -204,8 +251,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
               <span className="font-normal text-slate-700 whitespace-nowrap">
                 data TRX cut off tanggal{' '}
-                <strong className="font-bold text-sky-900">{cutOff.date}</strong> jam{' '}
-                <strong className="font-bold text-sky-900">{cutOff.time}</strong> WIB
+                <strong className="font-bold text-sky-900">{effectiveCutOff.date}</strong> jam{' '}
+                <strong className="font-bold text-sky-900">{effectiveCutOff.time}</strong> WIB
               </span>
               {isGlobalAdmin && (
                 <button
@@ -356,6 +403,30 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               {/* Modal Form */}
               <form onSubmit={handleSaveCutOff} className="flex flex-col flex-1 overflow-hidden">
                 <div className="p-5 sm:p-6 space-y-4 overflow-y-auto max-h-[calc(85vh-140px)]">
+                  {/* Mode Banner */}
+                  {cutOff.isManualOverride ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Mode Override Manual Aktif ({cutOff.date} jam {cutOff.time} WIB)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleResetToAutoCutOff}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition cursor-pointer shrink-0"
+                      >
+                        Kembali Otomatis
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-semibold flex items-center gap-2">
+                      <Zap className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Mode Otomatis Aktif: Deteksi otomatis tanggal penebusan paling akhir dari transaksi Kartu Tani & i-Pubers ({computedAutoCutOff ? `${computedAutoCutOff.date} jam ${computedAutoCutOff.time} WIB` : 'Belum ada transaksi'}).
+                      </span>
+                    </div>
+                  )}
+
                   {/* Input Tanggal */}
                   <div>
                     <label className="block text-xs font-bold text-slate-800 mb-1.5">
