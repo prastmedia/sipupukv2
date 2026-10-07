@@ -96,6 +96,7 @@ import { RekapitulasiView } from './components/RekapitulasiView';
 import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
+import { MonitoringTransaksiPetaniView } from './components/MonitoringTransaksiPetaniView';
 import { UsersManagementView } from './components/UsersManagementView';
 import { DatabaseManagementView } from './components/DatabaseManagementView';
 import { MasterWilayahView } from './components/MasterWilayahView';
@@ -151,6 +152,23 @@ export default function App() {
   const [kecamatanSubTab, setKecamatanSubTab] = useState<KecamatanSubTab>('dashboard');
   const [selectedFarmer, setSelectedFarmer] = useState<FarmerAggregated | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('si_pupuk_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebarCollapse = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('si_pupuk_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Selected Wilayah for Kecamatan Data View
   const [selectedKabupaten, setSelectedKabupaten] = useState<string>(() => {
@@ -1576,6 +1594,8 @@ export default function App() {
         onRequestDeleteKecamatan={handleRequestDeleteKecamatan}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={handleToggleSidebarCollapse}
         onOpenImport={() => setIsImportOpen(true)}
         onExportMaster={() => exportMasterDataToExcel(scopedRecords)}
         registeredWilayah={scopedRegisteredWilayah}
@@ -1587,8 +1607,8 @@ export default function App() {
         hasCloudUpdates={hasCloudUpdates}
       />
 
-      {/* Main Content Layout with Left Offset on Desktop */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
+      {/* Main Content Layout with Left Offset on Desktop (Collapsible) */}
+      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-72'}`}>
         {/* Sticky Header Bar */}
         <HeaderBar
           activeTab={activeTab}
@@ -1607,6 +1627,8 @@ export default function App() {
           hasCloudUpdates={hasCloudUpdates}
           kartuTaniRecords={kartuTaniRecords}
           ipubersRecords={ipubersRecords}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={handleToggleSidebarCollapse}
           onOpenMongoPush={
             isGlobalAdmin
               ? () => {
@@ -1818,6 +1840,18 @@ export default function App() {
               kabupatenList={kabupatenOptions}
               kecamatanList={kecamatanOptions}
               masterRecords={scopedRecords}
+            />
+          )}
+
+          {/* Modul Monitoring Tebusan Global (e-RDKK vs Realisasi Seluruh Kecamatan) */}
+          {activeTab === 'monitoring_tebusan' && (
+            <MonitoringTransaksiPetaniView
+              records={scopedRecords}
+              farmers={farmers}
+              kartuTaniRecords={scopedKartuTaniRecords}
+              ipubersRecords={scopedIpubersRecords}
+              selectedKabupaten={selectedKabupaten}
+              selectedKecamatan="ALL"
             />
           )}
 

@@ -23,6 +23,7 @@ import {
   Smartphone,
   Activity,
   CloudDownload,
+  PanelLeftClose,
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiSubTab } from '../types/transaksi';
@@ -50,6 +51,8 @@ interface SidebarProps {
   onRequestDeleteKecamatan?: (kabupaten: string, kecamatan: string) => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   onOpenImport: () => void;
   onAddNewFarmer?: () => void;
   onExportMaster: () => void;
@@ -82,6 +85,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRequestDeleteKecamatan,
   isOpenMobile,
   onCloseMobile,
+  isCollapsed = false,
+  onToggleCollapse,
   onOpenImport,
   onAddNewFarmer,
   onExportMaster,
@@ -156,7 +161,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-transform duration-300 lg:z-40 lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-all duration-300 lg:z-40 ${
+          isCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'
+        } ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -175,14 +182,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="lg:hidden w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
-            aria-label="Tutup Menu"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Desktop hide button */}
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                className="hidden lg:flex w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white items-center justify-center cursor-pointer transition hover:bg-slate-700"
+                title="Sembunyikan Sidebar Menu"
+                aria-label="Sembunyikan Sidebar Menu"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Mobile close button */}
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="lg:hidden w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+              aria-label="Tutup Menu"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Unified Context & Storage Strip */}
@@ -621,6 +644,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   />
                   <span className="text-xs truncate">Monitoring Transaksi</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectGlobalTab('monitoring_tebusan')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'monitoring_tebusan'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Activity
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'monitoring_tebusan' ? 'text-white' : 'text-emerald-400'
+                    }`}
+                  />
+                  <span className="text-xs truncate">Monitoring Tebusan</span>
                 </div>
               </button>
 

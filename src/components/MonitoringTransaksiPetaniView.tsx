@@ -68,6 +68,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [selectedBulan, setSelectedBulan] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
   const [multiKiosFilter, setMultiKiosFilter] = useState<MultiKiosFilter>('all');
+  const [filterKecamatan, setFilterKecamatan] = useState('');
   const [filterDesa, setFilterDesa] = useState('');
   const [filterKios, setFilterKios] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
@@ -331,13 +332,25 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     return map;
   }, [monitoringData, selectedMT, selectedBulan]);
 
-  // Distinct Desa, Kios Pengecer (PPTS) & Poktan options for filters
+  // Distinct Kecamatan, Desa, Kios Pengecer (PPTS) & Poktan options for filters
+  const kecamatanOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (let i = 0; i < monitoringData.length; i++) {
+      const k = (monitoringData[i].kecamatan || '').trim();
+      if (k && k !== '-') set.add(k);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [monitoringData]);
+
   const { desaOptions, kiosOptions, poktanOptions } = useMemo(() => {
     const desaMap = new Map<string, string>();
     const kiosMap = new Map<string, string>();
 
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
+      if (filterKecamatan && (r.kecamatan || '').toLowerCase() !== filterKecamatan.toLowerCase()) {
+        continue;
+      }
       const dName = (r.namaDesa && r.namaDesa !== '-' ? r.namaDesa : r.desa || '').trim();
       if (dName && dName !== '-') {
         const val = dName.toLowerCase();
@@ -398,6 +411,11 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Filtered & Sorted Poktan summaries for the Tabel Rekap Poktan view
   const filteredPoktanSummaries = useMemo(() => {
     let list = Array.from(poktanSummaries.values());
+
+    if (filterKecamatan) {
+      const fKec = filterKecamatan.toLowerCase();
+      list = list.filter((p) => (p.kecamatan || '').toLowerCase() === fKec);
+    }
 
     if (filterDesa) {
       const fDesa = filterDesa.toLowerCase();
@@ -536,6 +554,12 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   // Filtered monitoring rows
   const filteredRows = useMemo(() => {
     return monitoringData.filter((row) => {
+      // Kecamatan filter check
+      if (filterKecamatan) {
+        const fKec = filterKecamatan.toLowerCase();
+        if ((row.kecamatan || '').toLowerCase() !== fKec) return false;
+      }
+
       // Desa filter check
       if (filterDesa) {
         const fDesa = filterDesa.toLowerCase();
@@ -881,10 +905,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       });
     }
 
+    const activeKecLabel = filterKecamatan || selectedKecamatan || 'Semua_Kecamatan';
+    const filterInfoStr = `Kecamatan: ${activeKecLabel} | Desa: ${filterDesa || 'Semua'} | Poktan: ${filterPoktan ? selectedPoktanObj?.namaPoktan || filterPoktan : 'Semua'} | PPTS: ${filterKios || 'Semua'} | Status: ${selectedStatus}`;
+
     exportMonitoringTransaksiToExcel(
       rowsToExport,
-      `Monitoring_NIK_Pengecer_Kec_${selectedKecamatan}_${selectedBulan || selectedMT}.xlsx`,
-      kiosRowsToExport
+      `Monitoring_NIK_Pengecer_Kec_${activeKecLabel}_${selectedBulan || selectedMT}.xlsx`,
+      kiosRowsToExport,
+      filterInfoStr
     );
   };
 
@@ -942,9 +970,13 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       };
     });
 
+    const activeKecLabel = filterKecamatan || selectedKecamatan || 'Semua_Kecamatan';
+    const filterInfoStr = `Kecamatan: ${activeKecLabel} | Desa: ${filterDesa || 'Semua'} | Poktan: ${filterPoktan ? selectedPoktanObj?.namaPoktan || filterPoktan : 'Semua'} | PPTS: ${filterKios || 'Semua'} | Status: ${selectedStatus}`;
+
     exportMonitoringPoktanToExcel(
       listToExport,
-      `Rekap_Per_Kelompok_Tani_Kec_${selectedKecamatan}_${selectedBulan || selectedMT}.xlsx`
+      `Rekap_Per_Kelompok_Tani_Kec_${activeKecLabel}_${selectedBulan || selectedMT}.xlsx`,
+      filterInfoStr
     );
   };
 
@@ -1432,7 +1464,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         </div>
 
         {/* Filter Controls Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3">
           {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1446,6 +1478,30 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               placeholder="Cari NIK, Pengecer, Poktan..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500"
             />
+          </div>
+
+          {/* Filter Kecamatan */}
+          <div>
+            <select
+              value={filterKecamatan}
+              onChange={(e) => {
+                const newKec = e.target.value;
+                setFilterKecamatan(newKec);
+                setFilterDesa('');
+                setFilterPoktan('');
+                setCurrentPage(1);
+                setCurrentPoktanPage(1);
+              }}
+              className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
+              title="Filter Berdasarkan Kecamatan"
+            >
+              <option value="">Semua Kecamatan ({kecamatanOptions.length})</option>
+              {kecamatanOptions.map((kec) => (
+                <option key={kec} value={kec}>
+                  Kec. {kec}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Filter Desa */}

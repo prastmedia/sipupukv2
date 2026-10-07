@@ -343,7 +343,12 @@ export function computeKecamatanMonitoringData(
   selectedKabupaten: string,
   selectedKecamatan: string
 ): FarmerMonitoringRow[] {
-  const targetKecKey = cleanKecamatanKey(selectedKecamatan);
+  const isAllKec =
+    !selectedKecamatan ||
+    selectedKecamatan.toUpperCase() === 'ALL' ||
+    selectedKecamatan.toLowerCase() === 'semua kecamatan' ||
+    selectedKecamatan.toLowerCase() === 'semua';
+  const targetKecKey = isAllKec ? '' : cleanKecamatanKey(selectedKecamatan);
 
   // Source e-RDKK records: prefer raw records array, fallback to farmers.flatMap
   const sourceRecords: PetaniRecord[] =

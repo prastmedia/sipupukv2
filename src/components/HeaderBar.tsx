@@ -17,6 +17,8 @@ import {
   CloudDownload,
   RefreshCw,
   Zap,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
@@ -53,6 +55,8 @@ interface HeaderBarProps {
   hasCloudUpdates?: boolean;
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
+  isSidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 function normalizeDate(str: string): string {
@@ -87,6 +91,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   hasCloudUpdates = false,
   kartuTaniRecords = [],
   ipubersRecords = [],
+  isSidebarCollapsed = false,
+  onToggleSidebar,
 }) => {
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
@@ -236,30 +242,45 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}
         <div className="px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
-          {/* Group Kiri: Toggle Sidebar Mobile + Cut Off + Wilayah Kerja Aktif */}
+          {/* Group Kiri: Toggle Sidebar (Desktop & Mobile) + Cut Off + Wilayah Kerja Aktif */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <button
-              onClick={onOpenMobileSidebar}
-              className="lg:hidden p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0"
-              aria-label="Buka Menu"
+              type="button"
+              onClick={() => {
+                if (window.innerWidth >= 1024) {
+                  if (onToggleSidebar) onToggleSidebar();
+                } else {
+                  onOpenMobileSidebar();
+                }
+              }}
+              className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0 flex items-center gap-1.5 cursor-pointer border border-slate-200 shadow-2xs"
+              title={isSidebarCollapsed ? 'Tampilkan Sidebar Menu' : 'Sembunyikan Sidebar Menu'}
+              aria-label={isSidebarCollapsed ? 'Tampilkan Sidebar Menu' : 'Sembunyikan Sidebar Menu'}
             >
-              <Menu className="w-4 h-4" />
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4 text-emerald-700" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4 text-slate-600 hidden lg:block" />
+              )}
+              <Menu className="w-4 h-4 lg:hidden" />
+              <span className="text-xs font-bold text-slate-700 hidden sm:inline">
+                {isSidebarCollapsed ? 'Buka Menu' : 'Menu'}
+              </span>
             </button>
 
-            {/* Box Cut Off Data TRX */}
+            {/* Box Cut Off Data TRX (Tanpa Jam) */}
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50/90 border border-sky-200/90 text-sky-950 text-xs shadow-2xs">
               <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
               <span className="font-normal text-slate-700 whitespace-nowrap">
                 data TRX cut off tanggal{' '}
-                <strong className="font-bold text-sky-900">{effectiveCutOff.date}</strong> jam{' '}
-                <strong className="font-bold text-sky-900">{effectiveCutOff.time}</strong> WIB
+                <strong className="font-bold text-sky-900">{effectiveCutOff.date}</strong>
               </span>
               {isGlobalAdmin && (
                 <button
                   type="button"
                   onClick={handleOpenEditModal}
                   className="ml-0.5 p-0.5 rounded-md hover:bg-sky-100 text-sky-700 hover:text-sky-900 transition cursor-pointer"
-                  title="Edit Tanggal & Jam Cut Off Data TRX (Khusus Super Admin)"
+                  title="Edit Tanggal Cut Off Data TRX (Khusus Super Admin)"
                 >
                   <Pencil className="w-3 h-3" />
                 </button>
@@ -528,8 +549,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                       <CalendarClock className="w-4 h-4 text-sky-600 shrink-0" />
                       <span className="font-normal text-slate-700">
                         data TRX cut off tanggal{' '}
-                        <strong className="font-bold text-sky-900">{inputDate || '02-10-2026'}</strong> jam{' '}
-                        <strong className="font-bold text-sky-900">{inputTime || '18:00'}</strong> WIB
+                        <strong className="font-bold text-sky-900">{inputDate || '02-10-2026'}</strong>
                       </span>
                     </div>
                   </div>
