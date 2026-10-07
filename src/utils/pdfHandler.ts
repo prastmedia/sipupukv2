@@ -1,12 +1,20 @@
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { WilayahSummary } from './analytics';
 
-export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTableContent: string, summaryCardsHtml = '') {
+export function exportHtmlReportToPDF(
+  title: string,
+  subtitle: string,
+  htmlTableContent: string,
+  summaryCardsHtml = '',
+  filterInfo = ''
+) {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     alert('Pop-up terblokir oleh browser. Harap izinkan pop-up untuk mengunduh PDF.');
     return;
   }
+
+  const effectiveFilter = filterInfo || subtitle || 'Semua Data / Global';
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -25,7 +33,7 @@ export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTable
         }
         .header {
           text-align: center;
-          margin-bottom: 20px;
+          margin-bottom: 15px;
           border-bottom: 2px solid #059669;
           padding-bottom: 10px;
         }
@@ -37,7 +45,8 @@ export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTable
         }
         .header p {
           font-size: 11px;
-          color: #64748b;
+          color: #475569;
+          font-weight: 600;
           margin: 0;
         }
         .meta {
@@ -46,6 +55,10 @@ export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTable
           color: #475569;
           display: flex;
           justify-content: space-between;
+          background: #f8fafc;
+          padding: 8px 12px;
+          border-radius: 6px;
+          border: 1px solid #e2e8f0;
         }
         .summary-cards {
           display: flex;
@@ -92,11 +105,22 @@ export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTable
         tr:nth-child(even) {
           background-color: #f8fafc;
         }
-        .footer {
+        tfoot tr {
+          background-color: #ecfdf5;
+          font-weight: bold;
+        }
+        .footer-brand {
           margin-top: 25px;
-          text-align: right;
-          font-size: 9px;
-          color: #94a3b8;
+          padding-top: 12px;
+          border-top: 2px solid #059669;
+          text-align: center;
+          font-size: 11px;
+          font-weight: 700;
+          color: #047857;
+        }
+        .footer-brand a {
+          color: #0284c7;
+          text-decoration: underline;
         }
         @media print {
           body { padding: 0; }
@@ -107,16 +131,16 @@ export function exportHtmlReportToPDF(title: string, subtitle: string, htmlTable
     <body>
       <div class="header">
         <h1>SI-PUPUK: ${title}</h1>
-        <p>${subtitle}</p>
+        <p>Judul Filter: ${effectiveFilter}</p>
       </div>
       <div class="meta">
         <div><strong>Waktu Cetak:</strong> ${new Date().toLocaleString('id-ID')}</div>
-        <div><strong>Sistem:</strong> Manajemen Pupuk Bersubsidi & e-RDKK</div>
+        <div><strong>Sistem:</strong> SI-PUPUK Management e-RDKK</div>
       </div>
       ${summaryCardsHtml}
       ${htmlTableContent}
-      <div class="footer">
-        Dicetak otomatis dari Sistem SI-PUPUK &bull; Halaman Resmi Laporan &bull; ${new Date().getFullYear()}
+      <div class="footer-brand">
+        powered by si-pupuk <a href="https://sipupukv2.vercel.app" target="_blank">https://sipupukv2.vercel.app</a> inovasi PUD Klaten by Prast'15_AR
       </div>
       <script>
         window.onload = function() {

@@ -345,9 +345,19 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     );
   }, [kiosSummary, searchKios]);
 
+  const activeFilterText = useMemo(() => {
+    return [
+      filterKabupaten && `Kabupaten: ${filterKabupaten}`,
+      filterKecamatan && `Kecamatan: ${filterKecamatan}`,
+      searchPoktan && `Poktan: "${searchPoktan}"`,
+      searchKios && `Kios: "${searchKios}"`,
+      searchTerm && `Pencarian: "${searchTerm}"`,
+    ].filter(Boolean).join(' | ') || 'Semua Data / Global';
+  }, [filterKabupaten, filterKecamatan, searchPoktan, searchKios, searchTerm]);
+
   const handleExportExcel = () => {
     if (activeSubTab === 'per_wilayah') {
-      exportRekapWilayahToExcel(wilayahSummary, 'Rekapitulasi_Alokasi_Per_Wilayah.xlsx');
+      exportRekapWilayahToExcel(wilayahSummary, 'Rekapitulasi_Alokasi_Per_Wilayah.xlsx', activeFilterText);
     } else if (activeSubTab === 'per_poktan') {
       const rows = filteredPoktanList.map((p) => ({
         namaPoktan: p.namaPoktan,
@@ -364,7 +374,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         za: p.za,
         total: p.total,
       }));
-      exportRekapPoktanToExcel(rows, 'Rekapitulasi_Alokasi_Per_Nama_Poktan.xlsx');
+      exportRekapPoktanToExcel(rows, 'Rekapitulasi_Alokasi_Per_Nama_Poktan.xlsx', activeFilterText);
     } else if (activeSubTab === 'per_kios') {
       const rows = filteredKiosList.map((k) => ({
         kode: k.kode,
@@ -378,9 +388,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         za: k.za,
         total: k.total,
       }));
-      exportRekapKiosToExcel(rows, 'Rekapitulasi_Kios_Pengecer_Resmi_PPTS.xlsx');
+      exportRekapKiosToExcel(rows, 'Rekapitulasi_Kios_Pengecer_Resmi_PPTS.xlsx', activeFilterText);
     } else {
-      exportRekap1TahunToExcel(activeFarmers, 'Rekapitulasi_Alokasi_Pupuk_1Tahun.xlsx');
+      exportRekap1TahunToExcel(activeFarmers, 'Rekapitulasi_Alokasi_Pupuk_1Tahun.xlsx', activeFilterText);
     }
   };
 
@@ -390,9 +400,16 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
     if (activeSubTab === 'per_wilayah') {
       title = 'Rekapitulasi Alokasi per Wilayah (Kabupaten & Kecamatan)';
+      let sumPetani = 0, sumLuas = 0, sumUrea = 0, sumNpk = 0, sumTotal = 0;
       const rows = wilayahSummary
         .map(
-          (w, i) => `
+          (w, i) => {
+            sumPetani += w.totalPetani || 0;
+            sumLuas += w.totalLuasHa || 0;
+            sumUrea += w.ureaKg || 0;
+            sumNpk += w.npkKg || 0;
+            sumTotal += w.totalPupukKg || 0;
+            return `
         <tr>
           <td>${i + 1}</td>
           <td>${w.kabupaten}</td>
@@ -403,15 +420,20 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <td>${formatKg(w.npkKg)} Kg</td>
           <td>${formatKg(w.totalPupukKg)} Kg</td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
-      tableHtml = `<table><thead><tr><th>No</th><th>Kabupaten</th><th>Kecamatan</th><th>Petani</th><th>Luas (Ha)</th><th>Urea</th><th>NPK</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
+      tableHtml = `<table><thead><tr><th>No</th><th>Kabupaten</th><th>Kecamatan</th><th>Petani</th><th>Luas (Ha)</th><th>Urea</th><th>NPK</th><th>Total</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#d1fae5;font-weight:bold;"><td colspan="3" style="text-align:right;">JUMLAH TOTAL (SUM):</td><td>${sumPetani} NIK</td><td>${formatHa(sumLuas)} Ha</td><td>${formatKg(sumUrea)} Kg</td><td>${formatKg(sumNpk)} Kg</td><td>${formatKg(sumTotal)} Kg</td></tr></tfoot></table>`;
     } else if (activeSubTab === 'per_petani') {
       title = 'Rekapitulasi Alokasi per Petani (1 Tahun)';
+      let sumLuas = 0, sumTotal = 0;
       const rows = paginatedFarmers
         .map(
-          (f) => `
+          (f) => {
+            sumLuas += f.maxLuasLahanMT || 0;
+            sumTotal += f.grandTotalPupuk1Tahun || 0;
+            return `
         <tr>
           <td>${f.ktp}</td>
           <td>${f.namaPetani}</td>
@@ -419,12 +441,17 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <td>${formatHa(f.maxLuasLahanMT)} Ha</td>
           <td>${formatKg(f.grandTotalPupuk1Tahun)} Kg</td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
-      tableHtml = `<table><thead><tr><th>NIK</th><th>Nama</th><th>Poktan</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody></table>`;
+      tableHtml = `<table><thead><tr><th>NIK</th><th>Nama</th><th>Poktan</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#d1fae5;font-weight:bold;"><td colspan="3" style="text-align:right;">JUMLAH TOTAL (SUM):</td><td>${formatHa(sumLuas)} Ha</td><td>${formatKg(sumTotal)} Kg</td></tr></tfoot></table>`;
     } else if (activeSubTab === 'per_musim_tanam') {
       title = 'Rekapitulasi Alokasi per Musim Tanam (MT1, MT2, MT3)';
+      const totalLuas = mtSummary.mt1.luas + mtSummary.mt2.luas + mtSummary.mt3.luas;
+      const totalUrea = mtSummary.mt1.urea + mtSummary.mt2.urea + mtSummary.mt3.urea;
+      const totalNpk = mtSummary.mt1.npk + mtSummary.mt2.npk + mtSummary.mt3.npk;
+      const totalAll = mtSummary.mt1.total + mtSummary.mt2.total + mtSummary.mt3.total;
       tableHtml = `
         <table>
           <thead><tr><th>Musim Tanam</th><th>Luas (Ha)</th><th>Urea</th><th>NPK</th><th>Total</th></tr></thead>
@@ -433,13 +460,21 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             <tr><td>MT2</td><td>${formatHa(mtSummary.mt2.luas)}</td><td>${formatKg(mtSummary.mt2.urea)}</td><td>${formatKg(mtSummary.mt2.npk)}</td><td>${formatKg(mtSummary.mt2.total)}</td></tr>
             <tr><td>MT3</td><td>${formatHa(mtSummary.mt3.luas)}</td><td>${formatKg(mtSummary.mt3.urea)}</td><td>${formatKg(mtSummary.mt3.npk)}</td><td>${formatKg(mtSummary.mt3.total)}</td></tr>
           </tbody>
+          <tfoot>
+            <tr style="background:#d1fae5;font-weight:bold;"><td>JUMLAH TOTAL (SUM):</td><td>${formatHa(totalLuas)} Ha</td><td>${formatKg(totalUrea)} Kg</td><td>${formatKg(totalNpk)} Kg</td><td>${formatKg(totalAll)} Kg</td></tr>
+          </tfoot>
         </table>
       `;
     } else if (activeSubTab === 'per_komoditas') {
       title = 'Rekapitulasi Alokasi per Komoditas';
+      let sumPetani = 0, sumLuas = 0, sumTotal = 0;
       const rows = commodityList
         .map(
-          (c) => `
+          (c) => {
+            sumPetani += c.totalPetani || 0;
+            sumLuas += c.totalLuasHa || 0;
+            sumTotal += c.totalPupukKg || 0;
+            return `
         <tr>
           <td>${c.komoditas}</td>
           <td>${c.subsektor}</td>
@@ -447,15 +482,21 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <td>${formatHa(c.totalLuasHa)} Ha</td>
           <td>${formatKg(c.totalPupukKg)} Kg</td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
-      tableHtml = `<table><thead><tr><th>Komoditas</th><th>Subsektor</th><th>Petani</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody></table>`;
+      tableHtml = `<table><thead><tr><th>Komoditas</th><th>Subsektor</th><th>Petani</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#d1fae5;font-weight:bold;"><td colspan="2" style="text-align:right;">JUMLAH TOTAL (SUM):</td><td>${sumPetani} Petani</td><td>${formatHa(sumLuas)} Ha</td><td>${formatKg(sumTotal)} Kg</td></tr></tfoot></table>`;
     } else if (activeSubTab === 'per_poktan') {
       title = 'Rekapitulasi Alokasi per Kelompok Tani (Poktan)';
+      let sumPetani = 0, sumLuas = 0, sumTotal = 0;
       const rows = filteredPoktanList
         .map(
-          (p, i) => `
+          (p, i) => {
+            sumPetani += p.petani.size || 0;
+            sumLuas += p.luasLahan || 0;
+            sumTotal += p.total || 0;
+            return `
         <tr>
           <td>${i + 1}</td>
           <td>${p.namaPoktan}</td>
@@ -464,15 +505,20 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <td>${formatHa(p.luasLahan)} Ha</td>
           <td>${formatKg(p.total)} Kg</td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
-      tableHtml = `<table><thead><tr><th>No</th><th>Poktan</th><th>Gapoktan</th><th>Petani</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody></table>`;
+      tableHtml = `<table><thead><tr><th>No</th><th>Poktan</th><th>Gapoktan</th><th>Petani</th><th>Luas (Ha)</th><th>Total Pupuk</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#d1fae5;font-weight:bold;"><td colspan="3" style="text-align:right;">JUMLAH TOTAL (SUM):</td><td>${sumPetani} Petani</td><td>${formatHa(sumLuas)} Ha</td><td>${formatKg(sumTotal)} Kg</td></tr></tfoot></table>`;
     } else {
       title = 'Rekapitulasi Kios Pengecer Resmi (PPTS)';
+      let sumPetani = 0, sumTotal = 0;
       const rows = filteredKiosList
         .map(
-          (k, i) => `
+          (k, i) => {
+            sumPetani += k.petani.size || 0;
+            sumTotal += k.total || 0;
+            return `
         <tr>
           <td>${i + 1}</td>
           <td>${k.kode}</td>
@@ -480,13 +526,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <td>${k.petani.size} Petani</td>
           <td>${formatKg(k.total)} Kg</td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
-      tableHtml = `<table><thead><tr><th>No</th><th>Kode</th><th>Kios Pengecer</th><th>Petani Dilayani</th><th>Total Kuota</th></tr></thead><tbody>${rows}</tbody></table>`;
+      tableHtml = `<table><thead><tr><th>No</th><th>Kode</th><th>Kios Pengecer</th><th>Petani Dilayani</th><th>Total Kuota</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#d1fae5;font-weight:bold;"><td colspan="3" style="text-align:right;">JUMLAH TOTAL (SUM):</td><td>${sumPetani} Petani</td><td>${formatKg(sumTotal)} Kg</td></tr></tfoot></table>`;
     }
 
-    exportHtmlReportToPDF(title, `Filter: Kabupaten=${filterKabupaten || 'Semua'}, Kecamatan=${filterKecamatan || 'Semua'}`, tableHtml);
+    exportHtmlReportToPDF(title, activeFilterText, tableHtml, '', activeFilterText);
   };
 
   return (

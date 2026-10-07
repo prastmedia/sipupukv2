@@ -88,56 +88,122 @@ export const EXCEL_HEADERS = [
   'Pupuk ZA (Kg) MT3',
 ];
 
-export function exportMasterDataToExcel(records: PetaniRecord[], fileName = 'Master_Data_Pupuk_Subsidi.xlsx') {
-  const dataRows = records.map((r) => [
-    r.kabupaten || '',
-    r.kecamatan || '',
-    r.namaPenyuluh,
-    r.kodeDesa,
-    r.kodeKios,
-    r.namaKios,
-    r.gapoktan,
-    r.namaPoktan,
-    r.namaPetani,
-    r.ktp,
-    r.tempatLahir,
-    r.tanggalLahir,
-    r.namaIbuKandung,
-    r.alamat,
-    r.subsektor,
-    // MT1
-    r.komoditasMT1,
-    r.luasLahanMT1,
-    r.pupukUreaMT1,
-    r.pupukNpkMT1,
-    r.pupukNpkFormulaMT1,
-    r.pupukOrganikMT1,
-    r.pupukZaMT1,
-    // MT2
-    r.komoditasMT2,
-    r.luasLahanMT2,
-    r.pupukUreaMT2,
-    r.pupukNpkMT2,
-    r.pupukNpkFormulaMT2,
-    r.pupukOrganikMT2,
-    r.pupukZaMT2,
-    // MT3
-    r.komoditasMT3,
-    r.luasLahanMT3,
-    r.pupukUreaMT3,
-    r.pupukNpkMT3,
-    r.pupukNpkFormulaMT3,
-    r.pupukOrganikMT3,
-    r.pupukZaMT3,
-  ]);
+export const BRAND_FOOTER_ROW = [
+  "powered by si-pupuk https://sipupukv2.vercel.app inovasi PUD Klaten by Prast'15_AR",
+];
 
-  const worksheet = XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...dataRows]);
+export function buildReportTitleHeader(title: string, filterInfo?: string): string[][] {
+  const fText = filterInfo ? `JUDUL FILTER / WILAYAH: ${filterInfo}` : 'FILTER / WILAYAH: SEMUA DATA (GLOBAL)';
+  return [
+    [`SI-PUPUK - ${title.toUpperCase()}`],
+    [fText],
+    [`WAKTU CETAK: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')} WIB`],
+    [''],
+  ];
+}
+
+export function exportMasterDataToExcel(
+  records: PetaniRecord[],
+  fileName = 'Master_Data_Pupuk_Subsidi.xlsx',
+  filterInfo?: string
+) {
+  let sumLuas1 = 0, sumU1 = 0, sumN1 = 0, sumF1 = 0, sumO1 = 0, sumZ1 = 0;
+  let sumLuas2 = 0, sumU2 = 0, sumN2 = 0, sumF2 = 0, sumO2 = 0, sumZ2 = 0;
+  let sumLuas3 = 0, sumU3 = 0, sumN3 = 0, sumF3 = 0, sumO3 = 0, sumZ3 = 0;
+
+  const dataRows = records.map((r) => {
+    sumLuas1 += Number(r.luasLahanMT1) || 0;
+    sumU1 += Number(r.pupukUreaMT1) || 0;
+    sumN1 += Number(r.pupukNpkMT1) || 0;
+    sumF1 += Number(r.pupukNpkFormulaMT1) || 0;
+    sumO1 += Number(r.pupukOrganikMT1) || 0;
+    sumZ1 += Number(r.pupukZaMT1) || 0;
+
+    sumLuas2 += Number(r.luasLahanMT2) || 0;
+    sumU2 += Number(r.pupukUreaMT2) || 0;
+    sumN2 += Number(r.pupukNpkMT2) || 0;
+    sumF2 += Number(r.pupukNpkFormulaMT2) || 0;
+    sumO2 += Number(r.pupukOrganikMT2) || 0;
+    sumZ2 += Number(r.pupukZaMT2) || 0;
+
+    sumLuas3 += Number(r.luasLahanMT3) || 0;
+    sumU3 += Number(r.pupukUreaMT3) || 0;
+    sumN3 += Number(r.pupukNpkMT3) || 0;
+    sumF3 += Number(r.pupukNpkFormulaMT3) || 0;
+    sumO3 += Number(r.pupukOrganikMT3) || 0;
+    sumZ3 += Number(r.pupukZaMT3) || 0;
+
+    return [
+      r.kabupaten || '',
+      r.kecamatan || '',
+      r.namaPenyuluh,
+      r.kodeDesa,
+      r.kodeKios,
+      r.namaKios,
+      r.gapoktan,
+      r.namaPoktan,
+      r.namaPetani,
+      r.ktp,
+      r.tempatLahir,
+      r.tanggalLahir,
+      r.namaIbuKandung,
+      r.alamat,
+      r.subsektor,
+      // MT1
+      r.komoditasMT1,
+      r.luasLahanMT1,
+      r.pupukUreaMT1,
+      r.pupukNpkMT1,
+      r.pupukNpkFormulaMT1,
+      r.pupukOrganikMT1,
+      r.pupukZaMT1,
+      // MT2
+      r.komoditasMT2,
+      r.luasLahanMT2,
+      r.pupukUreaMT2,
+      r.pupukNpkMT2,
+      r.pupukNpkFormulaMT2,
+      r.pupukOrganikMT2,
+      r.pupukZaMT2,
+      // MT3
+      r.komoditasMT3,
+      r.luasLahanMT3,
+      r.pupukUreaMT3,
+      r.pupukNpkMT3,
+      r.pupukNpkFormulaMT3,
+      r.pupukOrganikMT3,
+      r.pupukZaMT3,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
+    '', sumLuas1, sumU1, sumN1, sumF1, sumO1, sumZ1,
+    '', sumLuas2, sumU2, sumN2, sumF2, sumO2, sumZ2,
+    '', sumLuas3, sumU3, sumN3, sumF3, sumO3, sumZ3
+  ];
+
+  const titleHeader = buildReportTitleHeader('MASTER DATA PETANI E-RDKK', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    EXCEL_HEADERS,
+    ...dataRows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Master Data Petani');
   XLSX.writeFile(workbook, fileName);
 }
 
-export function exportAuditReportToExcel(farmers: FarmerAggregated[], fileName = 'Laporan_Audit_Anomali_NIK.xlsx') {
+export function exportAuditReportToExcel(
+  farmers: FarmerAggregated[],
+  fileName = 'Laporan_Audit_Anomali_NIK.xlsx',
+  filterInfo?: string
+) {
   const headers = [
     'NIK / No KTP',
     'Nama Petani',
@@ -157,6 +223,8 @@ export function exportAuditReportToExcel(farmers: FarmerAggregated[], fileName =
     'Rincian Catatan Indikasi Anomali',
   ];
 
+  let sumMaxLuas = 0, sumUrea = 0, sumNpk = 0, sumNpkFormula = 0, sumOrganik = 0, sumZa = 0, sumGrandTotal = 0;
+
   const rows = farmers.map((f) => {
     let statusText = 'Normal';
     if (f.isMultiPoktan && f.isMultiKios) statusText = 'Multi-Poktan & Multi-Kios';
@@ -164,6 +232,14 @@ export function exportAuditReportToExcel(farmers: FarmerAggregated[], fileName =
     else if (f.isMultiKios) statusText = 'Multi-Kios';
     else if (f.isDuplicateEntry) statusText = 'Duplikasi Data';
     else if (f.isExceedingMaxLand) statusText = 'Lahan > 2 Ha';
+
+    sumMaxLuas += Number(f.maxLuasLahanMT) || 0;
+    sumUrea += Number(f.totalUrea1Tahun) || 0;
+    sumNpk += Number(f.totalNpk1Tahun) || 0;
+    sumNpkFormula += Number(f.totalNpkFormula1Tahun) || 0;
+    sumOrganik += Number(f.totalOrganik1Tahun) || 0;
+    sumZa += Number(f.totalZa1Tahun) || 0;
+    sumGrandTotal += Number(f.grandTotalPupuk1Tahun) || 0;
 
     return [
       f.ktp,
@@ -185,13 +261,32 @@ export function exportAuditReportToExcel(farmers: FarmerAggregated[], fileName =
     ];
   });
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '',
+    sumMaxLuas, sumUrea, sumNpk, sumNpkFormula, sumOrganik, sumZa, sumGrandTotal, ''
+  ];
+
+  const titleHeader = buildReportTitleHeader('AUDIT INTEGRITAS & ANOMALI NIK PETANI', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Hasil Audit Integritas Data');
   XLSX.writeFile(workbook, fileName);
 }
 
-export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName = 'Rekapitulasi_Alokasi_1Tahun_By_NIK.xlsx') {
+export function exportRekap1TahunToExcel(
+  farmers: FarmerAggregated[],
+  fileName = 'Rekapitulasi_Alokasi_1Tahun_By_NIK.xlsx',
+  filterInfo?: string
+) {
   const headers = [
     'No KTP (NIK)',
     'Nama Petani',
@@ -243,64 +338,132 @@ export function exportRekap1TahunToExcel(farmers: FarmerAggregated[], fileName =
     'GRAND TOTAL 1 THN (Kg)',
   ];
 
-  const rows = farmers.map((f) => [
-    f.ktp,
-    f.namaPetani,
-    f.kabupatenList.join(', '),
-    f.kecamatanList.join(', '),
-    f.namaIbuKandung,
-    f.desaList.join(', '),
-    f.poktanList.join(', '),
-    f.kiosList.map((k) => k.nama).join(', '),
-    f.komoditasList.join(', '),
-    // MT1
-    f.totalLuasLahanMT1,
-    f.ureaMT1,
-    f.npkMT1,
-    f.npkFormulaMT1,
-    f.organikMT1,
-    f.zaMT1,
-    f.sp36MT1 || 0,
-    f.organikCairMT1 || 0,
-    f.totalMT1,
-    // MT2
-    f.totalLuasLahanMT2,
-    f.ureaMT2,
-    f.npkMT2,
-    f.npkFormulaMT2,
-    f.organikMT2,
-    f.zaMT2,
-    f.sp36MT2 || 0,
-    f.organikCairMT2 || 0,
-    f.totalMT2,
-    // MT3
-    f.totalLuasLahanMT3,
-    f.ureaMT3,
-    f.npkMT3,
-    f.npkFormulaMT3,
-    f.organikMT3,
-    f.zaMT3,
-    f.sp36MT3 || 0,
-    f.organikCairMT3 || 0,
-    f.totalMT3,
-    // 1 Tahun
-    f.totalUrea1Tahun,
-    f.totalNpk1Tahun,
-    f.totalNpkFormula1Tahun,
-    f.totalOrganik1Tahun,
-    f.totalZa1Tahun,
-    f.totalSp361Tahun || 0,
-    f.totalOrganikCair1Tahun || 0,
-    f.grandTotalPupuk1Tahun,
-  ]);
+  let sumLuas1 = 0, sumU1 = 0, sumN1 = 0, sumF1 = 0, sumO1 = 0, sumZ1 = 0, sumSp1 = 0, sumCair1 = 0, sumT1 = 0;
+  let sumLuas2 = 0, sumU2 = 0, sumN2 = 0, sumF2 = 0, sumO2 = 0, sumZ2 = 0, sumSp2 = 0, sumCair2 = 0, sumT2 = 0;
+  let sumLuas3 = 0, sumU3 = 0, sumN3 = 0, sumF3 = 0, sumO3 = 0, sumZ3 = 0, sumSp3 = 0, sumCair3 = 0, sumT3 = 0;
+  let sumTotalUrea = 0, sumTotalNpk = 0, sumTotalNpkForm = 0, sumTotalOrganik = 0, sumTotalZa = 0, sumTotalSp36 = 0, sumTotalOrgCair = 0, sumGrandTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = farmers.map((f) => {
+    sumLuas1 += Number(f.totalLuasLahanMT1) || 0;
+    sumU1 += Number(f.ureaMT1) || 0;
+    sumN1 += Number(f.npkMT1) || 0;
+    sumF1 += Number(f.npkFormulaMT1) || 0;
+    sumO1 += Number(f.organikMT1) || 0;
+    sumZ1 += Number(f.zaMT1) || 0;
+    sumSp1 += Number(f.sp36MT1) || 0;
+    sumCair1 += Number(f.organikCairMT1) || 0;
+    sumT1 += Number(f.totalMT1) || 0;
+
+    sumLuas2 += Number(f.totalLuasLahanMT2) || 0;
+    sumU2 += Number(f.ureaMT2) || 0;
+    sumN2 += Number(f.npkMT2) || 0;
+    sumF2 += Number(f.npkFormulaMT2) || 0;
+    sumO2 += Number(f.organikMT2) || 0;
+    sumZ2 += Number(f.zaMT2) || 0;
+    sumSp2 += Number(f.sp36MT2) || 0;
+    sumCair2 += Number(f.organikCairMT2) || 0;
+    sumT2 += Number(f.totalMT2) || 0;
+
+    sumLuas3 += Number(f.totalLuasLahanMT3) || 0;
+    sumU3 += Number(f.ureaMT3) || 0;
+    sumN3 += Number(f.npkMT3) || 0;
+    sumF3 += Number(f.npkFormulaMT3) || 0;
+    sumO3 += Number(f.organikMT3) || 0;
+    sumZ3 += Number(f.zaMT3) || 0;
+    sumSp3 += Number(f.sp36MT3) || 0;
+    sumCair3 += Number(f.organikCairMT3) || 0;
+    sumT3 += Number(f.totalMT3) || 0;
+
+    sumTotalUrea += Number(f.totalUrea1Tahun) || 0;
+    sumTotalNpk += Number(f.totalNpk1Tahun) || 0;
+    sumTotalNpkForm += Number(f.totalNpkFormula1Tahun) || 0;
+    sumTotalOrganik += Number(f.totalOrganik1Tahun) || 0;
+    sumTotalZa += Number(f.totalZa1Tahun) || 0;
+    sumTotalSp36 += Number(f.totalSp361Tahun) || 0;
+    sumTotalOrgCair += Number(f.totalOrganikCair1Tahun) || 0;
+    sumGrandTotal += Number(f.grandTotalPupuk1Tahun) || 0;
+
+    return [
+      f.ktp,
+      f.namaPetani,
+      f.kabupatenList.join(', '),
+      f.kecamatanList.join(', '),
+      f.namaIbuKandung,
+      f.desaList.join(', '),
+      f.poktanList.join(', '),
+      f.kiosList.map((k) => k.nama).join(', '),
+      f.komoditasList.join(', '),
+      // MT1
+      f.totalLuasLahanMT1,
+      f.ureaMT1,
+      f.npkMT1,
+      f.npkFormulaMT1,
+      f.organikMT1,
+      f.zaMT1,
+      f.sp36MT1 || 0,
+      f.organikCairMT1 || 0,
+      f.totalMT1,
+      // MT2
+      f.totalLuasLahanMT2,
+      f.ureaMT2,
+      f.npkMT2,
+      f.npkFormulaMT2,
+      f.organikMT2,
+      f.zaMT2,
+      f.sp36MT2 || 0,
+      f.organikCairMT2 || 0,
+      f.totalMT2,
+      // MT3
+      f.totalLuasLahanMT3,
+      f.ureaMT3,
+      f.npkMT3,
+      f.npkFormulaMT3,
+      f.organikMT3,
+      f.zaMT3,
+      f.sp36MT3 || 0,
+      f.organikCairMT3 || 0,
+      f.totalMT3,
+      // 1 Tahun
+      f.totalUrea1Tahun,
+      f.totalNpk1Tahun,
+      f.totalNpkFormula1Tahun,
+      f.totalOrganik1Tahun,
+      f.totalZa1Tahun,
+      f.totalSp361Tahun || 0,
+      f.totalOrganikCair1Tahun || 0,
+      f.grandTotalPupuk1Tahun,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '', '',
+    sumLuas1, sumU1, sumN1, sumF1, sumO1, sumZ1, sumSp1, sumCair1, sumT1,
+    sumLuas2, sumU2, sumN2, sumF2, sumO2, sumZ2, sumSp2, sumCair2, sumT2,
+    sumLuas3, sumU3, sumN3, sumF3, sumO3, sumZ3, sumSp3, sumCair3, sumT3,
+    sumTotalUrea, sumTotalNpk, sumTotalNpkForm, sumTotalOrganik, sumTotalZa, sumTotalSp36, sumTotalOrgCair, sumGrandTotal
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI ALOKASI PUPUK SUBSIDI 1 TAHUN PER NIK', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap 1 Tahun Per Petani');
   XLSX.writeFile(workbook, fileName);
 }
 
-export function exportRekapWilayahToExcel(wilayahList: WilayahSummary[], fileName = 'Rekapitulasi_Alokasi_Per_Wilayah.xlsx') {
+export function exportRekapWilayahToExcel(
+  wilayahList: WilayahSummary[],
+  fileName = 'Rekapitulasi_Alokasi_Per_Wilayah.xlsx',
+  filterInfo?: string
+) {
   const headers = [
     'Kabupaten',
     'Kecamatan',
@@ -319,25 +482,59 @@ export function exportRekapWilayahToExcel(wilayahList: WilayahSummary[], fileNam
     'Grand Total Pupuk (Kg)',
   ];
 
-  const rows = wilayahList.map((w) => [
-    w.kabupaten,
-    w.kecamatan,
-    w.totalPetani,
-    w.totalDesa,
-    w.totalPoktan,
-    w.totalKios,
-    w.totalLuasHa,
-    w.ureaKg,
-    w.npkKg,
-    w.npkFormulaKg,
-    w.organikKg,
-    w.zaKg,
-    w.sp36Kg || 0,
-    w.organikCairKg || 0,
-    w.totalPupukKg,
-  ]);
+  let sumPetani = 0, sumDesa = 0, sumPoktan = 0, sumKios = 0, sumLuas = 0;
+  let sumUrea = 0, sumNpk = 0, sumNpkFormula = 0, sumOrganik = 0, sumZa = 0, sumSp36 = 0, sumOrganikCair = 0, sumGrandTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = wilayahList.map((w) => {
+    sumPetani += Number(w.totalPetani) || 0;
+    sumDesa += Number(w.totalDesa) || 0;
+    sumPoktan += Number(w.totalPoktan) || 0;
+    sumKios += Number(w.totalKios) || 0;
+    sumLuas += Number(w.totalLuasHa) || 0;
+    sumUrea += Number(w.ureaKg) || 0;
+    sumNpk += Number(w.npkKg) || 0;
+    sumNpkFormula += Number(w.npkFormulaKg) || 0;
+    sumOrganik += Number(w.organikKg) || 0;
+    sumZa += Number(w.zaKg) || 0;
+    sumSp36 += Number(w.sp36Kg) || 0;
+    sumOrganikCair += Number(w.organikCairKg) || 0;
+    sumGrandTotal += Number(w.totalPupukKg) || 0;
+
+    return [
+      w.kabupaten,
+      w.kecamatan,
+      w.totalPetani,
+      w.totalDesa,
+      w.totalPoktan,
+      w.totalKios,
+      w.totalLuasHa,
+      w.ureaKg,
+      w.npkKg,
+      w.npkFormulaKg,
+      w.organikKg,
+      w.zaKg,
+      w.sp36Kg || 0,
+      w.organikCairKg || 0,
+      w.totalPupukKg,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', sumPetani, sumDesa, sumPoktan, sumKios, sumLuas,
+    sumUrea, sumNpk, sumNpkFormula, sumOrganik, sumZa, sumSp36, sumOrganikCair, sumGrandTotal
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI ALOKASI PER WILAYAH KECAMATAN & KABUPATEN', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Wilayah');
   XLSX.writeFile(workbook, fileName);
@@ -709,7 +906,8 @@ export interface RekapPoktanRow {
 
 export function exportRekapPoktanToExcel(
   poktanList: RekapPoktanRow[],
-  fileName = 'Rekapitulasi_Alokasi_Per_Nama_Poktan.xlsx'
+  fileName = 'Rekapitulasi_Alokasi_Per_Nama_Poktan.xlsx',
+  filterInfo?: string
 ) {
   const headers = [
     'No',
@@ -728,24 +926,52 @@ export function exportRekapPoktanToExcel(
     'Grand Total Pupuk (Kg)',
   ];
 
-  const rows = poktanList.map((p, idx) => [
-    idx + 1,
-    p.namaPoktan,
-    p.gapoktan || '-',
-    p.desa || '-',
-    p.kecamatan || '-',
-    p.kabupaten || '-',
-    p.totalPetani,
-    p.totalLuasHa,
-    p.urea,
-    p.npk,
-    p.npkFormula,
-    p.organik,
-    p.za,
-    p.total,
-  ]);
+  let sumPetani = 0, sumLuas = 0, sumUrea = 0, sumNpk = 0, sumNpkFormula = 0, sumOrganik = 0, sumZa = 0, sumTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = poktanList.map((p, idx) => {
+    sumPetani += Number(p.totalPetani) || 0;
+    sumLuas += Number(p.totalLuasHa) || 0;
+    sumUrea += Number(p.urea) || 0;
+    sumNpk += Number(p.npk) || 0;
+    sumNpkFormula += Number(p.npkFormula) || 0;
+    sumOrganik += Number(p.organik) || 0;
+    sumZa += Number(p.za) || 0;
+    sumTotal += Number(p.total) || 0;
+
+    return [
+      idx + 1,
+      p.namaPoktan,
+      p.gapoktan || '-',
+      p.desa || '-',
+      p.kecamatan || '-',
+      p.kabupaten || '-',
+      p.totalPetani,
+      p.totalLuasHa,
+      p.urea,
+      p.npk,
+      p.npkFormula,
+      p.organik,
+      p.za,
+      p.total,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '', '',
+    sumPetani, sumLuas, sumUrea, sumNpk, sumNpkFormula, sumOrganik, sumZa, sumTotal
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI ALOKASI PER KELOMPOK TANI (POKTAN)', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Poktan');
   XLSX.writeFile(workbook, fileName);
@@ -766,7 +992,8 @@ export interface RekapKiosRow {
 
 export function exportRekapKiosToExcel(
   kiosList: RekapKiosRow[],
-  fileName = 'Rekapitulasi_Kios_Pengecer_Resmi_PPTS.xlsx'
+  fileName = 'Rekapitulasi_Kios_Pengecer_Resmi_PPTS.xlsx',
+  filterInfo?: string
 ) {
   const headers = [
     'No',
@@ -782,21 +1009,48 @@ export function exportRekapKiosToExcel(
     'Total Kuota Kios (Kg)',
   ];
 
-  const rows = kiosList.map((k, idx) => [
-    idx + 1,
-    k.kode,
-    k.nama,
-    k.desa || '-',
-    k.totalPetani,
-    k.urea,
-    k.npk,
-    k.npkFormula,
-    k.organik,
-    k.za,
-    k.total,
-  ]);
+  let sumPetani = 0, sumUrea = 0, sumNpk = 0, sumNpkFormula = 0, sumOrganik = 0, sumZa = 0, sumTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = kiosList.map((k, idx) => {
+    sumPetani += Number(k.totalPetani) || 0;
+    sumUrea += Number(k.urea) || 0;
+    sumNpk += Number(k.npk) || 0;
+    sumNpkFormula += Number(k.npkFormula) || 0;
+    sumOrganik += Number(k.organik) || 0;
+    sumZa += Number(k.za) || 0;
+    sumTotal += Number(k.total) || 0;
+
+    return [
+      idx + 1,
+      k.kode,
+      k.nama,
+      k.desa || '-',
+      k.totalPetani,
+      k.urea,
+      k.npk,
+      k.npkFormula,
+      k.organik,
+      k.za,
+      k.total,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '',
+    sumPetani, sumUrea, sumNpk, sumNpkFormula, sumOrganik, sumZa, sumTotal
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI KIOS PENGECER RESMI (PPTS)', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Kios PPTS');
   XLSX.writeFile(workbook, fileName);
@@ -941,7 +1195,8 @@ export interface MonitoringPoktanExportRow {
 export function exportMonitoringTransaksiToExcel(
   items: MonitoringExportRow[],
   fileName = 'Monitoring_Transaksi_Petani_vs_eRDKK.xlsx',
-  kiosDetailItems: MonitoringKiosExportRow[] = []
+  kiosDetailItems: MonitoringKiosExportRow[] = [],
+  filterInfo?: string
 ) {
   const headers = [
     'No',
@@ -985,124 +1240,179 @@ export function exportMonitoringTransaksiToExcel(
     'Keterangan Detail & Multi-Kios',
   ];
 
-  const rows = items.map((r, idx) => [
-    idx + 1,
-    r.nik,
-    r.namaPetani,
-    r.kecamatan || '-',
-    r.jumlahRegistrasiErdkk ?? 1,
-    r.jumlahKios ?? 1,
-    r.kodeKios || '-',
-    r.namaKios || '-',
-    r.namaPoktan || '-',
-    r.desa || '-',
-    r.musimTanam,
-    r.alokasiUrea,
-    r.alokasiNpk,
-    r.alokasiZa,
-    r.alokasiSp36,
-    r.alokasiOrganik,
-    r.alokasiOrganikCair,
-    r.alokasiNpkFormula,
-    r.totalAlokasi,
-    r.ktTotal,
-    r.ipTotal,
-    r.totalTebusUrea,
-    r.totalTebusNpk,
-    r.totalTebusZa,
-    r.totalTebusSp36,
-    r.totalTebusOrganik,
-    r.totalTebusOrganikCair,
-    r.totalTebusNpkFormula,
-    r.grandTotalTebus,
-    r.sisaUrea,
-    r.sisaNpk,
-    r.sisaZa ?? r.alokasiZa - r.totalTebusZa,
-    r.sisaSp36 ?? r.alokasiSp36 - r.totalTebusSp36,
-    r.sisaOrganik ?? r.alokasiOrganik - r.totalTebusOrganik,
-    r.sisaOrganikCair ?? r.alokasiOrganikCair - r.totalTebusOrganikCair,
-    r.sisaNpkFormula ?? r.alokasiNpkFormula - r.totalTebusNpkFormula,
-    r.sisaTotal,
-    r.status,
-    r.keterangan || '-',
-  ]);
+  let sumReg = 0, sumKiosCount = 0;
+  let sumAlokUrea = 0, sumAlokNpk = 0, sumAlokZa = 0, sumAlokSp36 = 0, sumAlokOrganik = 0, sumAlokOrganikCair = 0, sumAlokNpkFormula = 0, sumTotalAlok = 0;
+  let sumKtTotal = 0, sumIpTotal = 0;
+  let sumTebusUrea = 0, sumTebusNpk = 0, sumTebusZa = 0, sumTebusSp36 = 0, sumTebusOrganik = 0, sumTebusOrganikCair = 0, sumTebusNpkFormula = 0, sumGrandTebus = 0;
+  let sumSisaUrea = 0, sumSisaNpk = 0, sumSisaZa = 0, sumSisaSp36 = 0, sumSisaOrganik = 0, sumSisaOrganikCair = 0, sumSisaNpkFormula = 0, sumSisaTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = items.map((r, idx) => {
+    sumReg += r.jumlahRegistrasiErdkk ?? 1;
+    sumKiosCount += r.jumlahKios ?? 1;
+    sumAlokUrea += r.alokasiUrea || 0;
+    sumAlokNpk += r.alokasiNpk || 0;
+    sumAlokZa += r.alokasiZa || 0;
+    sumAlokSp36 += r.alokasiSp36 || 0;
+    sumAlokOrganik += r.alokasiOrganik || 0;
+    sumAlokOrganikCair += r.alokasiOrganikCair || 0;
+    sumAlokNpkFormula += r.alokasiNpkFormula || 0;
+    sumTotalAlok += r.totalAlokasi || 0;
+
+    sumKtTotal += r.ktTotal || 0;
+    sumIpTotal += r.ipTotal || 0;
+    sumTebusUrea += r.totalTebusUrea || 0;
+    sumTebusNpk += r.totalTebusNpk || 0;
+    sumTebusZa += r.totalTebusZa || 0;
+    sumTebusSp36 += r.totalTebusSp36 || 0;
+    sumTebusOrganik += r.totalTebusOrganik || 0;
+    sumTebusOrganikCair += r.totalTebusOrganikCair || 0;
+    sumTebusNpkFormula += r.totalTebusNpkFormula || 0;
+    sumGrandTebus += r.grandTotalTebus || 0;
+
+    sumSisaUrea += r.sisaUrea || 0;
+    sumSisaNpk += r.sisaNpk || 0;
+    sumSisaZa += r.sisaZa ?? (r.alokasiZa - r.totalTebusZa);
+    sumSisaSp36 += r.sisaSp36 ?? (r.alokasiSp36 - r.totalTebusSp36);
+    sumSisaOrganik += r.sisaOrganik ?? (r.alokasiOrganik - r.totalTebusOrganik);
+    sumSisaOrganikCair += r.sisaOrganikCair ?? (r.alokasiOrganikCair - r.totalTebusOrganikCair);
+    sumSisaNpkFormula += r.sisaNpkFormula ?? (r.alokasiNpkFormula - r.totalTebusNpkFormula);
+    sumSisaTotal += r.sisaTotal || 0;
+
+    return [
+      idx + 1,
+      r.nik,
+      r.namaPetani,
+      r.kecamatan || '-',
+      r.jumlahRegistrasiErdkk ?? 1,
+      r.jumlahKios ?? 1,
+      r.kodeKios || '-',
+      r.namaKios || '-',
+      r.namaPoktan || '-',
+      r.desa || '-',
+      r.musimTanam,
+      r.alokasiUrea,
+      r.alokasiNpk,
+      r.alokasiZa,
+      r.alokasiSp36,
+      r.alokasiOrganik,
+      r.alokasiOrganikCair,
+      r.alokasiNpkFormula,
+      r.totalAlokasi,
+      r.ktTotal,
+      r.ipTotal,
+      r.totalTebusUrea,
+      r.totalTebusNpk,
+      r.totalTebusZa,
+      r.totalTebusSp36,
+      r.totalTebusOrganik,
+      r.totalTebusOrganikCair,
+      r.totalTebusNpkFormula,
+      r.grandTotalTebus,
+      r.sisaUrea,
+      r.sisaNpk,
+      r.sisaZa ?? r.alokasiZa - r.totalTebusZa,
+      r.sisaSp36 ?? r.alokasiSp36 - r.totalTebusSp36,
+      r.sisaOrganik ?? r.alokasiOrganik - r.totalTebusOrganik,
+      r.sisaOrganikCair ?? r.alokasiOrganikCair - r.totalTebusOrganikCair,
+      r.sisaNpkFormula ?? r.alokasiNpkFormula - r.totalTebusNpkFormula,
+      r.sisaTotal,
+      r.status,
+      r.keterangan || '-',
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', sumReg, sumKiosCount, '', '', '', '', '',
+    sumAlokUrea, sumAlokNpk, sumAlokZa, sumAlokSp36, sumAlokOrganik, sumAlokOrganikCair, sumAlokNpkFormula, sumTotalAlok,
+    sumKtTotal, sumIpTotal,
+    sumTebusUrea, sumTebusNpk, sumTebusZa, sumTebusSp36, sumTebusOrganik, sumTebusOrganikCair, sumTebusNpkFormula, sumGrandTebus,
+    sumSisaUrea, sumSisaNpk, sumSisaZa, sumSisaSp36, sumSisaOrganik, sumSisaOrganikCair, sumSisaNpkFormula, sumSisaTotal,
+    '', ''
+  ];
+
+  const titleHeader = buildReportTitleHeader('MONITORING TRANSAKSI PENYALURAN VS E-RDKK', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Monitoring Transaksi eRDKK');
 
   if (kiosDetailItems.length > 0) {
     const kiosHeaders = [
-      'No',
-      'NIK Petani',
-      'Nama Petani',
-      'Kecamatan',
-      'Kode Kios',
-      'Nama Pengecer / PPTS (Kios)',
-      'Status Registrasi Kios',
-      'Kelompok Tani (Poktan)',
-      'Desa',
-      'Musim Tanam',
-      'Alokasi Urea (Kg)',
-      'Alokasi NPK (Kg)',
-      'Alokasi ZA (Kg)',
-      'Alokasi SP36 (Kg)',
-      'Alokasi Organik (Kg)',
-      'Alokasi Organik Cair (L)',
-      'Alokasi NPK Formula Khusus (Kg)',
-      'Total Alokasi Kios (Kg)',
-      'Tebus Kartu Tani Kios (Kg)',
-      'Tebus i-Pubers Kios (Kg)',
-      'Tebus Urea (Kg)',
-      'Tebus NPK (Kg)',
-      'Tebus ZA (Kg)',
-      'Tebus SP36 (Kg)',
-      'Tebus Organik (Kg)',
-      'Tebus Organik Cair (L)',
-      'Tebus NPK Formula Khusus (Kg)',
-      'Total Tebus di Kios Ini (Kg)',
-      'Sisa Kuota di Kios Ini (Kg)',
-      'Jml Transaksi KT',
-      'Jml Transaksi i-Pubers',
-      'Status di Kios Ini',
-      'Keterangan',
+      'No', 'NIK Petani', 'Nama Petani', 'Kecamatan', 'Kode Kios', 'Nama Pengecer / PPTS (Kios)',
+      'Status Registrasi Kios', 'Kelompok Tani (Poktan)', 'Desa', 'Musim Tanam',
+      'Alokasi Urea (Kg)', 'Alokasi NPK (Kg)', 'Alokasi ZA (Kg)', 'Alokasi SP36 (Kg)', 'Alokasi Organik (Kg)', 'Alokasi Organik Cair (L)', 'Alokasi NPK Formula Khusus (Kg)', 'Total Alokasi Kios (Kg)',
+      'Tebus Kartu Tani Kios (Kg)', 'Tebus i-Pubers Kios (Kg)',
+      'Tebus Urea (Kg)', 'Tebus NPK (Kg)', 'Tebus ZA (Kg)', 'Tebus SP36 (Kg)', 'Tebus Organik (Kg)', 'Tebus Organik Cair (L)', 'Tebus NPK Formula Khusus (Kg)', 'Total Tebus di Kios Ini (Kg)',
+      'Sisa Kuota di Kios Ini (Kg)', 'Jml Transaksi KT', 'Jml Transaksi i-Pubers', 'Status di Kios Ini', 'Keterangan'
     ];
-    const kiosRows = kiosDetailItems.map((k, idx) => [
-      idx + 1,
-      k.nik,
-      k.namaPetani,
-      k.kecamatan,
-      k.kodeKios || '-',
-      k.namaKios || '-',
-      k.statusKios,
-      k.namaPoktan || '-',
-      k.desa || '-',
-      k.musimTanam,
-      k.alokasiUrea,
-      k.alokasiNpk,
-      k.alokasiZa,
-      k.alokasiSp36,
-      k.alokasiOrganik,
-      k.alokasiOrganikCair,
-      k.alokasiNpkFormula,
-      k.totalAlokasi,
-      k.ktTotal,
-      k.ipTotal,
-      k.tebusUrea,
-      k.tebusNpk,
-      k.tebusZa,
-      k.tebusSp36,
-      k.tebusOrganik,
-      k.tebusOrganikCair,
-      k.tebusNpkFormula,
-      k.totalTebus,
-      k.sisaTotal,
-      k.jumlahTrxKt,
-      k.jumlahTrxIp,
-      k.status,
-      k.keterangan || '-',
-    ]);
-    const wsKios = XLSX.utils.aoa_to_sheet([kiosHeaders, ...kiosRows]);
+
+    let kAlokU = 0, kAlokN = 0, kAlokZ = 0, kAlokSp = 0, kAlokO = 0, kAlokCair = 0, kAlokForm = 0, kAlokTot = 0;
+    let kKtTot = 0, kIpTot = 0;
+    let kTebU = 0, kTebN = 0, kTebZ = 0, kTebSp = 0, kTebO = 0, kTebCair = 0, kTebForm = 0, kTebTot = 0;
+    let kSisaTot = 0, kTrxKt = 0, kTrxIp = 0;
+
+    const kiosRows = kiosDetailItems.map((k, idx) => {
+      kAlokU += k.alokasiUrea || 0;
+      kAlokN += k.alokasiNpk || 0;
+      kAlokZ += k.alokasiZa || 0;
+      kAlokSp += k.alokasiSp36 || 0;
+      kAlokO += k.alokasiOrganik || 0;
+      kAlokCair += k.alokasiOrganikCair || 0;
+      kAlokForm += k.alokasiNpkFormula || 0;
+      kAlokTot += k.totalAlokasi || 0;
+
+      kKtTot += k.ktTotal || 0;
+      kIpTot += k.ipTotal || 0;
+
+      kTebU += k.tebusUrea || 0;
+      kTebN += k.tebusNpk || 0;
+      kTebZ += k.tebusZa || 0;
+      kTebSp += k.tebusSp36 || 0;
+      kTebO += k.tebusOrganik || 0;
+      kTebCair += k.tebusOrganikCair || 0;
+      kTebForm += k.tebusNpkFormula || 0;
+      kTebTot += k.totalTebus || 0;
+
+      kSisaTot += k.sisaTotal || 0;
+      kTrxKt += k.jumlahTrxKt || 0;
+      kTrxIp += k.jumlahTrxIp || 0;
+
+      return [
+        idx + 1, k.nik, k.namaPetani, k.kecamatan, k.kodeKios || '-', k.namaKios || '-',
+        k.statusKios, k.namaPoktan || '-', k.desa || '-', k.musimTanam,
+        k.alokasiUrea, k.alokasiNpk, k.alokasiZa, k.alokasiSp36, k.alokasiOrganik, k.alokasiOrganikCair, k.alokasiNpkFormula, k.totalAlokasi,
+        k.ktTotal, k.ipTotal,
+        k.tebusUrea, k.tebusNpk, k.tebusZa, k.tebusSp36, k.tebusOrganik, k.tebusOrganikCair, k.tebusNpkFormula, k.totalTebus,
+        k.sisaTotal, k.jumlahTrxKt, k.jumlahTrxIp, k.status, k.keterangan || '-'
+      ];
+    });
+
+    const totalKiosRow = [
+      'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '', '', '',
+      kAlokU, kAlokN, kAlokZ, kAlokSp, kAlokO, kAlokCair, kAlokForm, kAlokTot,
+      kKtTot, kIpTot,
+      kTebU, kTebN, kTebZ, kTebSp, kTebO, kTebCair, kTebForm, kTebTot,
+      kSisaTot, kTrxKt, kTrxIp, '', ''
+    ];
+
+    const allKiosRows = [
+      ...titleHeader,
+      kiosHeaders,
+      ...kiosRows,
+      totalKiosRow,
+      [''],
+      BRAND_FOOTER_ROW,
+    ];
+
+    const wsKios = XLSX.utils.aoa_to_sheet(allKiosRows);
     XLSX.utils.book_append_sheet(workbook, wsKios, 'Detail Per Kios PPTS');
   }
 
@@ -1111,7 +1421,8 @@ export function exportMonitoringTransaksiToExcel(
 
 export function exportMonitoringPoktanToExcel(
   items: MonitoringPoktanExportRow[],
-  fileName = 'Rekapitulasi_Transaksi_Per_Kelompok_Tani.xlsx'
+  fileName = 'Rekapitulasi_Transaksi_Per_Kelompok_Tani.xlsx',
+  filterInfo?: string
 ) {
   const headers = [
     'No',
@@ -1154,48 +1465,107 @@ export function exportMonitoringPoktanToExcel(
     'Status Kuota',
   ];
 
-  const rows = items.map((p, idx) => [
-    idx + 1,
-    p.namaPoktan,
-    p.kodeDesa || '-',
-    p.namaDesa || '-',
-    p.namaPpts || '-',
-    p.kodePpts || '-',
-    p.kecamatan || '-',
-    p.kabupaten || '-',
-    p.periode,
-    p.jumlahPetani,
-    p.alokasiUrea,
-    p.alokasiNpk,
-    p.alokasiZa,
-    p.alokasiSp36,
-    p.alokasiOrganik,
-    p.alokasiOrganikCair,
-    p.alokasiNpkFormula,
-    p.totalAlokasi,
-    p.ktTotal,
-    p.ipTotal,
-    p.totalTebus,
-    p.tebusUrea,
-    p.tebusNpk,
-    p.tebusZa,
-    p.tebusSp36,
-    p.tebusOrganik,
-    p.tebusOrganikCair,
-    p.tebusNpkFormula,
-    p.sisaUrea,
-    p.sisaNpk,
-    p.sisaZa,
-    p.sisaSp36,
-    p.sisaOrganik,
-    p.sisaOrganikCair,
-    p.sisaNpkFormula,
-    p.sisaTotal,
-    `${p.persentasePenyerapan.toFixed(1)}%`,
-    p.status,
-  ]);
+  let sumPetani = 0;
+  let sumAlokUrea = 0, sumAlokNpk = 0, sumAlokZa = 0, sumAlokSp36 = 0, sumAlokOrganik = 0, sumAlokOrganikCair = 0, sumAlokNpkFormula = 0, sumTotalAlok = 0;
+  let sumKtTotal = 0, sumIpTotal = 0, sumTotalTebus = 0;
+  let sumTebusUrea = 0, sumTebusNpk = 0, sumTebusZa = 0, sumTebusSp36 = 0, sumTebusOrganik = 0, sumTebusOrganikCair = 0, sumTebusNpkFormula = 0;
+  let sumSisaUrea = 0, sumSisaNpk = 0, sumSisaZa = 0, sumSisaSp36 = 0, sumSisaOrganik = 0, sumSisaOrganikCair = 0, sumSisaNpkFormula = 0, sumSisaTotal = 0;
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const rows = items.map((p, idx) => {
+    sumPetani += p.jumlahPetani || 0;
+    sumAlokUrea += p.alokasiUrea || 0;
+    sumAlokNpk += p.alokasiNpk || 0;
+    sumAlokZa += p.alokasiZa || 0;
+    sumAlokSp36 += p.alokasiSp36 || 0;
+    sumAlokOrganik += p.alokasiOrganik || 0;
+    sumAlokOrganikCair += p.alokasiOrganikCair || 0;
+    sumAlokNpkFormula += p.alokasiNpkFormula || 0;
+    sumTotalAlok += p.totalAlokasi || 0;
+
+    sumKtTotal += p.ktTotal || 0;
+    sumIpTotal += p.ipTotal || 0;
+    sumTotalTebus += p.totalTebus || 0;
+
+    sumTebusUrea += p.tebusUrea || 0;
+    sumTebusNpk += p.tebusNpk || 0;
+    sumTebusZa += p.tebusZa || 0;
+    sumTebusSp36 += p.tebusSp36 || 0;
+    sumTebusOrganik += p.tebusOrganik || 0;
+    sumTebusOrganikCair += p.tebusOrganikCair || 0;
+    sumTebusNpkFormula += p.tebusNpkFormula || 0;
+
+    sumSisaUrea += p.sisaUrea || 0;
+    sumSisaNpk += p.sisaNpk || 0;
+    sumSisaZa += p.sisaZa || 0;
+    sumSisaSp36 += p.sisaSp36 || 0;
+    sumSisaOrganik += p.sisaOrganik || 0;
+    sumSisaOrganikCair += p.sisaOrganikCair || 0;
+    sumSisaNpkFormula += p.sisaNpkFormula || 0;
+    sumSisaTotal += p.sisaTotal || 0;
+
+    return [
+      idx + 1,
+      p.namaPoktan,
+      p.kodeDesa || '-',
+      p.namaDesa || '-',
+      p.namaPpts || '-',
+      p.kodePpts || '-',
+      p.kecamatan || '-',
+      p.kabupaten || '-',
+      p.periode,
+      p.jumlahPetani,
+      p.alokasiUrea,
+      p.alokasiNpk,
+      p.alokasiZa,
+      p.alokasiSp36,
+      p.alokasiOrganik,
+      p.alokasiOrganikCair,
+      p.alokasiNpkFormula,
+      p.totalAlokasi,
+      p.ktTotal,
+      p.ipTotal,
+      p.totalTebus,
+      p.tebusUrea,
+      p.tebusNpk,
+      p.tebusZa,
+      p.tebusSp36,
+      p.tebusOrganik,
+      p.tebusOrganikCair,
+      p.tebusNpkFormula,
+      p.sisaUrea,
+      p.sisaNpk,
+      p.sisaZa,
+      p.sisaSp36,
+      p.sisaOrganik,
+      p.sisaOrganikCair,
+      p.sisaNpkFormula,
+      p.sisaTotal,
+      `${p.persentasePenyerapan.toFixed(1)}%`,
+      p.status,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '', '',
+    sumPetani,
+    sumAlokUrea, sumAlokNpk, sumAlokZa, sumAlokSp36, sumAlokOrganik, sumAlokOrganikCair, sumAlokNpkFormula, sumTotalAlok,
+    sumKtTotal, sumIpTotal, sumTotalTebus,
+    sumTebusUrea, sumTebusNpk, sumTebusZa, sumTebusSp36, sumTebusOrganik, sumTebusOrganikCair, sumTebusNpkFormula,
+    sumSisaUrea, sumSisaNpk, sumSisaZa, sumSisaSp36, sumSisaOrganik, sumSisaOrganikCair, sumSisaNpkFormula, sumSisaTotal,
+    '', ''
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI TRANSAKSI PENYALURAN PER KELOMPOK TANI', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per Poktan');
   XLSX.writeFile(workbook, fileName);

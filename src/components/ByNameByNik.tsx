@@ -78,8 +78,12 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
     window.print();
   };
 
+  const activeFilterText = useMemo(() => {
+    return `NIK / Nama Petani: "${searchQuery || activeFarmer?.namaPetani || 'Semua'}" | Filter Anomali: ${filterAnomalyOnly ? 'Ya' : 'Tidak'} | Total Data: ${filteredList.length} Petani`;
+  }, [searchQuery, activeFarmer, filterAnomalyOnly, filteredList.length]);
+
   const handleExportExcel = () => {
-    exportRekap1TahunToExcel(filteredList, 'Rekapitulasi_By_Name_By_NIK.xlsx');
+    exportRekap1TahunToExcel(filteredList, 'Rekapitulasi_By_Name_By_NIK.xlsx', activeFilterText);
   };
 
   const handleExportPDF = () => {
@@ -157,7 +161,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
         </tbody>
         <tfoot>
           <tr style="background: #065f46; color: white; font-weight: bold;">
-            <td colspan="2">TOTAL 1 TAHUN</td>
+            <td colspan="2">JUMLAH TOTAL (SUM) 1 TAHUN</td>
             <td>${formatHa(activeFarmer.maxLuasLahanMT)}</td>
             <td>${formatKg(activeFarmer.totalUrea1Tahun)}</td>
             <td>${formatKg(activeFarmer.totalNpk1Tahun)}</td>
@@ -170,7 +174,13 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
       </table>
     `;
 
-    exportHtmlReportToPDF(`Kartu Alokasi Petani: ${activeFarmer.namaPetani} (${activeFarmer.ktp})`, 'Rincian alokasi pupuk bersubsidi by name by NIK', tableHtml, summaryHtml);
+    exportHtmlReportToPDF(
+      `Kartu Alokasi Petani: ${activeFarmer.namaPetani} (${activeFarmer.ktp})`,
+      activeFilterText,
+      tableHtml,
+      summaryHtml,
+      activeFilterText
+    );
   };
 
   return (

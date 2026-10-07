@@ -81,8 +81,22 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
     exceedingLandList,
   ]);
 
+  const activeFilterText = useMemo(() => {
+    let catLabel = 'Semua Anomali NIK';
+    if (selectedCategory === 'multi_poktan') catLabel = 'Multi-Poktan (Ganda Poktan)';
+    if (selectedCategory === 'multi_kios') catLabel = 'Multi-Kios (Ganda Kios)';
+    if (selectedCategory === 'duplicate_record') catLabel = 'Duplikasi Record NIK';
+    if (selectedCategory === 'exceeding_land') catLabel = 'Luas Lahan > 2 Hektar';
+
+    return `Kategori: ${catLabel} | Total Terfilter: ${displayedFarmers.length} NIK${searchTerm ? ` | Pencarian: "${searchTerm}"` : ''}`;
+  }, [selectedCategory, displayedFarmers.length, searchTerm]);
+
   const handleExportAuditExcel = () => {
-    exportAuditReportToExcel(displayedFarmers, 'Laporan_Audit_Integritas_NIK_Pupuk_Subsidi.xlsx');
+    exportAuditReportToExcel(
+      displayedFarmers,
+      'Laporan_Audit_Integritas_NIK_Pupuk_Subsidi.xlsx',
+      activeFilterText
+    );
   };
 
   const handleExportAuditPDF = () => {
@@ -106,6 +120,8 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         </div>
       </div>
     `;
+
+    const totalPupukSum = displayedFarmers.reduce((acc, f) => acc + (f.grandTotalPupuk1Tahun || 0), 0);
 
     const tableRowsHtml = displayedFarmers
       .map(
@@ -139,10 +155,23 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         <tbody>
           ${tableRowsHtml}
         </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5" style="text-align: right; font-weight: bold;">JUMLAH TOTAL (SUM):</td>
+            <td style="font-weight: bold; background: #d1fae5;">${formatKg(totalPupukSum)} Kg</td>
+            <td></td>
+          </tr>
+        </tfoot>
       </table>
     `;
 
-    exportHtmlReportToPDF('Laporan Audit Integritas NIK & Deteksi Anomali', 'Pusat pengawasan pencegahan fraud & verifikasi tepat sasaran e-RDKK', tableHtml, summaryHtml);
+    exportHtmlReportToPDF(
+      'Laporan Audit Integritas NIK & Deteksi Anomali',
+      activeFilterText,
+      tableHtml,
+      summaryHtml,
+      activeFilterText
+    );
   };
 
   return (

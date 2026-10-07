@@ -185,11 +185,23 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
     return sortedRecords.slice(start, start + itemsPerPage);
   }, [sortedRecords, currentPage]);
 
+  const activeFilterText = useMemo(() => {
+    return [
+      filterKabupaten && `Kabupaten: ${filterKabupaten}`,
+      filterKecamatan && `Kecamatan: ${filterKecamatan}`,
+      filterDesa && `Desa: ${filterDesa}`,
+      filterPoktan && `Poktan: ${filterPoktan}`,
+      filterKios && `Kios: ${filterKios}`,
+      filterSubsektor && `Subsektor: ${filterSubsektor}`,
+      searchTerm && `Pencarian: "${searchTerm}"`,
+    ].filter(Boolean).join(' | ') || 'Semua Data / Tanpa Filter';
+  }, [filterKabupaten, filterKecamatan, filterDesa, filterPoktan, filterKios, filterSubsektor, searchTerm]);
+
   const handleExport = async () => {
     if (isExporting) return;
     setIsExporting(true);
     await new Promise((r) => setTimeout(r, 260));
-    exportMasterDataToExcel(sortedRecords, 'Master_Data_e-RDKK_Pupuk_Subsidi.xlsx');
+    exportMasterDataToExcel(sortedRecords, 'Master_Data_e-RDKK_Pupuk_Subsidi.xlsx', activeFilterText);
     setIsExporting(false);
   };
 
