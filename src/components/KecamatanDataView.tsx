@@ -310,9 +310,6 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Data e-RDKK pupuk bersubsidi resmi untuk wilayah Kecamatan {activeKecamatan}, {activeKabupaten}. Tersimpan otomatis secara real-time di Firebase Cloud.
-            </p>
           </div>
         </div>
 

@@ -165,150 +165,155 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 shadow-xs">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        {/* Left Section: Mobile Toggle & Notice Text */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <button
-            onClick={onOpenMobileSidebar}
-            className="lg:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0"
-            aria-label="Buka Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50/90 border border-amber-200/90 text-slate-800 text-xs leading-relaxed shadow-2xs">
-            <Info className="w-4 h-4 text-amber-600 shrink-0 hidden sm:inline" />
-            <p className="min-w-0">
-              Data erdkk saat ini adalah data tahun 2026 awal, jika terdapat update erdkk belum masuk, anda dapat{' '}
+    <>
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+        {/* ROW 1: Panel Informasi e-RDKK Red Banner - Memanjang ke kanan Full Layar */}
+        <div className="w-full bg-rose-600 text-white text-xs font-semibold px-4 py-1.5 flex items-center justify-between border-b border-rose-700/80 shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Info className="w-4 h-4 text-rose-100 shrink-0" />
+            <p className="min-w-0 leading-tight">
+              Data erdkk pada aplikasi ini adalah data 2026 awal tahun, jika terdapat perbedaan setelah pembaharuan erdkk Januari, silahkan{' '}
               <a
-                href="https://wa.me/+6282374444249"
+                href="https://wa.me/+6285647123039"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 decoration-emerald-500 hover:decoration-emerald-700 transition"
-                title="Hubungi Administrator via WhatsApp (+62 823-7444-4249)"
+                className="inline-flex items-center gap-1 font-black text-white underline underline-offset-2 decoration-rose-200 hover:text-amber-200 transition"
+                title="Hubungi Administrator via WhatsApp (+62 856-4712-3039)"
               >
                 <span>hubungi administrator</span>
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-600 inline" />
-              </a>{' '}
-              untuk update data erdkk terbaru
+                <MessageCircle className="w-3.5 h-3.5 text-rose-200 inline" />
+              </a>
             </p>
           </div>
         </div>
 
-        {/* Right Section: TRX Cut Off Box + Wilayah Kerja Aktif & Username */}
-        <div className="flex items-center flex-wrap justify-between md:justify-end gap-2.5 shrink-0">
-          {/* Box Cut Off Data TRX */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50/90 border border-sky-200/90 text-sky-950 text-xs shadow-2xs">
-            <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-            <span className="font-normal text-slate-700 whitespace-nowrap">
-              data TRX cut off tanggal{' '}
-              <strong className="font-bold text-sky-900">{cutOff.date}</strong> jam{' '}
-              <strong className="font-bold text-sky-900">{cutOff.time}</strong> WIB
-            </span>
-            {isGlobalAdmin && (
-              <button
-                type="button"
-                onClick={handleOpenEditModal}
-                className="ml-1 p-1 rounded-md hover:bg-sky-100 text-sky-700 hover:text-sky-900 transition cursor-pointer"
-                title="Edit Tanggal & Jam Cut Off Data TRX (Khusus Super Admin)"
-              >
-                <Pencil className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+        {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}
+        <div className="px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
+          {/* Group Kiri: Toggle Sidebar Mobile + Cut Off + Wilayah Kerja Aktif */}
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <button
+              onClick={onOpenMobileSidebar}
+              className="lg:hidden p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0"
+              aria-label="Buka Menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
 
-          {/* Active Kabupaten Badge / Switcher */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200">
-            <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-            <div className="flex flex-col">
-              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider leading-none">
-                Wilayah Kerja Aktif
+            {/* Box Cut Off Data TRX */}
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50/90 border border-sky-200/90 text-sky-950 text-xs shadow-2xs">
+              <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span className="font-normal text-slate-700 whitespace-nowrap">
+                data TRX cut off tanggal{' '}
+                <strong className="font-bold text-sky-900">{cutOff.date}</strong> jam{' '}
+                <strong className="font-bold text-sky-900">{cutOff.time}</strong> WIB
               </span>
-              {isSuperAdminOrMulti && onChangeActiveKabupaten ? (
-                <div className="relative flex items-center gap-1 mt-0.5">
-                  <select
-                    value={activeKab}
-                    onChange={(e) => onChangeActiveKabupaten(e.target.value)}
-                    className="text-xs font-black text-emerald-900 bg-transparent border-none pr-4 focus:outline-none cursor-pointer appearance-none"
-                    title="Ganti Wilayah Kerja Aktif"
-                  >
-                    {switcherKabupatens.map((kab) => (
-                      <option key={kab} value={kab}>
-                        {kab}
-                      </option>
-                    ))}
-                    {isGlobalAdmin && <option value="ALL">Semua Kabupaten (Global)</option>}
-                  </select>
-                  <ChevronDown className="w-3 h-3 text-slate-400 absolute right-0 pointer-events-none" />
-                </div>
-              ) : (
-                <span className="text-xs font-black text-slate-900 leading-tight mt-0.5">
-                  {activeKab}
-                  {!isUserGlobalKecamatan(currentUser) && (
-                    <span className="ml-1 text-[10px] text-amber-800 font-extrabold bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
-                      Kec. {getUserAllowedKecamatans(currentUser).join(', ')}
-                    </span>
-                  )}
+              {isGlobalAdmin && (
+                <button
+                  type="button"
+                  onClick={handleOpenEditModal}
+                  className="ml-0.5 p-0.5 rounded-md hover:bg-sky-100 text-sky-700 hover:text-sky-900 transition cursor-pointer"
+                  title="Edit Tanggal & Jam Cut Off Data TRX (Khusus Super Admin)"
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Active Kabupaten Badge / Switcher */}
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100/90 border border-slate-200">
+              <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <div className="flex items-center gap-1 text-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  Wilayah Kerja:
+                </span>
+                {isSuperAdminOrMulti && onChangeActiveKabupaten ? (
+                  <div className="relative flex items-center gap-1">
+                    <select
+                      value={activeKab}
+                      onChange={(e) => onChangeActiveKabupaten(e.target.value)}
+                      className="text-xs font-black text-emerald-900 bg-transparent border-none pr-4 focus:outline-none cursor-pointer appearance-none"
+                      title="Ganti Wilayah Kerja Aktif"
+                    >
+                      {switcherKabupatens.map((kab) => (
+                        <option key={kab} value={kab}>
+                          {kab}
+                        </option>
+                      ))}
+                      {isGlobalAdmin && <option value="ALL">Semua Kabupaten (Global)</option>}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-slate-400 absolute right-0 pointer-events-none" />
+                  </div>
+                ) : (
+                  <span className="text-xs font-black text-slate-900 leading-tight">
+                    {activeKab}
+                    {!isUserGlobalKecamatan(currentUser) && (
+                      <span className="ml-1 text-[10px] text-amber-800 font-extrabold bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
+                        Kec. {getUserAllowedKecamatans(currentUser).join(', ')}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+              {!isGlobalAdmin && (
+                <span
+                  title="Akses Terkunci Khusus Wilayah Ini"
+                  className="ml-0.5 p-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px]"
+                >
+                  <Lock className="w-3 h-3" />
                 </span>
               )}
             </div>
-            {!isGlobalAdmin && (
-              <span
-                title="Akses Terkunci Khusus Wilayah Ini"
-                className="ml-1 p-1 rounded-md bg-emerald-50 text-emerald-700 text-[10px]"
-              >
-                <Lock className="w-3 h-3" />
-              </span>
-            )}
           </div>
 
-          {/* Pintasan User Umum: Cek & Pull Database Cloud */}
-          {onOpenMongoPull && (
-            <button
-              type="button"
-              onClick={onOpenMongoPull}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer ${
-                hasCloudUpdates
-                  ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse border border-amber-400'
-                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80'
-              }`}
-              title="Tombol Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
-            >
-              <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-700'}`} />
-              <span className="truncate">
-                {hasCloudUpdates ? 'Update Cloud Tersedia!' : 'Cek & Pull DB'}
-              </span>
-            </button>
-          )}
+          {/* Group Kanan: Update Data Tersedia + Information Login + Tombol Keluar */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Pintasan User Umum: Cek & Pull Database Cloud */}
+            {onOpenMongoPull && (
+              <button
+                type="button"
+                onClick={onOpenMongoPull}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer ${
+                  hasCloudUpdates
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse border border-amber-400'
+                    : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80'
+                }`}
+                title="Tombol Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
+              >
+                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-700'}`} />
+                <span className="truncate">
+                  {hasCloudUpdates ? 'Update Data Tersedia' : 'Cek Update Data'}
+                </span>
+              </button>
+            )}
 
-          {/* User & Logout */}
-          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-            <div className="hidden sm:block text-right">
-              <div className="text-xs font-bold text-slate-800 leading-none">
-                {currentUser?.username || 'pihc_klt'}
+            {/* Information Login & Tombol Keluar */}
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div className="hidden sm:block text-right">
+                <div className="text-xs font-bold text-slate-800 leading-none">
+                  {currentUser?.username || 'pihc_klt'}
+                </div>
+                <div className="text-[10px] text-emerald-700 font-semibold leading-none mt-0.5">
+                  {currentUser?.role === 'super_admin' ? 'Super Admin' : 'Petugas Wilayah'}
+                </div>
               </div>
-              <div className="text-[10px] text-emerald-700 font-semibold leading-none mt-1">
-                {currentUser?.role === 'super_admin' ? 'Super Administrator' : 'Petugas Wilayah'}
+
+              <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                {currentUser?.username?.slice(0, 2).toUpperCase() || 'PI'}
               </div>
-            </div>
 
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-              {currentUser?.username?.slice(0, 2).toUpperCase() || 'PI'}
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Keluar dari Aplikasi"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Keluar dari Aplikasi"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold transition shadow-2xs cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Modal Edit Cut Off Data TRX (Khusus Super Admin) - Menggunakan React Portal agar posisinya tepat di tengah layar */}
       {typeof document !== 'undefined' &&
@@ -492,6 +497,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>,
           document.body
         )}
-    </header>
+    </>
   );
 };

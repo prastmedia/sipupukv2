@@ -859,7 +859,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-400'}`} />
                 <span className="text-xs">
-                  {hasCloudUpdates ? '⚠️ Update Cloud Tersedia (Pull)' : 'Cek & Pull DB Cloud'}
+                  {hasCloudUpdates ? '⚠️ Update Data Tersedia' : 'Cek & Pull DB Cloud'}
                 </span>
               </button>
             )}

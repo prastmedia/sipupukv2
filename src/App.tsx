@@ -1635,7 +1635,7 @@ export default function App() {
                     </span>
                   </div>
                   <p className="text-xs text-white/95 font-medium mt-0.5 leading-relaxed">
-                    Terdeteksi update data e-RDKK terbaru di Cloud Database. Disarankan untuk memuat ulang database agar data di browser Anda selalu akurat dan paling baru!
+                    Terdeteksi update data transaksi terbaru di Cloud Database. Disarankan untuk memuat ulang database agar data di browser Anda selalu akurat dan paling baru!
                   </p>
                 </div>
               </div>
