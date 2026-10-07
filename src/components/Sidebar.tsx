@@ -22,6 +22,7 @@ import {
   CreditCard,
   Smartphone,
   Activity,
+  CloudDownload,
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiSubTab } from '../types/transaksi';
@@ -57,6 +58,8 @@ interface SidebarProps {
   setTransaksiSubTab?: (subTab: TransaksiSubTab) => void;
   totalKartuTani?: number;
   totalIpubers?: number;
+  onOpenMongoPull?: () => void;
+  hasCloudUpdates?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -87,6 +90,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setTransaksiSubTab,
   totalKartuTani = 0,
   totalIpubers = 0,
+  onOpenMongoPull,
+  hasCloudUpdates = false,
 }) => {
   const [expandedKab, setExpandedKab] = useState<Record<string, boolean>>({
     'Kabupaten Karawang': true,
@@ -837,6 +842,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="text-[10px] font-semibold leading-tight">Ekspor XLS</span>
               </button>
             </div>
+
+            {onOpenMongoPull && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenMongoPull();
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full mt-2 p-2 rounded-xl text-center transition flex items-center justify-center gap-2 cursor-pointer border ${
+                  hasCloudUpdates
+                    ? 'bg-amber-500 hover:bg-amber-600 border-amber-400 text-white font-extrabold animate-pulse'
+                    : 'bg-emerald-950/60 hover:bg-emerald-900/80 border-emerald-800/80 text-emerald-200 font-bold'
+                }`}
+                title="Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
+              >
+                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-400'}`} />
+                <span className="text-xs">
+                  {hasCloudUpdates ? '⚠️ Update Cloud Tersedia (Pull)' : 'Cek & Pull DB Cloud'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 

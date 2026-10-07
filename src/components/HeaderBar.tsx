@@ -14,6 +14,8 @@ import {
   Check,
   RotateCcw,
   Sparkles,
+  CloudDownload,
+  RefreshCw,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { isUserGlobalAdmin, getUserAllowedKabupatens, isUserGlobalKecamatan, getUserAllowedKecamatans } from '../utils/auth';
@@ -40,6 +42,7 @@ interface HeaderBarProps {
   pendingMongoChanges?: number;
   onOpenMongoPush?: () => void;
   onOpenMongoPull?: () => void;
+  hasCloudUpdates?: boolean;
 }
 
 function normalizeDate(str: string): string {
@@ -70,6 +73,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   selectedKabupaten,
   onChangeActiveKabupaten,
   availableKabupatens = [],
+  onOpenMongoPull,
+  hasCloudUpdates = false,
 }) => {
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = getUserAllowedKabupatens(currentUser, availableKabupatens);
@@ -257,6 +262,25 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </span>
             )}
           </div>
+
+          {/* Pintasan User Umum: Cek & Pull Database Cloud */}
+          {onOpenMongoPull && (
+            <button
+              type="button"
+              onClick={onOpenMongoPull}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer ${
+                hasCloudUpdates
+                  ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse border border-amber-400'
+                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80'
+              }`}
+              title="Tombol Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
+            >
+              <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-700'}`} />
+              <span className="truncate">
+                {hasCloudUpdates ? 'Update Cloud Tersedia!' : 'Cek & Pull DB'}
+              </span>
+            </button>
+          )}
 
           {/* User & Logout */}
           <div className="flex items-center gap-2 pl-2 border-l border-slate-200">

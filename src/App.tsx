@@ -34,6 +34,7 @@ import {
   loadSingleDatabaseFromDB,
   purgeLegacyLocalCaches,
   getPendingMongoPushCount,
+  getLocalDatabaseChecksum,
 } from './utils/dbStorage';
 import { updateGlobalPoktanIndex } from './utils/poktanUtils';
 import {
@@ -103,7 +104,7 @@ import { ModalImport } from './components/ModalImport';
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { ModalMongoSync } from './components/ModalMongoSync';
-import { LogOut } from 'lucide-react';
+import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
 export default function App() {
   // Authentication State - persisted across page refresh via session storage
@@ -191,6 +192,7 @@ export default function App() {
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [isCloudConnected, setIsCloudConnected] = useState(true);
+  const [hasCloudUpdates, setHasCloudUpdates] = useState(false);
   const [pendingMongoChanges, setPendingMongoChanges] = useState<number>(() =>
     getPendingMongoPushCount()
   );
@@ -336,6 +338,18 @@ export default function App() {
       if (Array.isArray(meta.wilayahList) && meta.wilayahList.length > 0) {
         setRegisteredWilayah((prev) => (prev.length === 0 ? meta.wilayahList : prev));
       }
+
+      // Detect if Cloud DB has updates compared to local storage cache
+      const localChecksum = getLocalDatabaseChecksum();
+      if (meta.dbChecksum && localChecksum && meta.dbChecksum !== localChecksum) {
+        setHasCloudUpdates(true);
+      } else if (
+        typeof meta.counts?.petani === 'number' &&
+        meta.counts.petani > 0 &&
+        meta.counts.petani !== records.length
+      ) {
+        setHasCloudUpdates(true);
+      }
     });
 
     // Keep-alive heartbeat every 45s to keep reverse proxy auth_token_cache warm during local editing
@@ -396,6 +410,7 @@ export default function App() {
         }
 
         setPendingMongoChanges(0);
+        setHasCloudUpdates(false);
         setIsDataLoaded(true);
 
         const totalLoaded =
@@ -1568,6 +1583,8 @@ export default function App() {
         setTransaksiSubTab={setTransaksiSubTab}
         totalKartuTani={scopedKartuTaniRecords.length}
         totalIpubers={scopedIpubersRecords.length}
+        onOpenMongoPull={() => setMongoModalMode('pull_confirm')}
+        hasCloudUpdates={hasCloudUpdates}
       />
 
       {/* Main Content Layout with Left Offset on Desktop */}
@@ -1587,6 +1604,7 @@ export default function App() {
           isSyncing={isSyncing}
           isCloudConnected={isCloudConnected}
           pendingMongoChanges={pendingMongoChanges}
+          hasCloudUpdates={hasCloudUpdates}
           onOpenMongoPush={
             isGlobalAdmin
               ? () => {
@@ -1600,6 +1618,48 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+          {/* Banner Rekomendasi Muat Ulang Database Cloud (jika terdeteksi update) */}
+          {hasCloudUpdates && (
+            <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
+              <div className="flex items-center gap-3 text-xs sm:text-sm font-bold min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 shadow-xs">
+                  <CloudDownload className="w-5 h-5 text-white animate-bounce" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full text-[10px]">
+                      Pembaruan Cloud DB Terdeteksi
+                    </span>
+                    <span className="text-[11px] text-amber-100 font-semibold hidden md:inline">
+                      Data Local Cache Browser
+                    </span>
+                  </div>
+                  <p className="text-xs text-white/95 font-medium mt-0.5 leading-relaxed">
+                    Terdeteksi update data e-RDKK terbaru di Cloud Database. Disarankan untuk memuat ulang database agar data di browser Anda selalu akurat dan paling baru!
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={() => setMongoModalMode('pull_confirm')}
+                  className="px-4 py-2 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-black transition shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Muat Ulang Database (Pull)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHasCloudUpdates(false)}
+                  className="p-1.5 rounded-xl bg-black/15 hover:bg-black/30 text-white/80 hover:text-white transition cursor-pointer"
+                  title="Abaikan Dulu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           {/* ============================================================ */}
           {/* HIERARCHICAL VIEW: KECAMATAN DATA VIEW                      */}
           {/* ============================================================ */}
