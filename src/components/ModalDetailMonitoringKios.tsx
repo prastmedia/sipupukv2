@@ -6,6 +6,7 @@ import {
   CreditCard,
   QrCode,
   Calendar,
+  Users,
 } from 'lucide-react';
 import { PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa } from '../utils/analytics';
@@ -42,6 +43,8 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
     farmer.kiosBreakdowns.find((k) => k.rowKey === activeKiosKey || k.kiosKey === activeKiosKey) ||
     farmer.kiosBreakdowns[0] ||
     null;
+
+  const activeKiosBreakdown = selectedKiosObj || farmer;
 
   const activeNamaKios = selectedKiosObj ? selectedKiosObj.namaKios : farmer.namaKios;
   const activeKodeKios = selectedKiosObj ? selectedKiosObj.kodeKios : farmer.kodeKios;
@@ -116,6 +119,12 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
   const ipTransactions = selectedKiosObj
     ? selectedKiosObj.ipTransactions
     : farmer.ipTransactions;
+  const isRedeemedViaSibling = selectedKiosObj
+    ? selectedKiosObj.isRedeemedViaSiblingPoktan
+    : farmer.isRedeemedViaSiblingPoktan;
+  const siblingRedeemedName = selectedKiosObj
+    ? selectedKiosObj.siblingPoktanRedeemedNames?.[0]
+    : farmer.siblingPoktanRedeemedNames?.[0];
 
   const renderFertilizerCells = (b: FertilizerBreakdown, boldClass = '') => (
     <>
@@ -204,7 +213,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
               &bull; Kec: <strong className="text-slate-900">{farmer.kecamatan}</strong> &bull;
               Poktan:{' '}
               <strong className="text-emerald-800">
-                {resolvePoktanName(farmer.ktp, farmer.namaPetani, activePoktan, records)}
+                {activeKiosBreakdown.poktanList && activeKiosBreakdown.poktanList.length > 1
+                  ? activeKiosBreakdown.poktanList.join(' • ')
+                  : resolvePoktanName(farmer.ktp, farmer.namaPetani, activePoktan, records)}
               </strong>{' '}
               &bull; Desa: <strong className="text-slate-800">{activeDesa}</strong>
             </p>
@@ -376,6 +387,13 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                             SESUAI
                           </span>
+                        ) : kb.isRedeemedViaSiblingPoktan ? (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300"
+                            title={`Telah melakukan penebusan melalui Poktan ${kb.siblingPoktanRedeemedNames?.[0] || 'Lain'} di PPTS ini`}
+                          >
+                            Sudah Tebus (Poktan Lain)
+                          </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-500">
                             Belum Tebus
@@ -389,6 +407,92 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
             </table>
           </div>
         </div>
+
+        {/* ============================================================ */}
+        {/* Rincian Alokasi Per Kelompok Tani di PPTS Ini (Jika Multi-Poktan) */}
+        {/* ============================================================ */}
+        {activeKiosBreakdown.poktanDetails && activeKiosBreakdown.poktanDetails.length > 1 && (
+          <div className="bg-cyan-50/70 rounded-2xl p-4 border border-cyan-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs sm:text-sm font-extrabold text-cyan-950 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-cyan-700" />
+                  <span>
+                    Rincian Alokasi Petani Per Kelompok Tani di PPTS {activeNamaKios} ({activeKiosBreakdown.poktanDetails.length} Poktan Diakumulasi)
+                  </span>
+                </h4>
+                <p className="text-[11px] text-cyan-800">
+                  Petani ini terdaftar di {activeKiosBreakdown.poktanDetails.length} Kelompok Tani pada PPTS yang sama. Sesuai ketentuan,
+                  seluruh alokasinya diakumulasikan menjadi 1 total kuota pada PPTS ini sehingga transaksi tebus tidak terbaca melebihi alokasi
+                  selama kuota dari kelompok tani lainnya di PPTS ini masih tersedia.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-cyan-200/80 text-cyan-900 shrink-0 self-start sm:self-auto border border-cyan-300">
+                Akumulasi: {formatKg(alokasiTahunan.total)} Kg (Total Gabungan)
+              </span>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-cyan-200 bg-white">
+              <table className="w-full text-[11px] text-left border-collapse">
+                <thead className="bg-cyan-100/70 text-cyan-950 font-extrabold uppercase border-b border-cyan-200">
+                  <tr>
+                    <th className="p-2.5">No</th>
+                    <th className="p-2.5">Nama Kelompok Tani</th>
+                    <th className="p-2.5">Desa</th>
+                    <th className="p-2.5">Komoditas</th>
+                    <th className="p-2.5 text-right">Luas Lahan (Ha)</th>
+                    <th className="p-2.5 text-right">Alokasi MT1</th>
+                    <th className="p-2.5 text-right">Alokasi MT2</th>
+                    <th className="p-2.5 text-right">Alokasi MT3</th>
+                    <th className="p-2.5 text-right bg-cyan-100 font-black text-cyan-950">Alokasi 1 Tahun</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeKiosBreakdown.poktanDetails.map((pd, pIdx) => (
+                    <tr key={pIdx} className="hover:bg-cyan-50/30 transition">
+                      <td className="p-2.5 font-mono text-slate-400">{pIdx + 1}</td>
+                      <td className="p-2.5 font-bold text-slate-900">{pd.namaPoktan}</td>
+                      <td className="p-2.5 text-slate-600">{pd.desa}</td>
+                      <td className="p-2.5 text-slate-600">{pd.komoditasList.join(', ') || '-'}</td>
+                      <td className="p-2.5 text-right font-mono">
+                        {pd.luasLahanMT1 > 0 ? `${pd.luasLahanMT1.toFixed(2)} Ha` : '-'}
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-semibold text-blue-700">
+                        {formatKg(pd.alokasiMT1.total)} Kg
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-semibold text-emerald-700">
+                        {formatKg(pd.alokasiMT2.total)} Kg
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-semibold text-amber-700">
+                        {formatKg(pd.alokasiMT3.total)} Kg
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-black text-emerald-950 bg-cyan-50/50">
+                        {formatKg(pd.alokasiTahunan.total)} Kg
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-cyan-100/50 font-black text-cyan-950 border-t-2 border-cyan-200">
+                    <td colSpan={5} className="p-2.5 text-right uppercase">
+                      Total Alokasi Diakumulasi di PPTS Ini:
+                    </td>
+                    <td className="p-2.5 text-right font-mono text-blue-900">
+                      {formatKg(alokasiMT1.total)} Kg
+                    </td>
+                    <td className="p-2.5 text-right font-mono text-emerald-900">
+                      {formatKg(alokasiMT2.total)} Kg
+                    </td>
+                    <td className="p-2.5 text-right font-mono text-amber-900">
+                      {formatKg(alokasiMT3.total)} Kg
+                    </td>
+                    <td className="p-2.5 text-right font-mono text-emerald-950 bg-cyan-200/50">
+                      {formatKg(alokasiTahunan.total)} Kg
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* ============================================================ */}
         {/* Matrix Comparison Table: Per Periode Musim Tanam (MT1/MT2/MT3) */}
@@ -444,7 +548,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       </span>
                     ) : statusMT1 === 'SESUAI' ? (
                       <span className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 block">
-                        SESUAI
+                        {tebusMT1.total === 0 && isRedeemedViaSibling
+                          ? `Sudah Tebus (${siblingRedeemedName || 'Poktan Lain'})`
+                          : 'SESUAI'}
                       </span>
                     ) : (
                       <span className="px-2 py-1 rounded text-[10px] text-slate-400 block">
@@ -488,7 +594,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       </span>
                     ) : statusMT2 === 'SESUAI' ? (
                       <span className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 block">
-                        SESUAI
+                        {tebusMT2.total === 0 && isRedeemedViaSibling
+                          ? `Sudah Tebus (${siblingRedeemedName || 'Poktan Lain'})`
+                          : 'SESUAI'}
                       </span>
                     ) : (
                       <span className="px-2 py-1 rounded text-[10px] text-slate-400 block">
@@ -533,7 +641,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       </span>
                     ) : statusMT3 === 'SESUAI' ? (
                       <span className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 block">
-                        SESUAI
+                        {tebusMT3.total === 0 && isRedeemedViaSibling
+                          ? `Sudah Tebus (${siblingRedeemedName || 'Poktan Lain'})`
+                          : 'SESUAI'}
                       </span>
                     ) : (
                       <span className="px-2 py-1 rounded text-[10px] text-slate-400 block">
@@ -577,7 +687,9 @@ export const ModalDetailMonitoringKios: React.FC<ModalDetailMonitoringKiosProps>
                       </span>
                     ) : statusTahunan === 'SESUAI' ? (
                       <span className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-500 text-white block">
-                        SESUAI ALOKASI
+                        {tebusTahunan.total === 0 && isRedeemedViaSibling
+                          ? `Sudah Tebus (${siblingRedeemedName || 'Poktan Lain'})`
+                          : 'SESUAI ALOKASI'}
                       </span>
                     ) : (
                       <span className="px-2 py-1 rounded text-[10px] text-slate-400 block">

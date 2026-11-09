@@ -20,7 +20,7 @@ import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg } from '../utils/analytics';
 import { isSameKios } from '../utils/kiosUtils';
-import { resolvePoktanName } from '../utils/poktanUtils';
+import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch } from '../utils/poktanUtils';
 import {
   exportMonitoringTransaksiToExcel,
   exportMonitoringPoktanToExcel,
@@ -129,13 +129,33 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       const sisa = diffBreakdowns(alok, tebus);
       const chk = checkExceeded(alok, tebus);
 
+      let status = chk.status;
+      let isRedeemedViaSibling = false;
+      let siblingRedeemedName = '';
+
+      if (status === 'BELUM_TEBUS' && row.hasSiblingPoktanInSameKios) {
+        const siblingWithTebusInMonth = row.kiosBreakdowns?.find(
+          (s) =>
+            s.rowKey !== row.rowKey &&
+            isSameKios(s.kodeKios, s.namaKios, row.kodeKios, row.namaKios) &&
+            (s.monthlyBreakdowns.find((sm) => sm.bulan === selectedBulan)?.tebus.total || 0) > 0
+        );
+        if (siblingWithTebusInMonth) {
+          status = 'SESUAI';
+          isRedeemedViaSibling = true;
+          siblingRedeemedName = siblingWithTebusInMonth.poktanList[0] || 'Poktan Lain';
+        }
+      }
+
       return {
         alok,
         kt,
         ip,
         tebus,
         sisa,
-        status: chk.status,
+        status,
+        isRedeemedViaSibling,
+        siblingRedeemedName,
         exceededList: chk.exceededList,
         ktTxCount: mEntry.ktTxCount,
         ipTxCount: mEntry.ipTxCount,
@@ -186,16 +206,30 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
     let status: 'MELEBIHI' | 'SESUAI' | 'BELUM_TEBUS';
     let exceededList: string[];
+    let isRedeemedViaSibling = false;
+    let siblingRedeemedName = '';
 
     if (selectedMT === 'MT1') {
       status = row.statusMT1;
       exceededList = row.exceededMT1List;
+      if (status === 'SESUAI' && row.tebusMT1.total === 0 && row.hasSiblingPoktanInSameKios) {
+        isRedeemedViaSibling = true;
+        siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
+      }
     } else if (selectedMT === 'MT2') {
       status = row.statusMT2;
       exceededList = row.exceededMT2List;
+      if (status === 'SESUAI' && row.tebusMT2.total === 0 && row.hasSiblingPoktanInSameKios) {
+        isRedeemedViaSibling = true;
+        siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
+      }
     } else if (selectedMT === 'MT3') {
       status = row.statusMT3;
       exceededList = row.exceededMT3List;
+      if (status === 'SESUAI' && row.tebusMT3.total === 0 && row.hasSiblingPoktanInSameKios) {
+        isRedeemedViaSibling = true;
+        siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
+      }
     } else {
       if (
         row.statusMT1 === 'MELEBIHI' ||
@@ -206,6 +240,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         status = 'MELEBIHI';
       } else if (row.statusTahunan === 'SESUAI') {
         status = 'SESUAI';
+        if (row.tebusTahunan.total === 0 && row.hasSiblingPoktanInSameKios) {
+          isRedeemedViaSibling = true;
+          siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
+        }
       } else {
         status = 'BELUM_TEBUS';
       }
@@ -233,6 +271,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       tebus,
       sisa,
       status,
+      isRedeemedViaSibling,
+      siblingRedeemedName,
       exceededList,
       ktTxCount,
       ipTxCount,
@@ -275,47 +315,124 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
-      const p = (r.namaPoktan || '').trim();
-      if (!p || p === '-') continue;
-
-      const pKey = r.poktanKey || `${p}::${r.namaDesa}::${r.namaKios}::${r.kecamatan}`.toLowerCase();
-      let item = map.get(pKey);
-      if (!item) {
-        const desaLabel = r.namaDesa && r.namaDesa !== '-' ? `Desa ${r.namaDesa}` : `Desa ${r.desa}`;
-        const pptsLabel = r.namaKios && r.namaKios !== '-' ? `PPTS: ${r.namaKios}` : '';
-        const labelParts = [p, desaLabel, pptsLabel].filter(Boolean);
-        item = {
-          key: pKey,
-          namaPoktan: p,
-          namaDesa: r.namaDesa || r.desa,
-          kodeDesa: r.kodeDesa || '',
-          namaPpts: r.namaKios,
-          kodePpts: r.kodeKios,
-          kecamatan: r.kecamatan,
-          kabupaten: r.kabupaten,
-          label: labelParts.join(' • '),
-          farmerCount: 0,
-          uniqueNiks: new Set<string>(),
-          alokasi: createEmptyBreakdown(),
-          kt: createEmptyBreakdown(),
-          ip: createEmptyBreakdown(),
-          tebus: createEmptyBreakdown(),
-          sisa: createEmptyBreakdown(),
-          status: 'BELUM_TEBUS',
-          exceededList: [],
-        };
-        map.set(pKey, item);
-      }
-
-      item.farmerCount++;
-      item.uniqueNiks.add(r.ktp);
-
       const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
-      item.alokasi = sumBreakdowns(item.alokasi, alok);
-      item.kt = sumBreakdowns(item.kt, kt);
-      item.ip = sumBreakdowns(item.ip, ip);
-      item.tebus = sumBreakdowns(item.tebus, tebus);
-      item.sisa = sumBreakdowns(item.sisa, sisa);
+
+      if (r.isMultiPoktanInSameKios && r.poktanDetails && r.poktanDetails.length > 0) {
+        for (const pd of r.poktanDetails) {
+          const p = pd.namaPoktan.trim();
+          if (!p || p === '-') continue;
+          const pKey = getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, r.namaKios, r.kecamatan);
+          let item = map.get(pKey);
+          if (!item) {
+            const desaLabel = pd.namaDesa && pd.namaDesa !== '-' ? `Desa ${pd.namaDesa}` : `Desa ${r.desa}`;
+            const pptsLabel = r.namaKios && r.namaKios !== '-' ? `PPTS: ${r.namaKios}` : '';
+            const labelParts = [p, desaLabel, pptsLabel].filter(Boolean);
+            item = {
+              key: pKey,
+              namaPoktan: p,
+              namaDesa: pd.namaDesa || r.namaDesa,
+              kodeDesa: pd.kodeDesa || r.kodeDesa || '',
+              namaPpts: r.namaKios,
+              kodePpts: r.kodeKios,
+              kecamatan: r.kecamatan,
+              kabupaten: r.kabupaten,
+              label: labelParts.join(' • '),
+              farmerCount: 0,
+              uniqueNiks: new Set<string>(),
+              alokasi: createEmptyBreakdown(),
+              kt: createEmptyBreakdown(),
+              ip: createEmptyBreakdown(),
+              tebus: createEmptyBreakdown(),
+              sisa: createEmptyBreakdown(),
+              status: 'BELUM_TEBUS',
+              exceededList: [],
+            };
+            map.set(pKey, item);
+          }
+          item.farmerCount++;
+          item.uniqueNiks.add(r.ktp);
+
+          const pdAlok =
+            selectedMT === 'MT1'
+              ? pd.alokasiMT1
+              : selectedMT === 'MT2'
+              ? pd.alokasiMT2
+              : selectedMT === 'MT3'
+              ? pd.alokasiMT3
+              : pd.alokasiTahunan;
+
+          item.alokasi = sumBreakdowns(item.alokasi, pdAlok);
+          const allocRatio = alok.total > 0 ? Math.min(1, pdAlok.total / alok.total) : (1 / r.poktanDetails.length);
+          const pdKt: FertilizerBreakdown = {
+            urea: kt.urea * allocRatio,
+            npk: kt.npk * allocRatio,
+            za: kt.za * allocRatio,
+            sp36: kt.sp36 * allocRatio,
+            organik: kt.organik * allocRatio,
+            organikCair: kt.organikCair * allocRatio,
+            npkFormula: kt.npkFormula * allocRatio,
+            total: kt.total * allocRatio,
+          };
+          const pdIp: FertilizerBreakdown = {
+            urea: ip.urea * allocRatio,
+            npk: ip.npk * allocRatio,
+            za: ip.za * allocRatio,
+            sp36: ip.sp36 * allocRatio,
+            organik: ip.organik * allocRatio,
+            organikCair: ip.organikCair * allocRatio,
+            npkFormula: ip.npkFormula * allocRatio,
+            total: ip.total * allocRatio,
+          };
+          const pdTebus = sumBreakdowns(pdKt, pdIp);
+          const pdSisa = diffBreakdowns(pdAlok, pdTebus);
+
+          item.kt = sumBreakdowns(item.kt, pdKt);
+          item.ip = sumBreakdowns(item.ip, pdIp);
+          item.tebus = sumBreakdowns(item.tebus, pdTebus);
+          item.sisa = sumBreakdowns(item.sisa, pdSisa);
+        }
+      } else {
+        const p = (r.namaPoktan || '').trim();
+        if (!p || p === '-') continue;
+
+        const pKey = r.poktanKey || `${p}::${r.namaDesa}::${r.namaKios}::${r.kecamatan}`.toLowerCase();
+        let item = map.get(pKey);
+        if (!item) {
+          const desaLabel = r.namaDesa && r.namaDesa !== '-' ? `Desa ${r.namaDesa}` : `Desa ${r.desa}`;
+          const pptsLabel = r.namaKios && r.namaKios !== '-' ? `PPTS: ${r.namaKios}` : '';
+          const labelParts = [p, desaLabel, pptsLabel].filter(Boolean);
+          item = {
+            key: pKey,
+            namaPoktan: p,
+            namaDesa: r.namaDesa || r.desa,
+            kodeDesa: r.kodeDesa || '',
+            namaPpts: r.namaKios,
+            kodePpts: r.kodeKios,
+            kecamatan: r.kecamatan,
+            kabupaten: r.kabupaten,
+            label: labelParts.join(' • '),
+            farmerCount: 0,
+            uniqueNiks: new Set<string>(),
+            alokasi: createEmptyBreakdown(),
+            kt: createEmptyBreakdown(),
+            ip: createEmptyBreakdown(),
+            tebus: createEmptyBreakdown(),
+            sisa: createEmptyBreakdown(),
+            status: 'BELUM_TEBUS',
+            exceededList: [],
+          };
+          map.set(pKey, item);
+        }
+
+        item.farmerCount++;
+        item.uniqueNiks.add(r.ktp);
+
+        item.alokasi = sumBreakdowns(item.alokasi, alok);
+        item.kt = sumBreakdowns(item.kt, kt);
+        item.ip = sumBreakdowns(item.ip, ip);
+        item.tebus = sumBreakdowns(item.tebus, tebus);
+        item.sisa = sumBreakdowns(item.sisa, sisa);
+      }
     }
 
     for (const item of map.values()) {
@@ -494,6 +611,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     let overCountTotal = 0;
     let activeIdentitiesCount = 0;
     const uniqueNiksSet = new Set<string>();
+    const uniqueNiksWithTebus = new Set<string>();
     const multiKiosNiksSet = new Set<string>();
     let multiKiosRowsCount = 0;
 
@@ -522,7 +640,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       if (isAnyOver) overCountTotal++;
 
       const m = getActiveRowMetrics(row);
-      if (m.tebus.total > 0) activeIdentitiesCount++;
+      if (m.tebus.total > 0 || m.isRedeemedViaSibling) {
+        activeIdentitiesCount++;
+        uniqueNiksWithTebus.add(row.ktp);
+      }
 
       alokasiAll = sumBreakdowns(alokasiAll, m.alok);
       ktAll = sumBreakdowns(ktAll, m.kt);
@@ -531,6 +652,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     }
 
     const sisaAll = diffBreakdowns(alokasiAll, tebusAll);
+    const belumTebusNikCount = Math.max(0, uniqueNiksSet.size - uniqueNiksWithTebus.size);
+    const belumTebusRowsCount = Math.max(0, monitoringData.length - activeIdentitiesCount);
 
     return {
       totalIdentities: monitoringData.length,
@@ -540,7 +663,9 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       overCountMT3,
       overCountTotal,
       activeIdentitiesCount,
-      belumTebusCount: monitoringData.length - activeIdentitiesCount,
+      uniqueNiksWithTebusCount: uniqueNiksWithTebus.size,
+      belumTebusCount: belumTebusNikCount,
+      belumTebusRowsCount,
       multiKiosNiksCount: multiKiosNiksSet.size,
       multiKiosRowsCount,
       alokasiAll,
@@ -588,11 +713,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
       if (filterPoktan) {
         const pObj = poktanSummaries.get(filterPoktan);
+        const targetPoktanName = (pObj?.namaPoktan || filterPoktan).toLowerCase();
         const match =
           row.poktanKey === filterPoktan ||
+          (row.poktanList && row.poktanList.some((pk) => isPoktanNameMatch(pk, targetPoktanName) || pk.toLowerCase().includes(targetPoktanName))) ||
+          (row.poktanDetails && row.poktanDetails.some((pd) => isPoktanNameMatch(pd.namaPoktan, targetPoktanName) || pd.namaPoktan.toLowerCase().includes(targetPoktanName))) ||
           (pObj &&
-            row.namaPoktan.toLowerCase() === pObj.namaPoktan.toLowerCase() &&
-            (row.namaDesa.toLowerCase() === pObj.namaDesa.toLowerCase() || row.kodeDesa === pObj.kodeDesa) &&
+            row.namaPoktan.toLowerCase().includes(targetPoktanName) &&
+            (row.namaDesa.toLowerCase().includes(pObj.namaDesa.toLowerCase()) || row.kodeDesa === pObj.kodeDesa) &&
             row.namaKios.toLowerCase() === pObj.namaPpts.toLowerCase());
         if (!match) return false;
       }
@@ -794,8 +922,19 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
     for (let i = 0; i < sortedRows.length; i++) {
       const r = sortedRows[i];
-      const { alok, kt, ip, tebus, sisa, status, exceededList, ktTxCount, ipTxCount } =
-        getActiveRowMetrics(r);
+      const {
+        alok,
+        kt,
+        ip,
+        tebus,
+        sisa,
+        status,
+        exceededList,
+        ktTxCount,
+        ipTxCount,
+        isRedeemedViaSibling,
+        siblingRedeemedName,
+      } = getActiveRowMetrics(r);
 
       rowsToExport.push({
         nik: r.ktp,
@@ -852,14 +991,22 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           status === 'MELEBIHI'
             ? 'MELEBIHI ALOKASI'
             : status === 'SESUAI'
-            ? 'SESUAI ALOKASI'
+            ? isRedeemedViaSibling
+              ? `SESUAI ALOKASI (Sudah Tebus di Poktan ${siblingRedeemedName})`
+              : 'SESUAI ALOKASI'
             : 'BELUM TEBUS',
         keterangan: [
           r.isMultiKios
             ? `Multi-Kios (${r.kiosIndexForThisNik}/${r.totalKiosForThisNik}: ${r.namaKios} [${r.kodeKios}])`
             : `Kios: ${r.namaKios} (${r.kodeKios})`,
+          r.isMultiPoktanInSameKios
+            ? `Multi-Poktan PPTS (${r.poktanList.length} Poktan Diakumulasi: ${r.poktanDetails.map((pd) => `${pd.namaPoktan} [${formatKg(pd.alokasiTahunan.total)} Kg]`).join(', ')})`
+            : '',
+          isRedeemedViaSibling ? `Sudah tebus di Poktan ${siblingRedeemedName} pada PPTS ini` : '',
           ...exceededList,
-        ].join(' | '),
+        ]
+          .filter(Boolean)
+          .join(' | '),
       });
 
       kiosRowsToExport.push({
@@ -899,9 +1046,19 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           status === 'MELEBIHI'
             ? 'MELEBIHI ALOKASI'
             : status === 'SESUAI'
-            ? 'SESUAI ALOKASI'
+            ? isRedeemedViaSibling
+              ? `SESUAI ALOKASI (Sudah Tebus di Poktan ${siblingRedeemedName})`
+              : 'SESUAI ALOKASI'
             : 'BELUM TEBUS',
-        keterangan: exceededList.join(', '),
+        keterangan: [
+          r.isMultiPoktanInSameKios
+            ? `Multi-Poktan PPTS (${r.poktanList.length} Poktan: ${r.poktanDetails.map((pd) => `${pd.namaPoktan} [${formatKg(pd.alokasiTahunan.total)} Kg]`).join(', ')})`
+            : '',
+          isRedeemedViaSibling ? `Sudah tebus di Poktan ${siblingRedeemedName} pada PPTS ini` : '',
+          ...exceededList,
+        ]
+          .filter(Boolean)
+          .join(', '),
       });
     }
 
@@ -2176,6 +2333,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                     exceededList,
                     ktTxCount,
                     ipTxCount,
+                    isRedeemedViaSibling,
+                    siblingRedeemedName,
                   } = getActiveRowMetrics(row);
 
                   const isOver = status === 'MELEBIHI';
@@ -2196,6 +2355,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                           {row.namaPetani}
                         </div>
                         <div className="flex flex-wrap items-center gap-1 mt-1">
+                          {row.isMultiPoktanInSameKios && (
+                            <span
+                              className="px-1.5 py-0.2 rounded text-[9px] font-black bg-cyan-100 text-cyan-900 border border-cyan-300"
+                              title={`Petani ini terdaftar di ${row.poktanList.length} kelompok tani pada PPTS ${row.namaKios}: ${row.poktanList.join(', ')}. Alokasi dan transaksi diakumulasi menjadi 1.`}
+                            >
+                              Multi-Poktan PPTS ({row.poktanList.length} Poktan Diakumulasi)
+                            </span>
+                          )}
                           {row.erdkkCount > 1 && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">
                               {row.erdkkCount}x Baris e-RDKK di Kios Ini
@@ -2234,19 +2401,52 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
                       {/* Poktan & Desa */}
                       <td className="p-3">
-                        <div className="font-bold text-slate-900">
-                          {row.namaPoktan && row.namaPoktan !== '-'
-                            ? row.namaPoktan
-                            : resolvePoktanName(row.ktp, row.namaPetani, row.namaPoktan, records, {
-                                namaKios: row.namaKios,
-                                kodeKios: row.kodeKios,
-                                kecamatan: row.kecamatan,
-                                kabupaten: row.kabupaten,
-                                desa: row.namaDesa,
-                                kodeDesa: row.kodeDesa,
+                        {row.isMultiPoktanInSameKios ? (
+                          <div className="space-y-1">
+                            <div className="font-bold text-slate-900 leading-tight">
+                              {row.poktanList.join(' • ')}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {row.poktanDetails.map((pd, pIdx) => {
+                                const pdAlok =
+                                  selectedMT === 'MT1'
+                                    ? pd.alokasiMT1.total
+                                    : selectedMT === 'MT2'
+                                    ? pd.alokasiMT2.total
+                                    : selectedMT === 'MT3'
+                                    ? pd.alokasiMT3.total
+                                    : pd.alokasiTahunan.total;
+                                return (
+                                  <span
+                                    key={pIdx}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 border border-slate-200"
+                                    title={`Alokasi ${pd.namaPoktan}: ${formatKg(pdAlok)} Kg`}
+                                  >
+                                    <span className="font-medium">{pd.namaPoktan}:</span>
+                                    <span className="font-bold font-mono text-emerald-800">{formatKg(pdAlok)} Kg</span>
+                                  </span>
+                                );
                               })}
-                        </div>
-                        <div className="text-[10px] text-slate-500">Desa: {row.desa}</div>
+                            </div>
+                            <div className="text-[10px] text-slate-500">Desa: {row.desa}</div>
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {row.namaPoktan && row.namaPoktan !== '-'
+                                ? row.namaPoktan
+                                : resolvePoktanName(row.ktp, row.namaPetani, row.namaPoktan, records, {
+                                    namaKios: row.namaKios,
+                                    kodeKios: row.kodeKios,
+                                    kecamatan: row.kecamatan,
+                                    kabupaten: row.kabupaten,
+                                    desa: row.namaDesa,
+                                    kodeDesa: row.kodeDesa,
+                                  })}
+                            </div>
+                            <div className="text-[10px] text-slate-500">Desa: {row.desa}</div>
+                          </div>
+                        )}
                       </td>
 
                       {/* Alokasi e-RDKK untuk (NIK + Nama Pengecer) ini */}
@@ -2318,10 +2518,27 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                             )}
                           </div>
                         ) : status === 'SESUAI' ? (
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center gap-1 mx-auto w-fit">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                            <span>SESUAI ALOKASI</span>
-                          </span>
+                          isRedeemedViaSibling ? (
+                            <div
+                              className="inline-flex flex-col items-center cursor-help"
+                              title={`Petani (NIK) ini terdaftar di ${row.namaPoktan} dan telah melakukan penebusan melalui Poktan ${siblingRedeemedName} pada PPTS ${row.namaKios}.`}
+                            >
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-300 flex items-center justify-center gap-1 mx-auto w-fit shadow-xs">
+                                <CheckCircle2 className="w-3 h-3 text-teal-600 shrink-0" />
+                                <span>Sudah Tebus (Poktan Lain)</span>
+                              </span>
+                              {siblingRedeemedName && (
+                                <span className="text-[9px] font-semibold text-teal-700 mt-0.5">
+                                  di {siblingRedeemedName}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center gap-1 mx-auto w-fit">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                              <span>SESUAI ALOKASI</span>
+                            </span>
+                          )
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
                             Belum Ada Tebus
