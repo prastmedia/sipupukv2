@@ -1571,6 +1571,196 @@ export function exportMonitoringPoktanToExcel(
   XLSX.writeFile(workbook, fileName);
 }
 
+export interface MonitoringPPTSExportRow {
+  kiosKey: string;
+  namaKios: string;
+  kodeKios: string;
+  kecamatan: string;
+  statusKiosErdkk: string;
+  jumlahNikErdkk: number;
+  jumlahNikBaru: number;
+  totalNik: number;
+  alokasiUrea: number;
+  alokasiNpk: number;
+  alokasiZa: number;
+  alokasiSp36: number;
+  alokasiOrganik: number;
+  alokasiOrganikCair: number;
+  alokasiNpkFormula: number;
+  totalAlokasi: number;
+  ktTotal: number;
+  ipTotal: number;
+  totalTebus: number;
+  tebusUrea: number;
+  tebusNpk: number;
+  tebusZa: number;
+  tebusSp36: number;
+  tebusOrganik: number;
+  tebusOrganikCair: number;
+  tebusNpkFormula: number;
+  sisaUrea: number;
+  sisaNpk: number;
+  sisaZa: number;
+  sisaSp36: number;
+  sisaOrganik: number;
+  sisaOrganikCair: number;
+  sisaNpkFormula: number;
+  sisaTotal: number;
+  persentasePenyerapan: number;
+  status: string;
+}
+
+export function exportMonitoringPPTSToExcel(
+  items: MonitoringPPTSExportRow[],
+  fileName = 'Rekapitulasi_Transaksi_Per_PPTS_Pengecer.xlsx',
+  filterInfo?: string
+) {
+  const headers = [
+    'No',
+    'Kode Pengecer / PPTS',
+    'Nama Kios Pengecer (PPTS)',
+    'Kecamatan',
+    'Status Registrasi e-RDKK',
+    'Petani Reg e-RDKK (NIK)',
+    'Petani Transaksi Baru (NIK)',
+    'Total Petani Terlayani (NIK)',
+    'Alokasi Urea (Kg)',
+    'Alokasi NPK (Kg)',
+    'Alokasi ZA (Kg)',
+    'Alokasi SP36 (Kg)',
+    'Alokasi Organik (Kg)',
+    'Alokasi Organik Cair (L)',
+    'Alokasi NPK Formula Khusus (Kg)',
+    'TOTAL ALOKASI KIOS (Kg)',
+    'Tebus Kartu Tani (Kg)',
+    'Tebus i-Pubers (Kg)',
+    'TOTAL REALISASI TEBUS (Kg)',
+    'Tebus Urea (Kg)',
+    'Tebus NPK (Kg)',
+    'Tebus ZA (Kg)',
+    'Tebus SP36 (Kg)',
+    'Tebus Organik (Kg)',
+    'Tebus Organik Cair (L)',
+    'Tebus NPK Formula Khusus (Kg)',
+    'Sisa Kuota Urea (Kg)',
+    'Sisa Kuota NPK (Kg)',
+    'Sisa Kuota ZA (Kg)',
+    'Sisa Kuota SP36 (Kg)',
+    'Sisa Kuota Organik (Kg)',
+    'Sisa Kuota Organik Cair (L)',
+    'Sisa Kuota NPK Formula Khusus (Kg)',
+    'TOTAL SISA ALOKASI KIOS (Kg)',
+    'Penyerapan (%)',
+    'Status Kuota Kios',
+  ];
+
+  let sumNikErdkk = 0, sumNikBaru = 0, sumTotalNik = 0;
+  let sumAlokUrea = 0, sumAlokNpk = 0, sumAlokZa = 0, sumAlokSp36 = 0, sumAlokOrganik = 0, sumAlokOrganikCair = 0, sumAlokNpkFormula = 0, sumTotalAlok = 0;
+  let sumKtTotal = 0, sumIpTotal = 0, sumTotalTebus = 0;
+  let sumTebusUrea = 0, sumTebusNpk = 0, sumTebusZa = 0, sumTebusSp36 = 0, sumTebusOrganik = 0, sumTebusOrganikCair = 0, sumTebusNpkFormula = 0;
+  let sumSisaUrea = 0, sumSisaNpk = 0, sumSisaZa = 0, sumSisaSp36 = 0, sumSisaOrganik = 0, sumSisaOrganikCair = 0, sumSisaNpkFormula = 0, sumSisaTotal = 0;
+
+  const rows = items.map((p, idx) => {
+    sumNikErdkk += p.jumlahNikErdkk || 0;
+    sumNikBaru += p.jumlahNikBaru || 0;
+    sumTotalNik += p.totalNik || 0;
+
+    sumAlokUrea += p.alokasiUrea || 0;
+    sumAlokNpk += p.alokasiNpk || 0;
+    sumAlokZa += p.alokasiZa || 0;
+    sumAlokSp36 += p.alokasiSp36 || 0;
+    sumAlokOrganik += p.alokasiOrganik || 0;
+    sumAlokOrganikCair += p.alokasiOrganikCair || 0;
+    sumAlokNpkFormula += p.alokasiNpkFormula || 0;
+    sumTotalAlok += p.totalAlokasi || 0;
+
+    sumKtTotal += p.ktTotal || 0;
+    sumIpTotal += p.ipTotal || 0;
+    sumTotalTebus += p.totalTebus || 0;
+
+    sumTebusUrea += p.tebusUrea || 0;
+    sumTebusNpk += p.tebusNpk || 0;
+    sumTebusZa += p.tebusZa || 0;
+    sumTebusSp36 += p.tebusSp36 || 0;
+    sumTebusOrganik += p.tebusOrganik || 0;
+    sumTebusOrganikCair += p.tebusOrganikCair || 0;
+    sumTebusNpkFormula += p.tebusNpkFormula || 0;
+
+    sumSisaUrea += p.sisaUrea || 0;
+    sumSisaNpk += p.sisaNpk || 0;
+    sumSisaZa += p.sisaZa || 0;
+    sumSisaSp36 += p.sisaSp36 || 0;
+    sumSisaOrganik += p.sisaOrganik || 0;
+    sumSisaOrganikCair += p.sisaOrganikCair || 0;
+    sumSisaNpkFormula += p.sisaNpkFormula || 0;
+    sumSisaTotal += p.sisaTotal || 0;
+
+    return [
+      idx + 1,
+      p.kodeKios || '-',
+      p.namaKios || '-',
+      p.kecamatan || '-',
+      p.statusKiosErdkk || '-',
+      p.jumlahNikErdkk,
+      p.jumlahNikBaru,
+      p.totalNik,
+      p.alokasiUrea,
+      p.alokasiNpk,
+      p.alokasiZa,
+      p.alokasiSp36,
+      p.alokasiOrganik,
+      p.alokasiOrganikCair,
+      p.alokasiNpkFormula,
+      p.totalAlokasi,
+      p.ktTotal,
+      p.ipTotal,
+      p.totalTebus,
+      p.tebusUrea,
+      p.tebusNpk,
+      p.tebusZa,
+      p.tebusSp36,
+      p.tebusOrganik,
+      p.tebusOrganikCair,
+      p.tebusNpkFormula,
+      p.sisaUrea,
+      p.sisaNpk,
+      p.sisaZa,
+      p.sisaSp36,
+      p.sisaOrganik,
+      p.sisaOrganikCair,
+      p.sisaNpkFormula,
+      p.sisaTotal,
+      `${p.persentasePenyerapan.toFixed(1)}%`,
+      p.status,
+    ];
+  });
+
+  const totalRow = [
+    'JUMLAH TOTAL (SUM)', '', '', '', '',
+    sumNikErdkk, sumNikBaru, sumTotalNik,
+    sumAlokUrea, sumAlokNpk, sumAlokZa, sumAlokSp36, sumAlokOrganik, sumAlokOrganikCair, sumAlokNpkFormula, sumTotalAlok,
+    sumKtTotal, sumIpTotal, sumTotalTebus,
+    sumTebusUrea, sumTebusNpk, sumTebusZa, sumTebusSp36, sumTebusOrganik, sumTebusOrganikCair, sumTebusNpkFormula,
+    sumSisaUrea, sumSisaNpk, sumSisaZa, sumSisaSp36, sumSisaOrganik, sumSisaOrganikCair, sumSisaNpkFormula, sumSisaTotal,
+    '', ''
+  ];
+
+  const titleHeader = buildReportTitleHeader('REKAPITULASI TRANSAKSI PENYALURAN PER PPTS / KIOS PENGECER', filterInfo);
+  const allSheetRows = [
+    ...titleHeader,
+    headers,
+    ...rows,
+    totalRow,
+    [''],
+    BRAND_FOOTER_ROW,
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Per PPTS Pengecer');
+  XLSX.writeFile(workbook, fileName);
+}
+
 export function downloadDesaTemplate(fileName = 'Template_Master_Nama_Desa_Acuan.xlsx') {
   const headers = ['Kode Desa', 'Nama Desa', 'Kecamatan', 'Kabupaten'];
   const sampleData = [

@@ -24,9 +24,11 @@ import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch } from '../
 import {
   exportMonitoringTransaksiToExcel,
   exportMonitoringPoktanToExcel,
+  exportMonitoringPPTSToExcel,
   MonitoringExportRow,
   MonitoringKiosExportRow,
   MonitoringPoktanExportRow,
+  MonitoringPPTSExportRow,
 } from '../utils/excelHandler';
 import {
   computeKecamatanMonitoringData,
@@ -72,7 +74,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [filterDesa, setFilterDesa] = useState('');
   const [filterKios, setFilterKios] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
-  const [monitoringViewMode, setMonitoringViewMode] = useState<'per_petani' | 'rekap_poktan'>('per_petani');
+  const [monitoringViewMode, setMonitoringViewMode] = useState<'per_petani' | 'rekap_ppts' | 'rekap_poktan'>('per_petani');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
@@ -84,6 +86,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [sortPoktanAsc, setSortPoktanAsc] = useState<boolean>(true);
   const [currentPoktanPage, setCurrentPoktanPage] = useState<number>(1);
   const poktanPageSize = 12;
+
+  // Sorting & pagination state specifically for Tabel Rekap PPTS / Kios Pengecer
+  const [sortPptsField, setSortPptsField] = useState<
+    'namaKios' | 'kodeKios' | 'kecamatan' | 'statusErdkk' | 'nikErdkk' | 'nikBaru' | 'totalNik' | 'alokasi' | 'kt' | 'ip' | 'tebus' | 'sisa' | 'status'
+  >('namaKios');
+  const [sortPptsAsc, setSortPptsAsc] = useState<boolean>(true);
+  const [currentPptsPage, setCurrentPptsPage] = useState<number>(1);
+  const pptsPageSize = 12;
 
   // Selected farmer & initial Kios key for detail modal
   const [detailFarmerState, setDetailFarmerState] = useState<{
@@ -231,23 +241,20 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
       }
     } else {
-      if (
-        row.statusMT1 === 'MELEBIHI' ||
-        row.statusMT2 === 'MELEBIHI' ||
-        row.statusMT3 === 'MELEBIHI' ||
-        row.statusTahunan === 'MELEBIHI'
-      ) {
+      if (row.statusTahunan === 'MELEBIHI') {
         status = 'MELEBIHI';
+        exceededList = row.exceededTahunanList;
       } else if (row.statusTahunan === 'SESUAI') {
         status = 'SESUAI';
+        exceededList = [];
         if (row.tebusTahunan.total === 0 && row.hasSiblingPoktanInSameKios) {
           isRedeemedViaSibling = true;
           siblingRedeemedName = row.siblingPoktanRedeemedNames?.[0] || 'Poktan Lain';
         }
       } else {
         status = 'BELUM_TEBUS';
+        exceededList = [];
       }
-      exceededList = row.exceededTahunanList;
     }
 
     // Count transactions in active MT
@@ -440,6 +447,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       finalizeBreakdownTotal(item.kt);
       finalizeBreakdownTotal(item.ip);
       finalizeBreakdownTotal(item.tebus);
+      item.sisa = diffBreakdowns(item.alokasi, item.tebus);
       finalizeBreakdownTotal(item.sisa);
       const chk = checkExceeded(item.alokasi, item.tebus);
       item.status = chk.status;
@@ -593,15 +601,183 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     return list;
   }, [
     poktanSummaries,
+    filterKecamatan,
     filterDesa,
     filterPoktan,
     filterKios,
+    monitoringData,
     searchTerm,
     selectedStatus,
     sortPoktanField,
     sortPoktanAsc,
-    monitoringData,
   ]);
+
+  // Aggregated summaries per PPTS / Kios Pengecer
+  const pptsSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        kiosKey: string;
+        namaKios: string;
+        kodeKios: string;
+        kecamatan: string;
+        kabupaten: string;
+        statusKiosErdkk: string;
+        nikErdkkSet: Set<string>;
+        nikBaruSet: Set<string>;
+        alokasi: FertilizerBreakdown;
+        kt: FertilizerBreakdown;
+        ip: FertilizerBreakdown;
+        tebus: FertilizerBreakdown;
+        sisa: FertilizerBreakdown;
+        status: 'MELEBIHI' | 'SESUAI' | 'BELUM_TEBUS';
+        exceededList: string[];
+      }
+    >();
+
+    for (let i = 0; i < monitoringData.length; i++) {
+      const r = monitoringData[i];
+      const kKey = r.kiosKey || `${r.kodeKios}|${r.namaKios}`;
+      const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
+
+      let item = map.get(kKey);
+      if (!item) {
+        const isErdkk = r.isRegisteredInErdkk;
+        item = {
+          kiosKey: kKey,
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          statusKiosErdkk: isErdkk ? 'Pengecer Resmi e-RDKK' : 'Pengecer Baru (Non e-RDKK)',
+          nikErdkkSet: new Set<string>(),
+          nikBaruSet: new Set<string>(),
+          alokasi: createEmptyBreakdown(),
+          kt: createEmptyBreakdown(),
+          ip: createEmptyBreakdown(),
+          tebus: createEmptyBreakdown(),
+          sisa: createEmptyBreakdown(),
+          status: 'BELUM_TEBUS',
+          exceededList: [],
+        };
+        map.set(kKey, item);
+      }
+
+      if (r.isRegisteredInErdkk) {
+        item.nikErdkkSet.add(r.ktp);
+      } else {
+        item.nikBaruSet.add(r.ktp);
+      }
+
+      item.alokasi = sumBreakdowns(item.alokasi, alok);
+      item.kt = sumBreakdowns(item.kt, kt);
+      item.ip = sumBreakdowns(item.ip, ip);
+      item.tebus = sumBreakdowns(item.tebus, tebus);
+      item.sisa = sumBreakdowns(item.sisa, sisa);
+    }
+
+    for (const item of map.values()) {
+      finalizeBreakdownTotal(item.alokasi);
+      finalizeBreakdownTotal(item.kt);
+      finalizeBreakdownTotal(item.ip);
+      finalizeBreakdownTotal(item.tebus);
+      item.sisa = diffBreakdowns(item.alokasi, item.tebus);
+      finalizeBreakdownTotal(item.sisa);
+      const chk = checkExceeded(item.alokasi, item.tebus);
+      item.status = chk.status;
+      item.exceededList = chk.exceededList;
+    }
+
+    return map;
+  }, [monitoringData, selectedMT, selectedBulan]);
+
+  // Filtered & Sorted PPTS summaries for the Tabel Rekap PPTS view
+  const filteredPPTSSummaries = useMemo(() => {
+    let list = Array.from(pptsSummaries.values());
+
+    if (filterKecamatan) {
+      const fKec = filterKecamatan.toLowerCase();
+      list = list.filter((p) => (p.kecamatan || '').toLowerCase() === fKec);
+    }
+
+    if (filterKios) {
+      list = list.filter((p) => p.kiosKey === filterKios);
+    }
+
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase().trim();
+      list = list.filter(
+        (p) =>
+          p.namaKios.toLowerCase().includes(q) ||
+          p.kodeKios.toLowerCase().includes(q) ||
+          p.kecamatan.toLowerCase().includes(q)
+      );
+    }
+
+    if (selectedStatus !== 'all') {
+      if (selectedStatus === 'melebihi') list = list.filter((p) => p.status === 'MELEBIHI');
+      else if (selectedStatus === 'sesuai') list = list.filter((p) => p.status === 'SESUAI');
+      else if (selectedStatus === 'belum_tebus') list = list.filter((p) => p.status === 'BELUM_TEBUS');
+    }
+
+    list.sort((a, b) => {
+      let diff = 0;
+      const totalNikA = a.nikErdkkSet.size + a.nikBaruSet.size;
+      const totalNikB = b.nikErdkkSet.size + b.nikBaruSet.size;
+
+      if (sortPptsField === 'namaKios') diff = a.namaKios.localeCompare(b.namaKios);
+      else if (sortPptsField === 'kodeKios') diff = a.kodeKios.localeCompare(b.kodeKios);
+      else if (sortPptsField === 'kecamatan') diff = a.kecamatan.localeCompare(b.kecamatan);
+      else if (sortPptsField === 'statusErdkk') diff = a.statusKiosErdkk.localeCompare(b.statusKiosErdkk);
+      else if (sortPptsField === 'nikErdkk') diff = a.nikErdkkSet.size - b.nikErdkkSet.size;
+      else if (sortPptsField === 'nikBaru') diff = a.nikBaruSet.size - b.nikBaruSet.size;
+      else if (sortPptsField === 'totalNik') diff = totalNikA - totalNikB;
+      else if (sortPptsField === 'alokasi') diff = a.alokasi.total - b.alokasi.total;
+      else if (sortPptsField === 'kt') diff = a.kt.total - b.kt.total;
+      else if (sortPptsField === 'ip') diff = a.ip.total - b.ip.total;
+      else if (sortPptsField === 'tebus') diff = a.tebus.total - b.tebus.total;
+      else if (sortPptsField === 'sisa') diff = a.sisa.total - b.sisa.total;
+      else if (sortPptsField === 'status') diff = a.status.localeCompare(b.status);
+      return sortPptsAsc ? diff : -diff;
+    });
+
+    return list;
+  }, [
+    pptsSummaries,
+    filterKecamatan,
+    filterKios,
+    searchTerm,
+    selectedStatus,
+    sortPptsField,
+    sortPptsAsc,
+  ]);
+
+  const totalPptsPages = Math.ceil(filteredPPTSSummaries.length / pptsPageSize) || 1;
+  const paginatedPPTSSummaries = useMemo(() => {
+    const start = (currentPptsPage - 1) * pptsPageSize;
+    return filteredPPTSSummaries.slice(start, start + pptsPageSize);
+  }, [filteredPPTSSummaries, currentPptsPage, pptsPageSize]);
+
+  const handleSortPpts = (field: typeof sortPptsField) => {
+    if (sortPptsField === field) {
+      setSortPptsAsc(!sortPptsAsc);
+    } else {
+      setSortPptsField(field);
+      setSortPptsAsc(true);
+    }
+    setCurrentPptsPage(1);
+  };
+
+  const renderSortPptsIcon = (field: typeof sortPptsField) => {
+    if (sortPptsField !== field) {
+      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 inline ml-1" />;
+    }
+    return sortPptsAsc ? (
+      <ArrowUp className="w-3.5 h-3.5 text-purple-400 inline ml-1" />
+    ) : (
+      <ArrowDown className="w-3.5 h-3.5 text-purple-400 inline ml-1" />
+    );
+  };
 
   // Overall Kecamatan KPI and 7-Fertilizer Summary
   const overallStats = useMemo(() => {
@@ -1137,6 +1313,71 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     );
   };
 
+  const handleExportPptsExcel = () => {
+    const listToExport: MonitoringPPTSExportRow[] = filteredPPTSSummaries.map((p) => {
+      const alok = p.alokasi;
+      const kt = p.kt;
+      const ip = p.ip;
+      const tebus = p.tebus;
+      const sisa = p.sisa;
+      const persentase = alok.total > 0 ? (tebus.total / alok.total) * 100 : 0;
+      const totalNik = p.nikErdkkSet.size + p.nikBaruSet.size;
+
+      return {
+        kiosKey: p.kiosKey,
+        namaKios: p.namaKios,
+        kodeKios: p.kodeKios,
+        kecamatan: p.kecamatan,
+        statusKiosErdkk: p.statusKiosErdkk,
+        jumlahNikErdkk: p.nikErdkkSet.size,
+        jumlahNikBaru: p.nikBaruSet.size,
+        totalNik,
+        alokasiUrea: alok.urea,
+        alokasiNpk: alok.npk,
+        alokasiZa: alok.za,
+        alokasiSp36: alok.sp36,
+        alokasiOrganik: alok.organik,
+        alokasiOrganikCair: alok.organikCair,
+        alokasiNpkFormula: alok.npkFormula,
+        totalAlokasi: alok.total,
+        ktTotal: kt.total,
+        ipTotal: ip.total,
+        totalTebus: tebus.total,
+        tebusUrea: tebus.urea,
+        tebusNpk: tebus.npk,
+        tebusZa: tebus.za,
+        tebusSp36: tebus.sp36,
+        tebusOrganik: tebus.organik,
+        tebusOrganikCair: tebus.organikCair,
+        tebusNpkFormula: tebus.npkFormula,
+        sisaUrea: sisa.urea,
+        sisaNpk: sisa.npk,
+        sisaZa: sisa.za,
+        sisaSp36: sisa.sp36,
+        sisaOrganik: sisa.organik,
+        sisaOrganikCair: sisa.organikCair,
+        sisaNpkFormula: sisa.npkFormula,
+        sisaTotal: sisa.total,
+        persentasePenyerapan: persentase,
+        status:
+          p.status === 'MELEBIHI'
+            ? 'MELEBIHI ALOKASI'
+            : p.status === 'SESUAI'
+            ? 'SESUAI ALOKASI'
+            : 'BELUM TEBUS',
+      };
+    });
+
+    const activeKecLabel = filterKecamatan || selectedKecamatan || 'Semua_Kecamatan';
+    const filterInfoStr = `Kecamatan: ${activeKecLabel} | Kios: ${filterKios || 'Semua'} | Status: ${selectedStatus}`;
+
+    exportMonitoringPPTSToExcel(
+      listToExport,
+      `Rekap_Per_PPTS_Pengecer_Kec_${activeKecLabel}_${selectedBulan || selectedMT}.xlsx`,
+      filterInfoStr
+    );
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Warning Banner if any (NIK + Nama Pengecer) exceeds allocation */}
@@ -1446,6 +1687,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               <span>Ekspor Rincian Petani (.xlsx)</span>
             </button>
             <button
+              onClick={handleExportPptsExcel}
+              className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs transition cursor-pointer"
+              title="Ekspor Rekapitulasi Per PPTS / Kios Pengecer ke Excel"
+            >
+              <Download className="w-4 h-4" />
+              <span>Ekspor Rekap Per PPTS (.xlsx)</span>
+            </button>
+            <button
               onClick={handleExportPoktanExcel}
               className="px-3.5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs transition cursor-pointer"
               title="Ekspor Rekapitulasi Per Kelompok Tani ke Excel"
@@ -1456,7 +1705,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           </div>
         </div>
 
-        {/* View Mode Toggle: Per Petani vs Rekapitulasi Per Kelompok Tani */}
+        {/* View Mode Toggle: Per Petani vs Rekapitulasi Per PPTS vs Rekapitulasi Per Kelompok Tani */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 bg-slate-100/90 rounded-2xl border border-slate-200">
           <div className="flex items-center gap-2 overflow-x-auto">
             <button
@@ -1472,6 +1721,20 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             >
               <Users className="w-4 h-4 text-emerald-600" />
               <span>Tabel Rincian Petani &amp; Pengecer ({filteredRows.length})</span>
+            </button>
+            <button
+              onClick={() => {
+                setMonitoringViewMode('rekap_ppts');
+                setCurrentPptsPage(1);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                monitoringViewMode === 'rekap_ppts'
+                  ? 'bg-white text-purple-950 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Store className="w-4 h-4 text-purple-600" />
+              <span>Tabel Rekapitulasi Per PPTS / Pengecer ({filteredPPTSSummaries.length} Kios)</span>
             </button>
             <button
               onClick={() => {
@@ -1491,6 +1754,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           <span className="text-[11px] text-slate-500 px-2 font-medium shrink-0">
             {monitoringViewMode === 'rekap_poktan'
               ? 'Dipilah mengacu: NIK + Poktan + Desa (cek kode desa) + PPTS + Kec'
+              : monitoringViewMode === 'rekap_ppts'
+              ? 'Dipilah mengacu: PPTS / Kios Pengecer Resmi vs Pengecer Baru (Non e-RDKK)'
               : 'Tampilan rincian identitas per (NIK + Poktan + Desa + PPTS)'}
           </span>
         </div>
@@ -2252,6 +2517,317 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               </div>
             )}
           </div>
+        ) : monitoringViewMode === 'rekap_ppts' ? (
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
+                  <tr>
+                    <th className="p-3 text-center">No</th>
+                    <th
+                      onClick={() => handleSortPpts('namaKios')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      PPTS / Kios Pengecer {renderSortPptsIcon('namaKios')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('statusErdkk')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Status Registrasi e-RDKK {renderSortPptsIcon('statusErdkk')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('kecamatan')}
+                      className="p-3 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Kecamatan {renderSortPptsIcon('kecamatan')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('totalNik')}
+                      className="p-3 text-center cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Petani Terlayani (NIK) {renderSortPptsIcon('totalNik')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('alokasi')}
+                      className="p-3 text-right bg-slate-900 text-emerald-300 cursor-pointer hover:bg-slate-950 transition"
+                    >
+                      Total Alokasi Kios ({selectedBulan || (selectedMT !== 'all' ? selectedMT : '1 Thn')}){' '}
+                      {renderSortPptsIcon('alokasi')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('kt')}
+                      className="p-3 text-right text-blue-300 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Tebus KT {renderSortPptsIcon('kt')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('ip')}
+                      className="p-3 text-right text-teal-300 cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Tebus i-Pubers {renderSortPptsIcon('ip')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('tebus')}
+                      className="p-3 text-right bg-slate-900 text-amber-300 font-extrabold cursor-pointer hover:bg-slate-950 transition"
+                    >
+                      Total Realisasi Kios {renderSortPptsIcon('tebus')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('sisa')}
+                      className="p-3 text-right cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Sisa Kuota Kios {renderSortPptsIcon('sisa')}
+                    </th>
+                    <th
+                      onClick={() => handleSortPpts('status')}
+                      className="p-3 text-center cursor-pointer hover:bg-slate-700/60 transition"
+                    >
+                      Status Kuota {renderSortPptsIcon('status')}
+                    </th>
+                    <th className="p-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {paginatedPPTSSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="p-8 text-center text-slate-400">
+                        Tidak ditemukan data Kios PPTS / Pengecer yang sesuai dengan filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedPPTSSummaries.map((ppts, idx) => {
+                      const globalIdx = (currentPptsPage - 1) * pptsPageSize + idx + 1;
+                      const isOver = ppts.status === 'MELEBIHI';
+                      const isFiltered = filterKios === ppts.kiosKey;
+                      const totalNik = ppts.nikErdkkSet.size + ppts.nikBaruSet.size;
+                      const isNonErdkkKios = ppts.nikErdkkSet.size === 0 && ppts.nikBaruSet.size > 0;
+
+                      return (
+                        <tr
+                          key={ppts.kiosKey}
+                          className={`hover:bg-slate-50 transition ${
+                            isFiltered
+                              ? 'bg-purple-50/70 ring-1 ring-purple-300'
+                              : isOver
+                              ? 'bg-rose-50/40'
+                              : ''
+                          }`}
+                        >
+                          <td className="p-3 text-center font-mono text-slate-400">{globalIdx}</td>
+
+                          {/* PPTS / Kios Pengecer */}
+                          <td className="p-3">
+                            <div className="font-extrabold text-purple-950 flex items-center gap-1 text-xs">
+                              <Store className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                              <span>{ppts.namaKios}</span>
+                            </div>
+                            <div className="text-[10px] text-purple-700 font-mono mt-0.5">
+                              Kode: {ppts.kodeKios && ppts.kodeKios !== '-' ? ppts.kodeKios : 'Tanpa Kode'}
+                            </div>
+                          </td>
+
+                          {/* Status Registrasi e-RDKK */}
+                          <td className="p-3">
+                            {isNonErdkkKios ? (
+                              <span className="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
+                                <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                <span>Pengecer Baru (Non e-RDKK)</span>
+                              </span>
+                            ) : ppts.nikBaruSet.size > 0 ? (
+                              <span className="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-indigo-100 text-indigo-900 border border-indigo-300 inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-indigo-600 shrink-0" />
+                                <span>e-RDKK + Transaksi Baru</span>
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                <span>Pengecer Resmi e-RDKK</span>
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Kecamatan */}
+                          <td className="p-3">
+                            <span className="font-medium text-slate-700">{ppts.kecamatan}</span>
+                          </td>
+
+                          {/* Petani Terlayani (NIK) */}
+                          <td className="p-3 text-center">
+                            <div className="font-black text-slate-900 text-xs">{totalNik} NIK</div>
+                            <div className="text-[10px] text-slate-500 mt-0.5 flex items-center justify-center gap-1">
+                              <span className="text-emerald-700 font-semibold" title="Petani terdaftar di e-RDKK kios ini">
+                                {ppts.nikErdkkSet.size} e-RDKK
+                              </span>
+                              {ppts.nikBaruSet.size > 0 && (
+                                <span className="text-amber-700 font-bold" title="Petani transaksi baru di kios ini">
+                                  + {ppts.nikBaruSet.size} Baru
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Total Alokasi Kios */}
+                          <td className="p-3 text-right bg-slate-50/50">
+                            <div className="font-black text-emerald-950 text-[13px]">
+                              {formatKg(ppts.alokasi.total)} Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[190px] ml-auto">
+                              {renderFertilizerMiniSummary(ppts.alokasi)}
+                            </div>
+                          </td>
+
+                          {/* Tebus Kartu Tani */}
+                          <td className="p-3 text-right">
+                            <div className="font-bold text-blue-700">{formatKg(ppts.kt.total)} Kg</div>
+                            <div className="text-[10px] text-blue-600 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(ppts.kt)}
+                            </div>
+                          </td>
+
+                          {/* Tebus i-Pubers */}
+                          <td className="p-3 text-right">
+                            <div className="font-bold text-teal-700">{formatKg(ppts.ip.total)} Kg</div>
+                            <div className="text-[10px] text-teal-600 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(ppts.ip)}
+                            </div>
+                          </td>
+
+                          {/* Total Realisasi Kios */}
+                          <td className="p-3 text-right bg-slate-50/80 font-bold">
+                            <div
+                              className={`font-black text-[13px] ${
+                                isOver ? 'text-rose-700' : 'text-slate-900'
+                              }`}
+                            >
+                              {formatKg(ppts.tebus.total)} Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[190px] ml-auto">
+                              {renderFertilizerMiniSummary(ppts.tebus)}
+                            </div>
+                          </td>
+
+                          {/* Sisa Kuota Kios */}
+                          <td className="p-3 text-right">
+                            <div
+                              className={`font-black text-[13px] ${
+                                ppts.sisa.total < 0 ? 'text-rose-600' : 'text-emerald-700'
+                              }`}
+                            >
+                              {ppts.sisa.total < 0
+                                ? `-${formatKg(Math.abs(ppts.sisa.total))}`
+                                : `${formatKg(ppts.sisa.total)}`}{' '}
+                              Kg
+                            </div>
+                            <div className="text-[10px] text-slate-500 leading-tight max-w-[170px] ml-auto">
+                              {renderFertilizerMiniSummary(ppts.sisa)}
+                            </div>
+                          </td>
+
+                          {/* Status Kuota Kios */}
+                          <td className="p-3 text-center">
+                            {ppts.status === 'MELEBIHI' ? (
+                              <div className="inline-flex flex-col items-center">
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-600 text-white shadow-xs flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Melebihi Kuota</span>
+                                </span>
+                                {ppts.exceededList.length > 0 && (
+                                  <span className="text-[9px] text-rose-600 font-bold mt-0.5">
+                                    {ppts.exceededList.join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            ) : ppts.status === 'SESUAI' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Sesuai Kuota</span>
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
+                                Belum Ada Tebus
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Aksi: Filter ke Rincian Petani Kios Ini */}
+                          <td className="p-3 text-center">
+                            <button
+                              onClick={() => {
+                                setFilterKios(ppts.kiosKey);
+                                setMonitoringViewMode('per_petani');
+                                setCurrentPage(1);
+                              }}
+                              className="px-2.5 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 mx-auto cursor-pointer shadow-xs"
+                              title="Tampilkan rincian seluruh petani yang bertransaksi di kios ini"
+                            >
+                              <Users className="w-3.5 h-3.5" />
+                              <span>Petani ({totalNik})</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination for PPTS Summary Table */}
+            {totalPptsPages > 1 && (
+              <div className="flex items-center justify-between pt-2">
+                <div className="text-xs text-slate-500 font-medium">
+                  Halaman {currentPptsPage} dari {totalPptsPages} ({filteredPPTSSummaries.length} Kios PPTS)
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    disabled={currentPptsPage === 1}
+                    onClick={() => setCurrentPptsPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-xs font-bold rounded-lg cursor-pointer transition"
+                  >
+                    Sebelumnya
+                  </button>
+                  {Array.from({ length: totalPptsPages }).map((_, i) => {
+                    const pageNum = i + 1;
+                    if (
+                      pageNum === 1 ||
+                      pageNum === totalPptsPages ||
+                      (pageNum >= currentPptsPage - 1 && pageNum <= currentPptsPage + 1)
+                    ) {
+                      return (
+                        <button
+                          key={pageNum}
+                          onClick={() => setCurrentPptsPage(pageNum)}
+                          className={`w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            currentPptsPage === pageNum
+                              ? 'bg-purple-700 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    }
+                    if (pageNum === currentPptsPage - 2 || pageNum === currentPptsPage + 2) {
+                      return (
+                        <span key={pageNum} className="px-1 text-slate-400">
+                          ...
+                        </span>
+                      );
+                    }
+                    return null;
+                  })}
+                  <button
+                    disabled={currentPptsPage === totalPptsPages}
+                    onClick={() => setCurrentPptsPage((p) => Math.min(totalPptsPages, p + 1))}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-xs font-bold rounded-lg cursor-pointer transition"
+                  >
+                    Selanjutnya
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         ) : (
           <div>
             {/* Monitoring Main Table */}
@@ -2397,6 +2973,19 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                             </span>
                           )}
                         </div>
+                        {row.isNonErdkkNewKiosWithSisa && (
+                          <div className="mt-1">
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 text-amber-900 border border-amber-300 inline-flex items-center gap-1"
+                              title={`Petani ini bertransaksi di Pengecer Baru (Non-eRDKK) sejak bulan ${row.firstTxBulanName || 'Oktober'}. Sisa alokasi dari ${row.transferredFromKiosName || 'Pengecer Lama'} dihitung sejak bulan transaksi.`}
+                            >
+                              <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                              <span>
+                                Pengecer Baru (Non e-RDKK) • Sisa Alokasi dari {row.transferredFromKiosName || 'Pengecer Lama'} Sejak Bulan {row.firstTxBulanName || 'Oktober'}
+                              </span>
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Poktan & Desa */}
