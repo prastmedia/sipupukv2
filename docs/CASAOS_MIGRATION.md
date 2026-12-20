@@ -10,7 +10,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - The `hrd` and `simpro` databases are out of scope and must not be accessed.
 - MongoDB Atlas, Vercel, and Cloudflare are not changed by this branch.
 - Existing application data is not imported. The MariaDB snapshot starts empty.
-- The repository's `.data` directory is excluded from the Docker build context.
+- The repository's `.data` directory and legacy bundled database snapshots (`public/database.json` and `src/data/compiledDatabase.json`) are excluded from the Docker build context; they are not imported into MariaDB.
 
 ## Current implementation in this branch
 
