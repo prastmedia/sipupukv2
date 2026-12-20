@@ -17,6 +17,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/src/server/mariaDbBackend.ts ./src/server/mariaDbBackend.ts
+COPY --from=build /app/src/server/authBackend.ts ./src/server/authBackend.ts
 
 EXPOSE 3000
 CMD ["npm", "start"]
