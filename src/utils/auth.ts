@@ -5,9 +5,9 @@ export const USERS_STORAGE_KEY = 'si_pupuk_core_v3_users';
 export const SESSION_STORAGE_KEY = 'si_pupuk_session_user_v1';
 export const DELETED_USERNAMES_KEY = 'si_pupuk_core_v3_del_users';
 
-let memoryDeletedUsernames: string[] = [];;
+let memoryDeletedUsernames: string[] = [];
 
-let memoryUsers: UserAccount[] | null = null;;
+let memoryUsers: UserAccount[] | null = null;
 
 let memorySessionUser: UserAccount | null = null;
 
@@ -152,7 +152,7 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
   const effectivePassword = u.password || '';
 
   // Ensure isActive is true unless explicitly deactivated by admin, and NEVER false for super_admin / default accounts
-  const isDefaultUser = Boolean(defaultMatch) || lowerUsername === 'admin_krw';
+  const isDefaultUser = Boolean(defaultMatch);
   const effectiveIsActive = u.isActive === undefined ? true : Boolean(u.isActive);
 
   const basePerms = getRoleDefaultPermissions(effectiveRole);
@@ -309,7 +309,7 @@ export function getUserAllowedKabupatens(
  */
 export function isUserGlobalKecamatan(user?: UserAccount | null): boolean {
   if (!user) return false;
-  if (user.role === 'super_admin' || user.username.trim().toLowerCase() === 'pihc_klt') {
+  if (user.role === 'super_admin') {
     return true;
   }
   if (!user.assignedKecamatan || user.assignedKecamatan.length === 0 || user.assignedKecamatan.includes('ALL')) {
