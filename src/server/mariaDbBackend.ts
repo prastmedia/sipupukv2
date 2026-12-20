@@ -179,8 +179,8 @@ export async function readSipupukSnapshot(user?: {
         }
       : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
     const globalAccess = user?.role === 'super_admin';
-    const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
-    const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
     const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
     const allowedKecamatan = new Set((user?.assignedKecamatan || []).filter(k => k !== 'ALL').map(normalizeKec));
     const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
