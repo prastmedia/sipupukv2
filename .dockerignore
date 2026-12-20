@@ -9,3 +9,5 @@ dist
 .vscode
 .idea
 .data
+public/database.json
+src/data/compiledDatabase.json
