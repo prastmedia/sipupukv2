@@ -166,7 +166,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       username: user.username,
       namaLengkap: user.namaLengkap,
       email: user.email || '',
-      password: user.password,
+      password: '',
       role: user.role,
       jabatan: user.jabatan,
       wilayahTugas: isGlobal ? user.wilayahTugas || 'Semua Wilayah' : effectiveAssigned.join(', '),
@@ -226,8 +226,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       return;
     }
 
-    if (!formData.password.trim()) {
-      setFormError('Password wajib diisi.');
+    if (!editingUser && formData.password.trim().length < 12) {
+      setFormError('Password pengguna baru minimal 12 karakter.');
       return;
     }
 
@@ -293,10 +293,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Initiate delete via modal (prevents window.confirm/alert blocks)
   const handleInitiateDelete = (user: UserAccount) => {
-    if (user.username === 'pihc_klt') {
-      showToast('Akun default utama "pihc_klt" dilindungi dan tidak boleh dihapus.');
-      return;
-    }
     if (currentUser?.id === user.id || currentUser?.username?.toLowerCase() === user.username.toLowerCase()) {
       showToast('Anda tidak dapat menghapus akun Anda sendiri saat sedang login.');
       return;
@@ -351,15 +347,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
         <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
           <button
-            onClick={() => setIsResetConfirmOpen(true)}
-            title="Kembalikan akun default pihc_klt / user_karawang / user_subang"
-            className="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-            <span>Reset Akun Default</span>
-          </button>
-
-          <button
             onClick={handleOpenAdd}
             className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
           >
@@ -367,43 +354,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             <span>Tambah Pengguna Baru</span>
           </button>
         </div>
-      </div>
-
-      {/* Featured Primary Account Highlight */}
-      <div className="bg-gradient-to-r from-emerald-900 to-teal-900 rounded-2xl p-5 text-white shadow-lg border border-emerald-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-emerald-300 shrink-0">
-            <KeyRound className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-emerald-300">
-                Akun Utama Sistem (Kredensial Default)
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">
-                Super Admin
-              </span>
-            </div>
-            <div className="text-sm font-bold text-white mt-0.5">
-              Username: <span className="font-mono text-emerald-300">pihc_klt</span> &bull; Sandi:{' '}
-              <span className="font-mono text-emerald-300">klt3310</span>
-            </div>
-            <p className="text-xs text-emerald-100/80 mt-1">
-              Memiliki kewenangan penuh: Akses Semua Wilayah, Audit NIK, Validasi Alokasi, Hak Impor/Ekspor, serta Manajemen Database.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => {
-            const pihcUser = users.find((u) => u.username === 'pihc_klt');
-            if (pihcUser) handleOpenEdit(pihcUser);
-          }}
-          className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold transition flex items-center gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
-        >
-          <Edit3 className="w-3.5 h-3.5" />
-          <span>Edit Kredensial pihc_klt</span>
-        </button>
       </div>
 
       {/* Filter and User Count */}
@@ -476,11 +426,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           <div>
                             <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
                               <span>{user.namaLengkap}</span>
-                              {user.username === 'pihc_klt' && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] bg-emerald-100 text-emerald-800 font-bold">
-                                  Default
-                                </span>
-                              )}
+
                               {isCurrent && (
                                 <span className="px-1.5 py-0.2 rounded text-[9px] bg-blue-100 text-blue-800 font-bold">
                                   Anda
@@ -593,13 +539,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           <button
                             onClick={() => handleInitiateDelete(user)}
                             title={
-                              user.username === 'pihc_klt'
-                                ? 'Akun Super Admin dilindungi sistem'
-                                : currentUser?.id === user.id || currentUser?.username === user.username
+                              currentUser?.id === user.id || currentUser?.username === user.username
                                 ? 'Akun Anda yang sedang aktif tidak dapat dihapus'
                                 : 'Hapus Pengguna'
                             }
-                            disabled={user.username === 'pihc_klt'}
+                            disabled={currentUser?.id === user.id}
                             className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1081,49 +1025,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
         </div>
       )}
 
-      {/* Modal Konfirmasi Reset Akun Default */}
-      {isResetConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-amber-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                <RotateCcw className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900 leading-snug">
-                  Reset Akun ke Default?
-                </h3>
-                <p className="text-xs text-slate-500">Kembalikan daftar akun awal sistem</p>
-              </div>
-            </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Tindakan ini akan mengembalikan akun bawaan sistem (<code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-800 font-mono">pihc_klt</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-800 font-mono">user_karawang</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-800 font-mono">user_subang</code>).
-            </p>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsResetConfirmOpen(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsResetConfirmOpen(false);
-                  onResetDefaultUsers();
-                }}
-                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-md shadow-amber-600/30 flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Ya, Reset Sekarang</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
