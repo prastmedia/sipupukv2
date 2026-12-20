@@ -156,10 +156,10 @@ export async function readSipupukSnapshot(user?: {
   const row = rows[0];
   const stored = Number(row.version) >= 5
     ? {
-        petani: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_petani_records', 'petani') },
-        desa: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_desa_records', 'desa') },
-        kartuTani: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_kartu_tani_records', 'kartuTani') },
-        ipubers: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_ipubers_records', 'ipubers') },
+        petani: packPetaniCompact(await readRelationalRows('sipupuk_petani_records', 'petani')),
+        desa: packDesaCompact(await readRelationalRows('sipupuk_desa_records', 'desa')),
+        kartuTani: packKartuTaniCompact(await readRelationalRows('sipupuk_kartu_tani_records', 'kartuTani')),
+        ipubers: packIpubersCompact(await readRelationalRows('sipupuk_ipubers_records', 'ipubers')),
       }
     : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
   const globalAccess = user?.role === 'super_admin';
@@ -240,7 +240,7 @@ async function replaceRelationalRows(
   }
 }
 
-async function readRelationalRows(table: string, dataset: RelationalDataset): Promise<string[]> {
+async function readRelationalRows(table: string, dataset: RelationalDataset): Promise<any[]> {
   const allowedTables: Record<RelationalDataset, string> = {
     petani: 'sipupuk_petani_records',
     desa: 'sipupuk_desa_records',
@@ -251,7 +251,7 @@ async function readRelationalRows(table: string, dataset: RelationalDataset): Pr
   const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
     `SELECT record_json FROM ${table} ORDER BY row_order ASC`
   );
-  return rows.map(row => JSON.stringify(JSON.parse(String(row.record_json))));
+  return rows.map(row => JSON.parse(String(row.record_json)));
 }
 
 async function replaceWilayahRows(executor: any, wilayah: unknown[]): Promise<void> {
