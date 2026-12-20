@@ -143,7 +143,7 @@ export interface MongoConnectionCheckResult {
 }
 
 /**
- * Checks connection & fetches lightweight metadata from MongoDB Atlas (`GET /api/single-db/checksum`)
+ * Checks connection & fetches lightweight metadata from MariaDB (CasaOS) (`GET /api/single-db/checksum`)
  */
 export async function fetchMongoMetadata(): Promise<MongoOnlineMetadata | null> {
   if (typeof window === 'undefined') return null;
@@ -158,7 +158,7 @@ export async function fetchMongoMetadata(): Promise<MongoOnlineMetadata | null> 
 }
 
 /**
- * Performs a rigorous live connection test to MongoDB Atlas (Cluster0 • sipupuk_single_db)
+ * Performs a rigorous live connection test to MariaDB (CasaOS) (MariaDB • sipupukv2)
  * measuring response latency and confirming 100% online status before loading to Local Storage.
  */
 export async function checkMongoConnectionDetailed(): Promise<MongoConnectionCheckResult> {
@@ -188,8 +188,8 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
         ok: false,
         status: 'error',
         latencyMs,
-        cluster: 'cluster0.pjvjiwl.mongodb.net',
-        database: 'sipupuk_single_db',
+        cluster: 'MariaDB on Docker network',
+        database: 'sipupukv2',
         mongoConnected: false,
         errorMessage: diagnosisMsg,
         testedAt,
@@ -202,12 +202,12 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
       ok: isConnected,
       status: isConnected ? 'connected' : 'error',
       latencyMs,
-      cluster: data?.mongoCluster || 'cluster0.pjvjiwl.mongodb.net',
-      database: data?.mongoDatabase || 'sipupuk_single_db',
+      cluster: data?.mongoCluster || 'MariaDB on Docker network',
+      database: data?.mongoDatabase || 'sipupukv2',
       mongoConnected: isConnected,
       counts: data?.counts,
       compressionStats: data?.compressionStats,
-      errorMessage: isConnected ? undefined : (data?.mongoError || 'Cluster MongoDB Atlas belum tersambung.'),
+      errorMessage: isConnected ? undefined : (data?.mongoError || 'Cluster MariaDB (CasaOS) belum tersambung.'),
       testedAt,
     };
   } catch (err) {
@@ -217,8 +217,8 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
       ok: false,
       status: 'error',
       latencyMs,
-      cluster: 'cluster0.pjvjiwl.mongodb.net',
-      database: 'sipupuk_single_db',
+      cluster: 'MariaDB on Docker network',
+      database: 'sipupukv2',
       mongoConnected: false,
       errorMessage: err instanceof Error ? err.message : 'Koneksi jaringan ke server terputus',
       testedAt,
@@ -232,7 +232,7 @@ export async function testDatabaseConnection(): Promise<boolean> {
 }
 
 /**
- * Pulls and unpacks the compressed database from MongoDB Atlas on user confirmation after login,
+ * Pulls and unpacks the compressed database from MariaDB (CasaOS) on user confirmation after login,
  * reporting progress stages for the loading animation and saving to Local Storage & IndexedDB.
  */
 export async function pullDatabaseFromMongo(
@@ -244,13 +244,13 @@ export async function pullDatabaseFromMongo(
 } | null> {
   if (typeof window === 'undefined') return null;
 
-  onProgress?.(15, 'Menghubungkan ke Cluster0 MongoDB Atlas (sipupuk_single_db)...');
+  onProgress?.(15, 'Menghubungkan ke MariaDB MariaDB (CasaOS) (sipupukv2)...');
   await new Promise((r) => setTimeout(r, 180));
 
   onProgress?.(40, 'Mengunduh & mendekompresi paket data biner GZIP Level-9...');
   const resp = await fetch('/api/single-db', { cache: 'no-store' });
   if (!resp.ok) {
-    throw new Error('Gagal mengunduh database dari server MongoDB Atlas.');
+    throw new Error('Gagal mengunduh database dari server MariaDB (CasaOS).');
   }
 
   const serverSnap = await resp.json();
@@ -348,7 +348,7 @@ export async function pullDatabaseFromMongo(
 }
 
 /**
- * Manual Push to MongoDB Atlas (Strictly for Super Admin after finishing data input/edits).
+ * Manual Push to MariaDB (CasaOS) (Strictly for Super Admin after finishing data input/edits).
  * Uses Client-Side GZIP Compression + 180KB Multi-Part Chunked Upload so it NEVER fails
  * with HTTP 413 Payload Too Large on any proxy or large dataset.
  */
@@ -373,7 +373,7 @@ export async function pushDatabaseToMongo(
 }> {
   if (payload.userRole !== 'super_admin') {
     throw new Error(
-      'Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MongoDB Atlas.'
+      'Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MariaDB (CasaOS).'
     );
   }
 
@@ -514,7 +514,7 @@ export async function pushDatabaseToMongo(
 
   // Fallback path if connected to an instance that only exposes /api/single-db/commit
   if (useLegacyCommitFallback) {
-    onProgress?.(75, 'Mengunggah & mengompresi database ke MongoDB Atlas...');
+    onProgress?.(75, 'Mengunggah & mengompresi database ke MariaDB (CasaOS)...');
     const commitResp = await fetch('/api/single-db/commit', {
       method: 'POST',
       credentials: 'include',
@@ -539,13 +539,13 @@ export async function pushDatabaseToMongo(
     if (!commitResp.ok) {
       const errData = await commitResp.json().catch(() => ({}));
       throw new Error(
-        errData.error || `Gagal melakukan Push Database ke MongoDB Atlas (HTTP ${commitResp.status}).`
+        errData.error || `Gagal melakukan Push Database ke MariaDB (CasaOS) (HTTP ${commitResp.status}).`
       );
     }
 
     const commitRes = await commitResp.json();
     clearPendingMongoPush();
-    onProgress?.(100, 'Push Database ke MongoDB Atlas berhasil & terverifikasi!');
+    onProgress?.(100, 'Push Database ke MariaDB (CasaOS) berhasil & terverifikasi!');
 
     return {
       ok: true,
@@ -605,8 +605,8 @@ export async function pushDatabaseToMongo(
     }
   }
 
-  // 3. Finalize & Persist GZIP Binary to MongoDB Atlas Cluster0 (includes full metadata for self-healing)
-  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MongoDB Atlas (Cluster0)...');
+  // 3. Finalize & Persist GZIP Binary to MariaDB (CasaOS) MariaDB (includes full metadata for self-healing)
+  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MariaDB (CasaOS) (MariaDB)...');
   let finResult: any = null;
   for (let finAttempt = 0; finAttempt < 2; finAttempt++) {
     const finResp = await fetch('/api/single-db/push-finalize', {
@@ -635,7 +635,7 @@ export async function pushDatabaseToMongo(
 
     if (!finResp.ok) {
       throw new Error(
-        finJson?.error || `Gagal menyimpan ke MongoDB Atlas (HTTP ${finResp.status}).`
+        finJson?.error || `Gagal menyimpan ke MariaDB (CasaOS) (HTTP ${finResp.status}).`
       );
     }
     finResult = finJson;
@@ -644,7 +644,7 @@ export async function pushDatabaseToMongo(
 
   const result = finResult || {};
   clearPendingMongoPush();
-  onProgress?.(100, 'Push Database ke MongoDB Atlas berhasil & terverifikasi!');
+  onProgress?.(100, 'Push Database ke MariaDB (CasaOS) berhasil & terverifikasi!');
 
   return {
     ok: true,
