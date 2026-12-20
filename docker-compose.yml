@@ -14,6 +14,7 @@ services:
       DB_HOST: mariadb
       DB_PORT: "3306"
       DB_NAME: sipupukv2
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
     ports:
       - "3000:3000"
     networks:
