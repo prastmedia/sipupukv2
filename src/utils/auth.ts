@@ -43,7 +43,7 @@ export function getDeletedUsernames(): string[] {
 
 export function recordDeletedUsername(username: string): void {
   const clean = (username || '').trim().toLowerCase();
-  if (!clean || clean === 'pihc_klt') return; // Prevent deleting primary super_admin
+  if (!clean) return;
   if (!memoryDeletedUsernames.includes(clean)) {
     memoryDeletedUsernames = [...memoryDeletedUsernames, clean];
     try {
@@ -59,7 +59,7 @@ export function saveDeletedUsernames(usernames: string[]): void {
     new Set(
       (usernames || [])
         .map((s) => String(s).trim().toLowerCase())
-        .filter((s) => Boolean(s) && s !== 'pihc_klt')
+        .filter(Boolean)
     )
   );
   try {
@@ -176,30 +176,22 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
 
   // Map legacy 'admin' role to 'verifikator' or 'super_admin'
   let rawRole = (u.role as string) || defaultMatch?.role || 'verifikator';
-  if (rawRole === 'admin') {
-    rawRole = lowerUsername === 'pihc_klt' ? 'super_admin' : 'verifikator';
-  }
+  if (rawRole === 'admin') rawRole = 'verifikator';
   const effectiveRole = (
     ['super_admin', 'verifikator', 'penyuluh', 'auditor'].includes(rawRole)
       ? rawRole
       : 'verifikator'
   ) as UserAccount['role'];
 
-  // Repair password if pihc_klt had '123' from legacy seed
   const effectivePassword = u.password || '';
 
   // Ensure isActive is true unless explicitly deactivated by admin, and NEVER false for super_admin / default accounts
   const isDefaultUser = Boolean(defaultMatch) || lowerUsername === 'admin_krw';
-  const effectiveIsActive =
-    effectiveRole === 'super_admin' || lowerUsername === 'pihc_klt' || isDefaultUser
-      ? true
-      : u.isActive === undefined
-      ? true
-      : Boolean(u.isActive);
+  const effectiveIsActive = u.isActive === undefined ? true : Boolean(u.isActive);
 
   const basePerms = getRoleDefaultPermissions(effectiveRole);
   const effectivePermissions: UserPermissions =
-    effectiveRole === 'super_admin' || lowerUsername === 'pihc_klt'
+    effectiveRole === 'super_admin'
       ? { ...ALL_PERMISSIONS_GRANTED }
       : {
           ...basePerms,
@@ -275,7 +267,7 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
  */
 export function isUserGlobalAdmin(user?: UserAccount | null): boolean {
   if (!user) return false;
-  if (user.role === 'super_admin' || user.username.trim().toLowerCase() === 'pihc_klt') {
+  if (user.role === 'super_admin') {
     return true;
   }
   if (
@@ -516,101 +508,4 @@ export function getStoredSession(): UserAccount | null {
 
 export function setStoredSession(user: UserAccount | null): void {
   memorySessionUser = user ? { ...user, password: '' } : null;
-}
-
-/**
- * Authenticate credentials with strict Kabupaten access rights
- */
-export function authenticateUser(
-  usernameInput: string,
-  passwordInput: string,
-  selectedKabupaten?: string
-): { success: boolean; user?: UserAccount; error?: string } {
-  const cleanKabupaten = (selectedKabupaten || '').trim();
-  const cleanUsername = (usernameInput || '').trim();
-  const cleanPassword = (passwordInput || '').trim();
-
-  if (!cleanKabupaten) {
-    return {
-      success: false,
-      error: 'Wajib memilih Kabupaten terlebih dahulu sebelum masuk ke sistem.',
-    };
-  }
-
-  if (!cleanUsername || !cleanPassword) {
-    return { success: false, error: 'Username dan Password wajib diisi.' };
-  }
-
-  const users = getStoredUsers();
-  const rawFound = users.find(
-    (u) => u.username.trim().toLowerCase() === cleanUsername.toLowerCase()
-  );
-
-  if (!rawFound) {
-    return { success: false, error: 'Username tidak ditemukan dalam sistem.' };
-  }
-
-  const found = normalizeUserAccount(rawFound);
-
-  if (found.isActive === false && found.role !== 'super_admin' && found.username.toLowerCase() !== 'pihc_klt') {
-    return {
-      success: false,
-      error: 'Akun Anda sedang dinonaktifkan. Hubungi Administrator.',
-    };
-  }
-
-  // Allow pihc_klt and admin to authenticate with default fallback passwords
-  const isPasswordValid =
-    found.password === cleanPassword ||
-    (found.username.toLowerCase() === 'pihc_klt' && (cleanPassword === 'klt3310' || cleanPassword === '123')) ||
-    (found.username.toLowerCase() === 'admin' && (cleanPassword === 'admin123' || cleanPassword === 'klt3310' || cleanPassword === '123'));
-
-  if (!isPasswordValid) {
-    return {
-      success: false,
-      error: 'Password yang Anda masukkan salah. Coba lagi.',
-    };
-  }
-
-  // Validate Kabupaten Access Rights
-  const isGlobalAccess = isUserGlobalAdmin(found);
-  const userAssignedKab = getUserAllowedKabupatens(found);
-
-  let effectiveActiveKabupaten = cleanKabupaten;
-
-  if (!isGlobalAccess) {
-    if (cleanKabupaten === 'ALL') {
-      effectiveActiveKabupaten = userAssignedKab[0] || 'Kabupaten Karawang';
-    } else {
-      const matchedKab = userAssignedKab.find(
-        (k) => cleanKabupatenKey(k) === cleanKabupatenKey(cleanKabupaten)
-      );
-
-      if (!matchedKab) {
-        return {
-          success: false,
-          error: `Akses Ditolak: Akun "@${found.username}" tidak memiliki izin akses untuk "${cleanKabupaten}". Akun ini hanya memiliki hak akses untuk wilayah: ${userAssignedKab.join(', ')}.`,
-        };
-      }
-      effectiveActiveKabupaten = matchedKab;
-    }
-    found.assignedKabupaten = userAssignedKab;
-  }
-
-  found.activeKabupaten = effectiveActiveKabupaten;
-  found.isActive = true;
-
-  const nowStr = new Date().toLocaleString('id-ID', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  found.lastLogin = nowStr;
-
-  const updatedUsers = users.map((u) =>
-    u.username.trim().toLowerCase() === found.username.trim().toLowerCase() ? found : u
-  );
-  saveStoredUsers(updatedUsers);
-  setStoredSession(found);
-
-  return { success: true, user: { ...found } };
 }
