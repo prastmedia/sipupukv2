@@ -79,14 +79,14 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
     ok: false,
     status: 'checking',
     latencyMs: 0,
-    cluster: 'cluster0.pjvjiwl.mongodb.net',
-    database: 'sipupuk_single_db',
+    cluster: 'MariaDB on Docker network',
+    database: 'sipupukv2',
     mongoConnected: false,
     testedAt: 0,
   });
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // Live connection verification to MongoDB Atlas upon opening
+  // Live connection verification to MariaDB (CasaOS) upon opening
   const verifyConnection = useCallback(async () => {
     setIsVerifying(true);
     setConnCheck((prev) => ({ ...prev, status: 'checking' }));
@@ -98,8 +98,8 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
         ok: false,
         status: 'error',
         latencyMs: 0,
-        cluster: 'cluster0.pjvjiwl.mongodb.net',
-        database: 'sipupuk_single_db',
+        cluster: 'MariaDB on Docker network',
+        database: 'sipupukv2',
         mongoConnected: false,
         errorMessage: e instanceof Error ? e.message : 'Koneksi gagal',
         testedAt: Date.now(),
@@ -151,20 +151,20 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
-                    MongoDB Atlas • Primary DB
+                    MariaDB (CasaOS) • Primary DB
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-white/90">
-                    Cluster0 • GZIP Level-9
+                    MariaDB • GZIP Level-9
                   </span>
                 </div>
                 <h3 className="text-lg font-black tracking-tight mt-1 text-white">
                   {isProcessing
                     ? mode === 'pull_confirm'
                       ? 'Memuat Database ke Local Storage...'
-                      : 'Mengompresi & Push ke MongoDB...'
+                      : 'Mengompresi & Push ke MariaDB...'
                     : mode === 'pull_confirm'
                     ? 'Konfirmasi Muat Database Online'
-                    : 'Push Database ke MongoDB Atlas'}
+                    : 'Push Database ke MariaDB (CasaOS)'}
                 </h3>
               </div>
             </div>
@@ -203,7 +203,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 </div>
                 <p className="text-xs text-slate-500">
                   Sistem sedang menyinkronkan paket data terkompresi antara{' '}
-                  <strong className="text-emerald-700">MongoDB Atlas Cluster0</strong> dan{' '}
+                  <strong className="text-emerald-700">MariaDB (CasaOS) MariaDB</strong> dan{' '}
                   <strong className="text-slate-700">Local Storage</strong> perangkat ini.
                 </p>
               </div>
@@ -277,8 +277,8 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                           {connCheck.status === 'checking'
                             ? 'Memeriksa Koneksi Database...'
                             : isConnected100
-                            ? 'Status: 100% Terkoneksi ke MongoDB Atlas'
-                            : 'Koneksi ke MongoDB Terhambat'}
+                            ? 'Status: 100% Terkoneksi ke MariaDB (CasaOS)'
+                            : 'Koneksi ke MariaDB Terhambat'}
                         </span>
                         {isConnected100 && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white animate-pulse">
@@ -289,7 +289,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
 
                       <div className="text-xs mt-1 space-y-0.5 text-slate-600">
                         {connCheck.status === 'checking' ? (
-                          <p>Menghubungi Cluster0 MongoDB Atlas & menguji respons jaringan...</p>
+                          <p>Menghubungi MariaDB MariaDB (CasaOS) & menguji respons jaringan...</p>
                         ) : isConnected100 ? (
                           <p className="leading-relaxed">
                             Cluster:{' '}
@@ -308,7 +308,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                         ) : (
                           <p className="text-rose-700 font-semibold">
                             {connCheck.errorMessage ||
-                              'Gagal menghubungi server MongoDB Atlas. Pastikan perangkat terhubung internet.'}
+                              'Gagal menghubungi server MariaDB (CasaOS). Pastikan perangkat terhubung internet.'}
                           </p>
                         )}
                       </div>
@@ -333,22 +333,11 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       <span>⚠️ Panduan Setting Manual Agar Terintegrasi Penuh:</span>
                     </p>
                     <ol className="list-decimal pl-4 space-y-1 text-slate-700 font-medium leading-relaxed">
-                      <li>
-                        <strong>MongoDB Atlas Network Access (Paling Penting):</strong> Masuk ke{' '}
-                        <span className="font-mono text-emerald-800 font-semibold">cloud.mongodb.com</span> &rarr;
-                        menu <strong>Network Access</strong> &rarr; klik <strong>Add IP Address</strong> &rarr;
-                        pilih <strong>Allow Access from Anywhere (0.0.0.0/0)</strong> &rarr; <strong>Confirm</strong>.
-                      </li>
-                      <li>
-                        <strong>Vercel Environment Variables:</strong> Di Dashboard Vercel &rarr; Settings &rarr; Environment Variables &rarr; pastikan variabel <code className="bg-slate-100 px-1 py-0.5 rounded text-rose-600 font-mono text-[10px]">MONGODB_URI</code> sudah diisi nilai koneksi cluster.
-                      </li>
-                      <li>
-                        <strong>Vercel Node.js Version:</strong> Di Dashboard Vercel &rarr; Settings &rarr; General &rarr; Node.js Version &rarr; pastikan versi <strong>20.x</strong>.
-                      </li>
-                      <li>
-                        <strong>Redeploy di Vercel:</strong> Buka tab Deployments &rarr; klik (...) pada deployment terbaru &rarr; pilih <strong>Redeploy</strong>.
-                      </li>
-                    </ol>
+                      <li>Pastikan container MariaDB aktif dan dapat dijangkau dari network Docker yang sama dengan SIPUPUK.</li>
+                      <li>Pastikan nama network eksternal pada Compose sesuai dengan network MariaDB, dan host database diatur ke <code>mariadb</code>.</li>
+                      <li>Pastikan database yang dipilih adalah <code>sipupukv2</code> dan user aplikasi memiliki hak akses pada database tersebut.</li>
+                      <li>Periksa nilai <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_NAME</code>, <code>DB_USER</code>, dan <code>DB_PASSWORD</code> pada environment container SIPUPUK.</li>
+                    </ol>               </ol>
                     <div className="pt-1 flex items-center justify-end gap-2">
                       <a
                         href="/api/health"
@@ -369,7 +358,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 {mode === 'pull_confirm' ? (
                   <>
                     Halo <strong className="text-slate-900">{userName || 'Petugas'}</strong>! Database
-                    utama <strong className="text-emerald-800">MongoDB Atlas</strong> siap dimuat ke
+                    utama <strong className="text-emerald-800">MariaDB (CasaOS)</strong> siap dimuat ke
                     penyimpanan lokal perangkat ini agar Anda dapat bekerja dengan kecepatan maksimal
                     di browser/device mana pun.
                   </>
@@ -377,7 +366,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   <>
                     Anda masuk sebagai <strong className="text-indigo-900">Super Administrator</strong>.
                     Seluruh penambahan, pengeditan, atau impor data lokal dapat langsung di-push ke{' '}
-                    <strong className="text-emerald-800">MongoDB Atlas</strong> sehingga tersinkron ke
+                    <strong className="text-emerald-800">MariaDB (CasaOS)</strong> sehingga tersinkron ke
                     semua pengguna lainnya secara instan.
                   </>
                 )}
@@ -396,8 +385,8 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                     <Sparkles className="w-4 h-4 shrink-0 text-amber-600" />
                     <span>
                       {pendingChangesCount > 0
-                        ? `Terdapat ${pendingChangesCount} aktivitas perubahan data lokal yang siap di-push ke MongoDB.`
-                        : 'Seluruh data lokal siap diperbarui (Push) ke MongoDB Atlas.'}
+                        ? `Terdapat ${pendingChangesCount} aktivitas perubahan data lokal yang siap di-push ke MariaDB.`
+                        : 'Seluruh data lokal siap diperbarui (Push) ke MariaDB (CasaOS).'}
                     </span>
                   </div>
                 </div>
@@ -408,12 +397,12 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                     {mode === 'pull_confirm'
-                      ? 'Ringkasan Data di MongoDB Atlas'
+                      ? 'Ringkasan Data di MariaDB (CasaOS)'
                       : 'Ringkasan Data Lokal yang Akan Di-Push'}
                   </span>
                   <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 font-mono">
                     <Zap className="w-3.5 h-3.5" />
-                    <span>Cluster0 Primary</span>
+                    <span>MariaDB Primary</span>
                   </span>
                 </div>
 
@@ -489,7 +478,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   <span className="font-mono text-emerald-800 font-bold">
                     https://sipupukv2.vercel.app
                   </span>{' '}
-                  maupun AI Studio menggunakan database MongoDB Atlas yang sama secara real-time.
+                  maupun AI Studio menggunakan database MariaDB (CasaOS) yang sama secara real-time.
                 </div>
               </div>
 
@@ -552,7 +541,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                     ) : isConnected100 ? (
                       <>
                         <CloudUpload className="w-4 h-4" />
-                        <span>Push Database ke MongoDB Sekarang</span>
+                        <span>Push Database ke MariaDB Sekarang</span>
                       </>
                     ) : (
                       <>
