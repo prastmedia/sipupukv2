@@ -116,7 +116,7 @@ export async function readSipupukSnapshot(): Promise<Record<string, unknown>> {
   };
 }
 
-async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>): Promise<void> {
+async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>, executor: any = getMariaDbPool()): Promise<void> {
   const raw = Buffer.from(JSON.stringify({
     desa: tables.desa || EMPTY_COMPACT,
     petani: tables.petani || EMPTY_COMPACT,
@@ -130,7 +130,7 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>)
     compressedBytes: zipped.byteLength,
     savedPercent: raw.byteLength ? Math.max(0, Math.min(99, Math.round((1 - zipped.byteLength / raw.byteLength) * 100))) : 0,
   };
-  await getMariaDbPool().execute(
+  await executor.execute(
     `INSERT INTO sipupuk_app_state
       (id, version, db_checksum, updated_at, device_id, is_cleared, wilayah_json,
        users_json, deleted_usernames_json, counts_json, compression_stats_json, snapshot_gzip)
@@ -220,7 +220,7 @@ export async function finalizeSnapshotPush(body: any): Promise<Record<string, un
     if (body.dbChecksum) meta.dbChecksum = String(body.dbChecksum);
     if (body.updatedAt) meta.updatedAt = Number(body.updatedAt);
     if (body.isCleared !== undefined) meta.isCleared = Boolean(body.isCleared);
-    await saveSnapshot(meta, tables);
+    await saveSnapshot(meta, tables, conn);
     await conn.execute('DELETE FROM sipupuk_push_sessions WHERE push_id = ?', [pushId]);
     await conn.commit();
     return { ok: true, dbChecksum: meta.dbChecksum, updatedAt: meta.updatedAt, counts: meta.counts };
