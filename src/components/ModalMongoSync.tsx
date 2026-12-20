@@ -337,7 +337,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       <li>Pastikan nama network eksternal pada Compose sesuai dengan network MariaDB, dan host database diatur ke <code>mariadb</code>.</li>
                       <li>Pastikan database yang dipilih adalah <code>sipupukv2</code> dan user aplikasi memiliki hak akses pada database tersebut.</li>
                       <li>Periksa nilai <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_NAME</code>, <code>DB_USER</code>, dan <code>DB_PASSWORD</code> pada environment container SIPUPUK.</li>
-                    </ol>               </ol>
+                    </ol>
                     <div className="pt-1 flex items-center justify-end gap-2">
                       <a
                         href="/api/health"
