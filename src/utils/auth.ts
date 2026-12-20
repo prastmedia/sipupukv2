@@ -134,92 +134,7 @@ export const PENYULUH_PERMISSIONS: UserPermissions = {
 };
 
 // Default seed users, featuring the required default credentials and kabupaten assignments
-export const DEFAULT_USERS: UserAccount[] = [
-  {
-    id: 'user-admin-default',
-    username: 'admin',
-    password: 'admin123',
-    namaLengkap: 'Administrator SI-PUPUK Admin PUD',
-    email: 'admin@pupuk-indonesia.co.id',
-    role: 'super_admin',
-    jabatan: 'Administrator Sistem & Wilayah',
-    wilayahTugas: 'Semua Wilayah (Nasional)',
-    assignedKabupaten: ['ALL'],
-    isActive: true,
-    createdAt: '2026-01-01 08:00:00',
-    permissions: ALL_PERMISSIONS_GRANTED,
-  },
-  {
-    id: 'user-pihc-klt',
-    username: 'pihc_klt',
-    password: 'klt3310',
-    namaLengkap: 'Administrator Admin PUD Kalimantan Timur',
-    email: 'admin.pihc.klt@pupuk-indonesia.co.id',
-    role: 'super_admin',
-    jabatan: 'Koordinator Distribusi Wilayah Admin PUD',
-    wilayahTugas: 'Provinsi Kalimantan Timur & Seluruh Wilayah',
-    assignedKabupaten: ['ALL'],
-    isActive: true,
-    createdAt: '2026-01-01 08:00:00',
-    permissions: ALL_PERMISSIONS_GRANTED,
-  },
-  {
-    id: 'user-admin-karawang',
-    username: 'user_karawang',
-    password: 'karawang123',
-    namaLengkap: 'Admin Distan Kab. Karawang',
-    email: 'admin.karawang@pertanian.go.id',
-    role: 'verifikator',
-    jabatan: 'Admin Verifikator Wilayah Karawang',
-    wilayahTugas: 'Kabupaten Karawang',
-    assignedKabupaten: ['Kabupaten Karawang'],
-    isActive: true,
-    createdAt: '2026-02-01 08:00:00',
-    permissions: VERIFIKATOR_PERMISSIONS,
-  },
-  {
-    id: 'user-admin-subang',
-    username: 'user_subang',
-    password: 'subang123',
-    namaLengkap: 'Admin Distan Kab. Subang',
-    email: 'admin.subang@pertanian.go.id',
-    role: 'verifikator',
-    jabatan: 'Admin Verifikator Wilayah Subang',
-    wilayahTugas: 'Kabupaten Subang',
-    assignedKabupaten: ['Kabupaten Subang'],
-    isActive: true,
-    createdAt: '2026-02-01 08:00:00',
-    permissions: VERIFIKATOR_PERMISSIONS,
-  },
-  {
-    id: 'user-verif-klt',
-    username: 'verifikator_klt',
-    password: 'password123',
-    namaLengkap: 'Ahmad Fauzi, S.P.',
-    email: 'ahmad.fauzi@distan.go.id',
-    role: 'verifikator',
-    jabatan: 'Tim Verifikasi & Validasi e-RDKK',
-    wilayahTugas: 'Kabupaten Klaten',
-    assignedKabupaten: ['Kabupaten Klaten'],
-    isActive: true,
-    createdAt: '2026-02-15 09:30:00',
-    permissions: VERIFIKATOR_PERMISSIONS,
-  },
-  {
-    id: 'user-auditor-pusat',
-    username: 'auditor_pupuk',
-    password: 'password123',
-    namaLengkap: 'Dewi Sartika, S.E., Ak.',
-    email: 'dewi.auditor@kementan.go.id',
-    role: 'auditor',
-    jabatan: 'Auditor Pengawas Subsidi Pertanian',
-    wilayahTugas: 'Nasional (Semua Wilayah)',
-    assignedKabupaten: ['ALL'],
-    isActive: true,
-    createdAt: '2026-03-01 10:00:00',
-    permissions: AUDITOR_PERMISSIONS,
-  },
-];
+export const DEFAULT_USERS: UserAccount[] = [];
 
 /**
  * Get preset permissions for a given role
@@ -271,10 +186,7 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
   ) as UserAccount['role'];
 
   // Repair password if pihc_klt had '123' from legacy seed
-  let effectivePassword = u.password || defaultMatch?.password || 'password123';
-  if (lowerUsername === 'pihc_klt' && (effectivePassword === '123' || !effectivePassword)) {
-    effectivePassword = 'klt3310';
-  }
+  const effectivePassword = u.password || '';
 
   // Ensure isActive is true unless explicitly deactivated by admin, and NEVER false for super_admin / default accounts
   const isDefaultUser = Boolean(defaultMatch) || lowerUsername === 'admin_krw';
@@ -499,10 +411,8 @@ export function getStoredUsers(): UserAccount[] {
   );
 
   const workingList = deduplicateUsers(activeOnly);
-  const hasSuperAdmin = workingList.some(
-    (u) => u.username.trim().toLowerCase() === 'pihc_klt' || u.role === 'super_admin'
-  );
-  if (!hasSuperAdmin) {
+  const hasSuperAdmin = workingList.some((u) => u.role === 'super_admin');
+  if (!hasSuperAdmin && DEFAULT_USERS.length > 0) {
     workingList.unshift(normalizeUserAccount(DEFAULT_USERS[0]));
   }
 
@@ -601,53 +511,11 @@ export function setSessionExpiredNotice(msg: string | null): void {
 }
 
 export function getStoredSession(): UserAccount | null {
-  try {
-    if (typeof window !== 'undefined') {
-      if (isSessionExpiredByInactivity()) {
-        setStoredSession(null);
-        setSessionExpiredNotice(
-          'Sesi login Anda telah berakhir otomatis karena tidak ada aktivitas selama 60 menit. Silakan login kembali.'
-        );
-        return null;
-      }
-      const raw =
-        window.sessionStorage?.getItem(SESSION_STORAGE_KEY) ||
-        window.localStorage?.getItem(SESSION_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as UserAccount;
-        if (parsed && parsed.username) {
-          const normalized = normalizeUserAccount(parsed);
-          memorySessionUser = normalized;
-          touchSessionActivity(true);
-          return { ...normalized };
-        }
-      }
-    }
-  } catch {}
   return memorySessionUser ? { ...memorySessionUser } : null;
 }
 
 export function setStoredSession(user: UserAccount | null): void {
-  const normalized = user ? normalizeUserAccount(user) : null;
-  memorySessionUser = normalized ? { ...normalized } : null;
-  try {
-    if (typeof window !== 'undefined') {
-      if (normalized) {
-        const str = JSON.stringify(normalized);
-        window.sessionStorage?.setItem(SESSION_STORAGE_KEY, str);
-        window.localStorage?.setItem(SESSION_STORAGE_KEY, str);
-        touchSessionActivity(true);
-      } else {
-        window.sessionStorage?.removeItem(SESSION_STORAGE_KEY);
-        window.sessionStorage?.removeItem(SESSION_LAST_ACTIVE_KEY);
-        window.sessionStorage?.removeItem(SESSION_GDRIVE_FLOW_DONE_KEY);
-        window.sessionStorage?.removeItem(SESSION_NAV_STATE_KEY);
-
-        window.localStorage?.removeItem(SESSION_STORAGE_KEY);
-        window.localStorage?.removeItem(SESSION_LAST_ACTIVE_KEY);
-      }
-    }
-  } catch {}
+  memorySessionUser = user ? { ...user, password: '' } : null;
 }
 
 /**
