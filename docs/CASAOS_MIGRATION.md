@@ -21,7 +21,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes.
 - Login uses a random HttpOnly session cookie. Sessions expire after eight hours and are stored as token hashes in MariaDB.
 - The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied.
-- Snapshot read APIs require login. Super Admin can read all regions; other accounts receive only their assigned Kabupaten. NIK fields are removed from the response when the account lacks `canViewByNameNik`.
+- Snapshot read APIs require login. Super Admin can read all regions; other accounts receive only their assigned Kabupaten and Kecamatan. NIK fields are removed from the response when the account lacks `canViewByNameNik`.
 - Snapshot write APIs and user-management APIs require a server-authenticated Super Admin session. The browser-supplied role is not used as the authorization decision.
 - User management creates and updates accounts through the MariaDB API.
 - User lists/passwords are not copied into the application snapshot.
