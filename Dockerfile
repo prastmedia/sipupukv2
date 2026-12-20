@@ -18,6 +18,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/src/server/mariaDbBackend.ts ./src/server/mariaDbBackend.ts
 COPY --from=build /app/src/server/authBackend.ts ./src/server/authBackend.ts
+COPY --from=build /app/src/utils/compactCodec.ts ./src/utils/compactCodec.ts
+COPY --from=build /app/src/types ./src/types
 
 EXPOSE 3000
 CMD ["npm", "start"]
