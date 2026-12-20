@@ -109,9 +109,32 @@ import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
 export default function App() {
   // Authentication State - persisted across page refresh via session storage
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
+  // Restore authentication only from the server-side HttpOnly session cookie.
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const payload = await response.json();
+        return payload?.user || null;
+      })
+      .then(async (user) => {
+        if (!active || !user) return;
+        setCurrentUser({ ...user, password: '' });
+        setStoredSession({ ...user, password: '' });
+        const response = await fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' });
+        if (response.ok) {
+          const payload = await response.json();
+          if (active && Array.isArray(payload.users)) setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
   useEffect(() => {
@@ -1228,55 +1251,42 @@ export default function App() {
   };
 
   // User Management actions
-  const handleSaveUser = (user: UserAccount) => {
-    const idx = users.findIndex(
-      (u) =>
-        u.id === user.id ||
-        u.username.trim().toLowerCase() === user.username.trim().toLowerCase()
-    );
-    const updated =
-      idx !== -1 ? users.map((u, i) => (i === idx ? user : u)) : [user, ...users];
-    const clean = deduplicateUsers(updated);
-    saveStoredUsers(clean);
-    saveUsersToDB(clean).catch(() => {});
-    setUsers(clean);
-    syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
-
-    if (
-      currentUser?.id === user.id ||
-      currentUser?.username?.toLowerCase() === user.username.toLowerCase()
-    ) {
-      setCurrentUser(user);
-      setStoredSession(user);
+  const handleSaveUser = async (user: UserAccount) => {
+    try {
+      const exists = users.some((u) => u.id === user.id);
+      const response = await fetch(exists ? `/api/users/${encodeURIComponent(user.id)}` : '/api/users', {
+        method: exists ? 'PUT' : 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(user),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.user) throw new Error(payload.error || 'Gagal menyimpan pengguna.');
+      const saved = { ...payload.user, password: '' } as UserAccount;
+      setUsers((prev) => deduplicateUsers(exists ? prev.map((u) => u.id === saved.id ? saved : u) : [saved, ...prev]));
+      if (currentUser?.id === saved.id) {
+        setCurrentUser(saved);
+        setStoredSession(saved);
+      }
+      showToast(`Pengguna @${saved.username} berhasil disimpan di MariaDB.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Gagal menyimpan pengguna ke server.');
     }
   };
 
-  const handleDeleteUser = (userId: string, username?: string) => {
-    const targetUsername = username || users.find((u) => u.id === userId)?.username;
-    if (targetUsername) {
-      recordDeletedUsername(targetUsername);
+  const handleDeleteUser = async (userId: string, username?: string) => {
+    try {
+      const response = await fetch(`/api/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE', credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Gagal menghapus pengguna.');
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      if (username) recordDeletedUsername(username);
+      showToast('Pengguna berhasil dihapus dari MariaDB.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Gagal menghapus pengguna.');
     }
-
-    const foundInPrev = users.find((u) => u.id === userId);
-    if (foundInPrev?.username) {
-      recordDeletedUsername(foundInPrev.username);
-    }
-
-    const cleanTargetUser = targetUsername
-      ? targetUsername.trim().toLowerCase()
-      : foundInPrev?.username
-      ? foundInPrev.username.trim().toLowerCase()
-      : '';
-
-    const updated = users.filter(
-      (u) =>
-        u.id !== userId &&
-        (!cleanTargetUser || u.username.trim().toLowerCase() !== cleanTargetUser)
-    );
-    const clean = deduplicateUsers(updated);
-    saveStoredUsers(clean);
-    setUsers(clean);
-    syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
   };
 
   const handleResetDefaultUsers = () => {
@@ -1510,7 +1520,15 @@ export default function App() {
 
   // Authentication handlers
   const handleLoginSuccess = (user: UserAccount) => {
-    setCurrentUser(user);
+    const safeUser = { ...user, password: '' };
+    setCurrentUser(safeUser);
+    setStoredSession(safeUser);
+    fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (Array.isArray(payload?.users)) setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+      })
+      .catch(() => {});
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
@@ -1526,6 +1544,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     setStoredSession(null);
     setCurrentUser(null);
     setIsLogoutModalOpen(false);
