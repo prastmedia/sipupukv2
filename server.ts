@@ -1,87 +1,112 @@
-import path from 'path';
-import express from 'express';
+import path from 'node:path';
+import express, { Request, Response } from 'express';
 import {
-  loadServerDbFromDisk,
-  bootstrapServerDatabase,
-  MONGO_DB_NAME,
-  MONGO_COL_NAME,
-  handleGetChecksum,
-  handleGetSingleDb,
-  handlePushInit,
-  handlePushChunk,
-  handlePushFinalize,
-  handleCommit,
-  setCorsHeaders,
-} from './src/server/mongoBackend.ts';
+  initializeSipupukSchema,
+  pingMariaDb,
+  readSipupukSnapshot,
+  startSnapshotPush,
+  saveSnapshotChunk,
+  finalizeSnapshotPush,
+  commitSnapshot,
+} from './src/server/mariaDbBackend.ts';
 
 async function startServer() {
-  loadServerDbFromDisk();
-  bootstrapServerDatabase().catch(() => {});
+  await initializeSipupukSchema();
+  await pingMariaDb();
 
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT || 3000);
 
-  // Global permissive CORS
-  app.use((req, res, next) => {
-    setCorsHeaders(res, req.headers.origin);
-    if (req.method === 'OPTIONS') {
-      res.statusCode = 204;
-      return res.end();
-    }
-    next();
-  });
-
-  // High-capacity JSON body parsers
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '100mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-  // Mount API endpoints
-  app.get('/api/health', async (req, res) => {
-    const { default: healthHandler } = await import('./api/health.ts');
-    return healthHandler(req, res);
-  });
-  app.get('/api/single-db/checksum', handleGetChecksum);
-  app.get('/api/single-db', handleGetSingleDb);
-  app.post('/api/single-db/push-init', handlePushInit);
-  app.get('/api/single-db/push-init', handlePushInit);
-  app.post('/api/single-db/push-chunk', handlePushChunk);
-  app.get('/api/single-db/push-chunk', handlePushChunk);
-  app.post('/api/single-db/push-finalize', handlePushFinalize);
-  app.get('/api/single-db/push-finalize', handlePushFinalize);
-  app.post('/api/single-db/commit', handleCommit);
-  app.all('/api/single-db/cutoff', async (req, res) => {
-    const { default: cutoffHandler } = await import('./api/single-db/cutoff.ts');
-    return cutoffHandler(req, res);
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      await pingMariaDb();
+      res.status(200).json({ ok: true, database: 'mariadb', databaseName: 'sipupukv2' });
+    } catch {
+      res.status(503).json({ ok: false, database: 'mariadb', error: 'Database tidak tersedia.' });
+    }
   });
 
-  // Determine whether to run in production (static dist/) or development (Vite middleware)
+  app.get('/api/single-db/checksum', async (_req: Request, res: Response) => {
+    try {
+      const snap = await readSipupukSnapshot();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(snap);
+    } catch (error) {
+      console.error('[SIPUPUK] Gagal membaca metadata:', error);
+      res.status(503).json({ mongoConnected: false, error: 'Tidak dapat membaca database SIPUPUK.' });
+    }
+  });
+
+  app.get('/api/single-db', async (_req: Request, res: Response) => {
+    try {
+      const snap = await readSipupukSnapshot();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(snap);
+    } catch (error) {
+      console.error('[SIPUPUK] Gagal membaca snapshot:', error);
+      res.status(503).json({ error: 'Tidak dapat membaca snapshot SIPUPUK.' });
+    }
+  });
+
+  app.post('/api/single-db/push-init', async (req: Request, res: Response) => {
+    try {
+      await startSnapshotPush(req.body);
+      res.json({ ok: true, pushId: String(req.body.pushId) });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Gagal memulai upload.' });
+    }
+  });
+
+  app.post('/api/single-db/push-chunk', async (req: Request, res: Response) => {
+    try {
+      const receivedChunks = await saveSnapshotChunk(req.body);
+      res.json({ ok: true, receivedChunks, totalChunks: Number(req.body.totalChunks) || receivedChunks });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Gagal menyimpan bagian data.' });
+    }
+  });
+
+  app.post('/api/single-db/push-finalize', async (req: Request, res: Response) => {
+    try {
+      const result = await finalizeSnapshotPush(req.body);
+      res.json(result);
+    } catch (error) {
+      console.error('[SIPUPUK] Finalisasi snapshot gagal:', error);
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Gagal menyelesaikan upload.' });
+    }
+  });
+
+  app.post('/api/single-db/commit', async (req: Request, res: Response) => {
+    try {
+      const result = await commitSnapshot(req.body);
+      res.json(result);
+    } catch (error) {
+      console.error('[SIPUPUK] Commit snapshot gagal:', error);
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Gagal menyimpan snapshot.' });
+    }
+  });
+
   const distPath = path.join(process.cwd(), 'dist');
-  const isProdMode =
-    process.env.NODE_ENV === 'production' ||
-    process.env.npm_lifecycle_event === 'start' ||
-    process.env.npm_lifecycle_event === 'preview';
-
-  if (!isProdMode) {
+  const production = process.env.NODE_ENV === 'production';
+  if (!production) {
     const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
+    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
     app.use(express.static(distPath));
-    app.use((_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    app.use((_req, res) => res.sendFile(path.join(distPath, 'index.html')));
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(
-      `[SI-PUPUK Server] Running on http://0.0.0.0:${PORT} (Mode: ${
-        isProdMode ? 'PRODUCTION' : 'DEV'
-      } | MongoDB Atlas: ${MONGO_DB_NAME}.${MONGO_COL_NAME})`
-    );
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`[SIPUPUK] Server berjalan pada port ${port}; database: sipupukv2 (MariaDB)`);
   });
 }
 
-startServer();
+startServer().catch((error) => {
+  console.error('[SIPUPUK] Startup gagal. Periksa koneksi MariaDB dan environment DB_*.', error);
+  process.exit(1);
+});
