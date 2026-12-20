@@ -1,5 +1,6 @@
 import mysql, { Pool, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { gunzipSync } from 'node:zlib';
+import { packPetaniCompact, unpackPetaniCompact, packDesaCompact, unpackDesaCompact, packKartuTaniCompact, unpackKartuTaniCompact, packIpubersCompact, unpackIpubersCompact } from '../utils/compactCodec.ts';
 
 const EXPECTED_DATABASE = 'sipupukv2';
 let pool: Pool | null = null;
@@ -88,31 +89,72 @@ type SnapshotMeta = {
 
 const EMPTY_COMPACT = { v: 3, dict: [] as string[], rows: [] as string[] };
 
-export async function readSipupukSnapshot(): Promise<Record<string, unknown>> {
+export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
+  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
+    'SELECT db_checksum, updated_at, device_id, is_cleared, compression_stats_json, counts_json FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
+  );
+  if (!rows.length) {
+    return {
+      dbChecksum: 'v4_init_empty', updatedAt: Date.now(), deviceId: 'casaos',
+      isCleared: false, mongoConnected: true, mongoCluster: 'CasaOS / MariaDB',
+      mongoDatabase: EXPECTED_DATABASE,
+      compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
+      counts: { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
+    };
+  }
+  const row = rows[0];
+  return {
+    dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at), deviceId: row.device_id,
+    isCleared: Boolean(row.is_cleared), mongoConnected: true,
+    mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+    compressionStats: JSON.parse(row.compression_stats_json),
+    counts: JSON.parse(row.counts_json),
+  };
+}
+
+export async function readSipupukSnapshot(user?: {
+  role?: string; assignedKabupaten?: string[]; permissions?: Record<string, boolean>;
+}): Promise<Record<string, unknown>> {
   const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
     'SELECT * FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
   );
   if (!rows.length) {
     return {
-      v: 4, dbChecksum: 'v4_init_empty', updatedAt: Date.now(), deviceId: 'casaos',
-      isCleared: false, mongoConnected: true, mongoCluster: 'CasaOS / MariaDB',
-      mongoDatabase: EXPECTED_DATABASE,
-      compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
-      wilayahList: [], usersList: [], deletedUsernames: [],
+      ...(await readSipupukMetadata()),
+      v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
       desa: EMPTY_COMPACT, petani: EMPTY_COMPACT, kartuTani: EMPTY_COMPACT, ipubers: EMPTY_COMPACT,
     };
   }
   const row = rows[0];
-  const tables = JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
+  const stored = JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
+  const globalAccess = user?.role === 'super_admin' || Boolean(user?.assignedKabupaten?.includes('ALL'));
+  const allowed = new Set((user?.assignedKabupaten || []).map(k => String(k).trim().toLowerCase()));
+  const permitted = (kabupaten: unknown) => globalAccess || allowed.has(String(kabupaten || '').trim().toLowerCase());
+  let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
+  let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
+  let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
+  let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
+  let wilayahList = JSON.parse(row.wilayah_json);
+  if (!globalAccess) {
+    petani = petani.filter(item => permitted(item.kabupaten));
+    desa = desa.filter(item => permitted(item.namaKabupaten));
+    kartuTani = kartuTani.filter(item => permitted(item.kabupaten));
+    ipubers = ipubers.filter(item => permitted(item.kabupaten));
+    wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten));
+  }
+  if (user?.permissions?.canViewByNameNik === false) {
+    petani = petani.map(item => ({ ...item, ktp: '' }));
+    kartuTani = kartuTani.map(item => ({ ...item, nik: '' }));
+    ipubers = ipubers.map(item => ({ ...item, nik: '' }));
+  }
   return {
     v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
     deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
     mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
     compressionStats: JSON.parse(row.compression_stats_json),
-    wilayahList: JSON.parse(row.wilayah_json), usersList: [],
-    deletedUsernames: JSON.parse(row.deleted_usernames_json),
-    desa: tables.desa || EMPTY_COMPACT, petani: tables.petani || EMPTY_COMPACT,
-    kartuTani: tables.kartuTani || EMPTY_COMPACT, ipubers: tables.ipubers || EMPTY_COMPACT,
+    wilayahList, usersList: [], deletedUsernames: [],
+    desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
+    kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
   };
 }
 
