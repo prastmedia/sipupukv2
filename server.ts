@@ -47,7 +47,10 @@ async function startServer() {
     catch { res.status(503).json({ error: 'Gagal mengakhiri sesi.' }); }
   });
 
-  app.get('/api/users', requireSipupukUser, requireSipupukAdmin, listSipupukUsers);
+  app.get('/api/users', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+    try { await listSipupukUsers(req, res); }
+    catch (error) { console.error('[SIPUPUK] Baca pengguna gagal:', error); res.status(503).json({ error: 'Gagal membaca daftar pengguna.' }); }
+  });
   app.post('/api/users', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try { await saveSipupukUser(req, res); }
     catch (error) { console.error('[SIPUPUK] Simpan pengguna gagal:', error); res.status(400).json({ error: 'Gagal menyimpan pengguna. Pastikan username belum digunakan.' }); }
