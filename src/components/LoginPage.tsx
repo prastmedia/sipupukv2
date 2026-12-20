@@ -455,7 +455,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white tracking-wide">MASTER ERDKK 2026</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Database terintegrasi tahun 2026 dengan konfirmasi muat database online dari MongoDB setelah login.
+                    Database terhubung langsung ke MariaDB pada server SIPUPUK.
                   </p>
                 </div>
               </div>
@@ -465,9 +465,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <Database className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">MongoDB Atlas Kompresi Tinggi &amp; Local Storage</h4>
+                  <h4 className="text-xs font-bold text-white tracking-wide">MariaDB CasaOS &amp; Penyimpanan Terpusat</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Data dikompresi GZIP Level-9 agar hemat kuota MongoDB, disimpan di Local Storage saat aktif, dan Super Admin dapat melakukan Push Manual ke MongoDB.
+                    Data aplikasi disimpan terpusat di MariaDB. Super Admin mengelola sinkronisasi snapshot dari server.
                   </p>
                 </div>
               </div>
@@ -490,7 +490,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="relative z-10 pt-4 mt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-200/90 font-medium">
             <span className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm" />
-              MongoDB Atlas (GZIP) &amp; Local Storage
+              MariaDB CasaOS
             </span>
             <span>&copy; {new Date().getFullYear()} Admin PUD</span>
           </div>
