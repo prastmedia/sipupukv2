@@ -1,0 +1,250 @@
+import {
+  randomBytes, createHash, scryptSync, timingSafeEqual,
+} from 'node:crypto';
+import type { Request, Response, NextFunction } from 'express';
+import type { RowDataPacket } from 'mysql2/promise';
+import { getMariaDbPool } from './mariaDbBackend.ts';
+
+const SESSION_COOKIE = 'sipupuk_session';
+const SESSION_TTL_HOURS = 8;
+
+type Role = 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
+type AppUser = {
+  id: string; username: string; namaLengkap: string; email?: string;
+  role: Role; jabatan: string; wilayahTugas?: string;
+  assignedKabupaten: string[]; assignedKecamatan: string[];
+  isActive: boolean; createdAt: string; lastLogin?: string;
+  permissions: Record<string, boolean>; activeKabupaten?: string;
+};
+
+const ALL_PERMISSIONS = {
+  canViewDashboard:true, canViewAudit:true, canViewByNameNik:true,
+  canViewRekapitulasi:true, canViewMasterData:true, canAddFarmer:true,
+  canEditFarmer:true, canDeleteFarmer:true, canImportExcel:true,
+  canExportExcel:true, canManageWilayah:true, canManageUsers:true,
+  canManageDatabase:true,
+};
+const ROLE_PERMISSIONS: Record<Role, Record<string, boolean>> = {
+  super_admin: ALL_PERMISSIONS,
+  verifikator: { ...ALL_PERMISSIONS, canDeleteFarmer:false, canManageUsers:false, canManageDatabase:false },
+  penyuluh: { ...ALL_PERMISSIONS, canViewAudit:false, canDeleteFarmer:false, canImportExcel:false, canManageWilayah:false, canManageUsers:false, canManageDatabase:false },
+  auditor: { ...ALL_PERMISSIONS, canAddFarmer:false, canEditFarmer:false, canDeleteFarmer:false, canImportExcel:false, canManageUsers:false, canManageDatabase:false },
+};
+
+function passwordHash(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  return `scrypt:${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
+}
+function passwordMatches(password: string, stored: string): boolean {
+  const [scheme, salt, hash] = stored.split(':');
+  if (scheme !== 'scrypt' || !salt || !hash) return false;
+  const expected = Buffer.from(hash, 'hex');
+  const actual = scryptSync(password, salt, expected.length);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+function tokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+function safeUser(raw: any, activeKabupaten?: string): AppUser {
+  const profile = typeof raw.profile_json === 'string' ? JSON.parse(raw.profile_json) : raw.profile_json;
+  return {
+    ...profile,
+    id: String(raw.id),
+    username: String(raw.username),
+    password: '',
+    role: raw.role as Role,
+    isActive: Boolean(raw.is_active),
+    lastLogin: raw.last_login || undefined,
+    activeKabupaten: activeKabupaten || profile.activeKabupaten || profile.assignedKabupaten?.[0] || 'ALL',
+  };
+}
+function getCookie(req: Request, name: string): string | undefined {
+  const raw = req.headers.cookie || '';
+  const pair = raw.split(';').map(x => x.trim()).find(x => x.startsWith(name + '='));
+  return pair ? decodeURIComponent(pair.slice(name.length + 1)) : undefined;
+}
+function isGlobal(user: AppUser): boolean {
+  return user.role === 'super_admin' || user.assignedKabupaten.includes('ALL');
+}
+function canAccessKabupaten(user: AppUser, requested: string): boolean {
+  if (isGlobal(user)) return true;
+  return user.assignedKabupaten.some(k => k.toLowerCase() === requested.toLowerCase());
+}
+
+export async function initializeSipupukAuth(): Promise<void> {
+  const db = getMariaDbPool();
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_users (
+      id VARCHAR(80) NOT NULL PRIMARY KEY,
+      username VARCHAR(80) NOT NULL UNIQUE,
+      password_hash VARCHAR(220) NOT NULL,
+      role VARCHAR(24) NOT NULL,
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      profile_json LONGTEXT NOT NULL,
+      last_login DATETIME NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      modified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_sessions (
+      token_hash CHAR(64) NOT NULL PRIMARY KEY,
+      user_id VARCHAR(80) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_sipupuk_sessions_user (user_id),
+      CONSTRAINT fk_sipupuk_sessions_user FOREIGN KEY (user_id)
+        REFERENCES sipupuk_users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [rows] = await db.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM sipupuk_users');
+  if (Number(rows[0]?.total || 0) === 0) {
+    const username = (process.env.BOOTSTRAP_ADMIN_USERNAME || '').trim();
+    const password = process.env.BOOTSTRAP_ADMIN_PASSWORD || '';
+    if (username && password.length >= 14) {
+      const id = 'usr_' + randomBytes(12).toString('hex');
+      const profile = {
+        namaLengkap: process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SIPUPUK',
+        email: '', jabatan: 'Administrator Sistem', wilayahTugas: 'Semua Wilayah',
+        assignedKabupaten: ['ALL'], assignedKecamatan: ['ALL'],
+        createdAt: new Date().toISOString(), permissions: ALL_PERMISSIONS,
+      };
+      await db.execute(
+        'INSERT INTO sipupuk_users (id, username, password_hash, role, is_active, profile_json) VALUES (?, ?, ?, ?, 1, ?)',
+        [id, username, passwordHash(password), 'super_admin', JSON.stringify(profile)]
+      );
+      console.log('[SIPUPUK] Akun bootstrap Super Admin dibuat dari environment.');
+    } else {
+      console.warn('[SIPUPUK] Belum ada akun pengguna. Atur BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD (minimal 14 karakter) untuk membuat Super Admin pertama.');
+    }
+  }
+}
+
+export async function requireSipupukUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const token = getCookie(req, SESSION_COOKIE);
+    if (!token) { res.status(401).json({ error: 'Sesi login diperlukan.' }); return; }
+    const [rows] = await getMariaDbPool().execute<RowDataPacket[]>(
+      `SELECT u.*, s.expires_at FROM sipupuk_sessions s
+       JOIN sipupuk_users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > NOW() AND u.is_active = 1 LIMIT 1`,
+      [tokenHash(token)]
+    );
+    if (!rows.length) { res.status(401).json({ error: 'Sesi tidak berlaku. Silakan login kembali.' }); return; }
+    (req as any).sipupukUser = safeUser(rows[0]);
+    next();
+  } catch (error) {
+    console.error('[SIPUPUK] Pemeriksaan sesi gagal:', error);
+    res.status(503).json({ error: 'Layanan autentikasi tidak tersedia.' });
+  }
+}
+
+export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as any).sipupukUser as AppUser | undefined;
+  if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Akses Super Admin diperlukan.' }); return; }
+  next();
+}
+
+export async function loginSipupuk(req: Request, res: Response): Promise<void> {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+  const selectedKabupaten = String(req.body?.selectedKabupaten || '').trim();
+  if (!username || !password || !selectedKabupaten) { res.status(400).json({ error: 'Wilayah, username, dan password wajib diisi.' }); return; }
+  const [rows] = await getMariaDbPool().execute<RowDataPacket[]>(
+    'SELECT * FROM sipupuk_users WHERE username = ? LIMIT 1', [username]
+  );
+  const row = rows[0];
+  if (!row || !row.is_active || !passwordMatches(password, row.password_hash)) {
+    res.status(401).json({ error: 'Username atau password salah, atau akun tidak aktif.' }); return;
+  }
+  const user = safeUser(row);
+  if (!canAccessKabupaten(user, selectedKabupaten)) {
+    res.status(403).json({ error: 'Akun ini tidak memiliki akses ke kabupaten yang dipilih.' }); return;
+  }
+  const activeKabupaten = isGlobal(user) ? selectedKabupaten : selectedKabupaten;
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 60 * 60 * 1000);
+  const db = getMariaDbPool();
+  await db.execute('DELETE FROM sipupuk_sessions WHERE expires_at <= NOW()');
+  await db.execute(
+    'INSERT INTO sipupuk_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    [tokenHash(token), row.id, expiresAt]
+  );
+  await db.execute('UPDATE sipupuk_users SET last_login = NOW() WHERE id = ?', [row.id]);
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true, secure: process.env.COOKIE_SECURE === 'true',
+    sameSite: 'strict', path: '/', expires: expiresAt,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, user: { ...user, activeKabupaten, lastLogin: new Date().toISOString() } });
+}
+
+export async function currentSipupukUser(req: Request, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, user: (req as any).sipupukUser });
+}
+
+export async function logoutSipupuk(req: Request, res: Response): Promise<void> {
+  const token = getCookie(req, SESSION_COOKIE);
+  if (token) await getMariaDbPool().execute('DELETE FROM sipupuk_sessions WHERE token_hash = ?', [tokenHash(token)]);
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'strict', path: '/' });
+  res.json({ ok: true });
+}
+
+export async function listSipupukUsers(_req: Request, res: Response): Promise<void> {
+  const [rows] = await getMariaDbPool().query<RowDataPacket[]>('SELECT * FROM sipupuk_users ORDER BY username');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, users: rows.map(row => safeUser(row)) });
+}
+
+export async function saveSipupukUser(req: Request, res: Response): Promise<void> {
+  const input = req.body || {};
+  const username = String(input.username || '').trim();
+  const password = String(input.password || '');
+  const role = String(input.role || '') as Role;
+  if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) { res.status(400).json({ error: 'Username 3-80 karakter: huruf, angka, titik, garis bawah, atau minus.' }); return; }
+  if (!['super_admin','verifikator','penyuluh','auditor'].includes(role)) { res.status(400).json({ error: 'Role tidak valid.' }); return; }
+  if (!input.id && password.length < 12) { res.status(400).json({ error: 'Password pengguna baru minimal 12 karakter.' }); return; }
+  if (password && password.length < 12) { res.status(400).json({ error: 'Password minimal 12 karakter.' }); return; }
+  const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
+  const profile = {
+    namaLengkap: String(input.namaLengkap || username).slice(0,160),
+    email: String(input.email || '').slice(0,160),
+    jabatan: String(input.jabatan || '').slice(0,160),
+    wilayahTugas: String(input.wilayahTugas || ''),
+    assignedKabupaten: Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : ['ALL'],
+    assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
+    permissions: role === 'super_admin' ? ALL_PERMISSIONS : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
+    createdAt: input.createdAt || new Date().toISOString(),
+  };
+  const db = getMariaDbPool();
+  if (input.id) {
+    if (password) {
+      await db.execute(
+        'UPDATE sipupuk_users SET username=?, password_hash=?, role=?, is_active=?, profile_json=? WHERE id=?',
+        [username, passwordHash(password), role, input.isActive === false ? 0 : 1, JSON.stringify(profile), id]
+      );
+    } else {
+      await db.execute(
+        'UPDATE sipupuk_users SET username=?, role=?, is_active=?, profile_json=? WHERE id=?',
+        [username, role, input.isActive === false ? 0 : 1, JSON.stringify(profile), id]
+      );
+    }
+  } else {
+    await db.execute(
+      'INSERT INTO sipupuk_users (id, username, password_hash, role, is_active, profile_json) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, username, passwordHash(password), role, input.isActive === false ? 0 : 1, JSON.stringify(profile)]
+    );
+  }
+  res.json({ ok: true, user: { ...profile, id, username, password: '', role, isActive: input.isActive !== false } });
+}
+
+export async function deleteSipupukUser(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id || '');
+  const current = (req as any).sipupukUser as AppUser;
+  if (!id || id === current.id) { res.status(400).json({ error: 'Tidak dapat menghapus akun yang sedang digunakan.' }); return; }
+  const [result] = await getMariaDbPool().execute<any>('DELETE FROM sipupuk_users WHERE id = ?', [id]);
+  if (!result.affectedRows) { res.status(404).json({ error: 'Pengguna tidak ditemukan.' }); return; }
+  res.json({ ok: true });
+}
