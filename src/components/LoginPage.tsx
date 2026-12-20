@@ -24,7 +24,7 @@ import { UserAccount } from '../types/fertilizer';
 import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
 
 interface LoginPageProps {
-  onLoginSuccess: (user: UserAccount) => void;
+  onLoginSuccess: (user: UserAccount) => void | Promise<void>;
   availableKabupatens?: string[];
   users?: UserAccount[];
   isSyncing?: boolean;
@@ -149,7 +149,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         throw new Error(result.error || 'Autentikasi gagal. Periksa username dan password.');
       }
       setPassword('');
-      onLoginSuccess({ ...result.user, password: '' });
+      await onLoginSuccess({ ...result.user, password: '' });
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Layanan login tidak tersedia.');
     } finally {
