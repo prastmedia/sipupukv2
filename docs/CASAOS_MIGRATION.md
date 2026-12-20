@@ -67,7 +67,7 @@ Copy `.env.example` to `.env` on the deployment host and configure:
 - `BOOTSTRAP_ADMIN_NAME`: display name for the initial administrator
 - `COOKIE_SECURE=true` when accessed over HTTPS (including through Cloudflare Tunnel)
 
-The bootstrap account is created once only when `sipupuk_users` is empty. Store the chosen credentials safely; they are not written into GitHub. If you temporarily test over plain HTTP on an isolated LAN, `COOKIE_SECURE=false` may be used only for that private test; restore `true` before any HTTPS/public deployment.
+The bootstrap account is created once only when `sipupuk_users` is empty. Store the chosen credentials safely; they are not written into GitHub. Regular user accounts created by the Super Admin start with `Klt1234` unless a different compliant password is entered. If you temporarily test over plain HTTP on an isolated LAN, `COOKIE_SECURE=false` may be used only for that private test; restore `true` before any HTTPS/public deployment.
 
 The app listens on container port `3000`, mapped to host port `3000`. Cloudflare and public DNS are intentionally not configured here.
 
