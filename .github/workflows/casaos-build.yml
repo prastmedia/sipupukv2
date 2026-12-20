@@ -118,8 +118,8 @@ jobs:
               v: 3,
               dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
               rows: [
-                ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\\t'),
-                ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\\t')
+                ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\t'),
+                ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\t')
               ]
             }
           };
@@ -153,7 +153,7 @@ jobs:
           assert(regionalSnapshotResponse.ok, 'Regional snapshot read failed');
           const regionalSnapshot = await regionalSnapshotResponse.json();
           assert(regionalSnapshot.petani?.rows?.length === 1, 'Regional user received records outside assigned region');
-          const regionalPetani = regionalSnapshot.petani.rows[0].split('\\t');
+          const regionalPetani = regionalSnapshot.petani.rows[0].split('\t');
           assert(regionalPetani[9] === 'Petani Alpha', 'Regional filter returned the wrong record');
           assert(regionalPetani[10] === '', 'NIK was not removed for a user without canViewByNameNik permission');
 
