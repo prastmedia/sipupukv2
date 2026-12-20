@@ -20,7 +20,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - The existing compact v4 snapshot is retained for compatibility: petani, desa, Kartu Tani, i-Pubers, and wilayah are kept in one compressed application snapshot. This is a compatibility stage, not a normalized relational redesign.
 - User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes.
 - Login uses a random HttpOnly session cookie. Sessions expire after eight hours and are stored as token hashes in MariaDB.
-- The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied.
+- The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied. Its username and password are set privately by the owner; Super Admin accounts cannot be created from the regular user-management form.
 - Snapshot read APIs require login. Super Admin can read all regions; other accounts receive only their assigned Kabupaten and Kecamatan. NIK fields are removed from the response when the account lacks `canViewByNameNik`.
 - Snapshot write APIs and user-management APIs require a server-authenticated Super Admin session. The browser-supplied role is not used as the authorization decision.
 - User management creates and updates accounts through the MariaDB API.
@@ -39,7 +39,7 @@ Required tests:
 5. Verify all modules, imports/exports, transaction workflows, concurrent snapshot pushes, and restart persistence.
 6. Confirm no API path or SQL query touches `hrd` or `simpro`.
 7. Inspect npm audit findings and address applicable production dependency vulnerabilities.
-8. Replace the legacy `xlsx` dependency before public production use. npm audit reports high-severity SheetJS prototype-pollution and ReDoS advisories with no patched release available for the currently used package.
+8. Verify the security-maintained `@keep-lts/xlsx` drop-in override and run npm audit. It preserves `.xls` and `.xlsx` parsing/export compatibility while back-porting fixes for the reported prototype-pollution and ReDoS advisories.
 9. Have the owner review the branch before any merge or deployment.
 
 ## Deployment files
@@ -63,7 +63,7 @@ Copy `.env.example` to `.env` on the deployment host and configure:
 - Ensure `sipupuk_app` has `CREATE`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `INDEX`, and `REFERENCES` privileges on `sipupukv2` only. Do not grant global privileges or access to `hrd`/`simpro`.
 - `DB_CONNECTION_LIMIT=10`
 - `BOOTSTRAP_ADMIN_USERNAME`: choose the initial Super Admin username
-- `BOOTSTRAP_ADMIN_PASSWORD`: choose a unique random password of at least 14 characters
+- `BOOTSTRAP_ADMIN_PASSWORD`: choose your own private password of at least 6 characters containing uppercase, lowercase, and numeric characters
 - `BOOTSTRAP_ADMIN_NAME`: display name for the initial administrator
 - `COOKIE_SECURE=true` when accessed over HTTPS (including through Cloudflare Tunnel)
 
