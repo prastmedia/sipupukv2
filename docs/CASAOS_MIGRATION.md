@@ -39,7 +39,8 @@ Required tests:
 5. Verify all modules, imports/exports, transaction workflows, concurrent snapshot pushes, and restart persistence.
 6. Confirm no API path or SQL query touches `hrd` or `simpro`.
 7. Inspect npm audit findings and address applicable production dependency vulnerabilities.
-8. Have the owner review the branch before any merge or deployment.
+8. Replace the legacy `xlsx` dependency before public production use. npm audit reports high-severity SheetJS prototype-pollution and ReDoS advisories with no patched release available for the currently used package.
+9. Have the owner review the branch before any merge or deployment.
 
 ## Deployment files
 
