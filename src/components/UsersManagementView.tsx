@@ -96,7 +96,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     username: '',
     namaLengkap: '',
     email: '',
-    password: '',
+    password: 'Klt1234',
     role: 'verifikator',
     jabatan: 'Petugas Verifikator Wilayah',
     wilayahTugas: kabupatenOptions[0] || 'Kabupaten Karawang',
@@ -135,7 +135,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       username: '',
       namaLengkap: '',
       email: '',
-      password: '',
+      password: 'Klt1234',
       role: 'verifikator',
       jabatan: 'Petugas Verifikator e-RDKK',
       wilayahTugas: defaultKab,
@@ -226,8 +226,13 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       return;
     }
 
-    if (!editingUser && formData.password.trim().length < 12) {
-      setFormError('Password pengguna baru minimal 12 karakter.');
+    if ((!editingUser || formData.password.trim()) && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}$/.test(formData.password.trim())) {
+      setFormError('Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.');
+      return;
+    }
+
+    if (!editingUser && formData.role === 'super_admin') {
+      setFormError('Super Admin pertama dibuat khusus melalui konfigurasi BOOTSTRAP_ADMIN di server.');
       return;
     }
 
@@ -626,7 +631,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         required={!editingUser}
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Minimal 12 karakter'}
+                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Default: Klt1234 (min. 6 karakter, huruf besar/kecil & angka)'}
                         className="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
