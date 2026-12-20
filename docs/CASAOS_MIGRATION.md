@@ -18,7 +18,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - Startup fails if the DB configuration is missing, the database name is not exactly `sipupukv2`, or MariaDB cannot be reached.
 - The server creates application tables in `sipupukv2`: `sipupuk_app_state`, `sipupuk_push_sessions`, `sipupuk_push_chunks`, `sipupuk_users`, and `sipupuk_sessions`.
 - The existing compact v4 snapshot is retained for compatibility: petani, desa, Kartu Tani, i-Pubers, and wilayah are kept in one compressed application snapshot. This is a compatibility stage, not a normalized relational redesign.
-- User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes.
+- User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes. New non-Super Admin accounts default to `Klt1234`; passwords require at least 6 characters with uppercase, lowercase, and numeric characters. Change the shared default after first login.
 - Login uses a random HttpOnly session cookie. Sessions expire after eight hours and are stored as token hashes in MariaDB.
 - The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied. Its username and password are set privately by the owner; Super Admin accounts cannot be created from the regular user-management form.
 - Snapshot read APIs require login. Super Admin can read all regions; other accounts receive only their assigned Kabupaten and Kecamatan. NIK fields are removed from the response when the account lacks `canViewByNameNik`.
