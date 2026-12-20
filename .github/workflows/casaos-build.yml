@@ -76,6 +76,7 @@ jobs:
           done
           cat /tmp/sipupuk-server.log
           node --input-type=module <<'NODE'
+          import mysql from 'mysql2/promise';
           const base = 'http://127.0.0.1:3000';
           const assert = (condition, message) => { if (!condition) throw new Error(message); };
           const jsonRequest = (url, method, body, cookie) => fetch(base + url, {
@@ -129,6 +130,23 @@ jobs:
           assert(adminSnapshotResponse.ok, 'Super Admin snapshot read failed');
           const adminSnapshot = await adminSnapshotResponse.json();
           assert(adminSnapshot.petani?.rows?.length === 2, 'Super Admin should receive both regional records');
+
+          const sql = await mysql.createConnection({
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
+            database: process.env.DB_NAME
+          });
+          const [stateRows] = await sql.query('SELECT version FROM sipupuk_app_state WHERE id = 1');
+          assert(Number(stateRows[0]?.version) === 5, 'Snapshot metadata must use relational schema v5');
+          const [petaniRows] = await sql.query('SELECT row_order, record_id, kabupaten, kecamatan, record_json FROM sipupuk_petani_records ORDER BY row_order');
+          assert(petaniRows.length === 2, 'Relational petani table must persist both rows');
+          assert(petaniRows[0].record_id === 'petani-a', 'Relational record ID/order was not preserved');
+          assert(JSON.parse(petaniRows[0].record_json).namaPetani === 'Petani Alpha', 'Relational JSON payload was not preserved');
+          const [regionIndexes] = await sql.query("SHOW INDEX FROM sipupuk_petani_records WHERE Key_name = 'idx_region'");
+          assert(regionIndexes.length === 2, 'Regional composite index must be installed');
+          await sql.end();
 
           const created = await jsonRequest('/api/users', 'POST', {
             username: 'regional-ci',
