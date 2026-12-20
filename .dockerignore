@@ -11,3 +11,5 @@ dist
 .data
 public/database.json
 src/data/compiledDatabase.json
+api/
+src/server/mongoBackend.ts
