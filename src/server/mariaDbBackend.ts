@@ -113,7 +113,7 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
 }
 
 export async function readSipupukSnapshot(user?: {
-  role?: string; assignedKabupaten?: string[]; permissions?: Record<string, boolean>;
+  role?: string; assignedKabupaten?: string[]; assignedKecamatan?: string[]; permissions?: Record<string, boolean>;
 }): Promise<Record<string, unknown>> {
   const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
     'SELECT * FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
@@ -136,11 +136,11 @@ export async function readSipupukSnapshot(user?: {
   let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
   let wilayahList = JSON.parse(row.wilayah_json);
   if (!globalAccess) {
-    petani = petani.filter(item => permitted(item.kabupaten));
-    desa = desa.filter(item => permitted(item.namaKabupaten));
-    kartuTani = kartuTani.filter(item => permitted(item.kabupaten));
-    ipubers = ipubers.filter(item => permitted(item.kabupaten));
-    wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten));
+    petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
+    desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
+    kartuTani = kartuTani.filter(item => permitted(item.kabupaten, item.kecamatan));
+    ipubers = ipubers.filter(item => permitted(item.kabupaten, item.kecamatan));
+    wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten, item.namaKecamatan || item.kecamatan));
   }
   if (user?.permissions?.canViewByNameNik === false) {
     petani = petani.map(item => ({ ...item, ktp: '' }));
