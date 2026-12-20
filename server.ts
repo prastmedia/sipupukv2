@@ -9,9 +9,15 @@ import {
   finalizeSnapshotPush,
   commitSnapshot,
 } from './src/server/mariaDbBackend.ts';
+import {
+  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin,
+  loginSipupuk, currentSipupukUser, logoutSipupuk,
+  listSipupukUsers, saveSipupukUser, deleteSipupukUser,
+} from './src/server/authBackend.ts';
 
 async function startServer() {
   await initializeSipupukSchema();
+  await initializeSipupukAuth();
   await pingMariaDb();
 
   const app = express();
@@ -30,7 +36,31 @@ async function startServer() {
     }
   });
 
-  app.get('/api/single-db/checksum', async (_req: Request, res: Response) => {
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    try { await loginSipupuk(req, res); }
+    catch (error) { console.error('[SIPUPUK] Login gagal:', error); res.status(503).json({ error: 'Autentikasi sementara tidak tersedia.' }); }
+  });
+  app.get('/api/auth/me', requireSipupukUser, currentSipupukUser);
+  app.post('/api/auth/logout', requireSipupukUser, async (req: Request, res: Response) => {
+    try { await logoutSipupuk(req, res); }
+    catch { res.status(503).json({ error: 'Gagal mengakhiri sesi.' }); }
+  });
+
+  app.get('/api/users', requireSipupukUser, requireSipupukAdmin, listSipupukUsers);
+  app.post('/api/users', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+    try { await saveSipupukUser(req, res); }
+    catch (error) { console.error('[SIPUPUK] Simpan pengguna gagal:', error); res.status(400).json({ error: 'Gagal menyimpan pengguna. Pastikan username belum digunakan.' }); }
+  });
+  app.put('/api/users/:id', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+    try { await saveSipupukUser(req, res); }
+    catch (error) { console.error('[SIPUPUK] Perbarui pengguna gagal:', error); res.status(400).json({ error: 'Gagal memperbarui pengguna.' }); }
+  });
+  app.delete('/api/users/:id', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+    try { await deleteSipupukUser(req, res); }
+    catch { res.status(503).json({ error: 'Gagal menghapus pengguna.' }); }
+  });
+
+  app.get('/api/single-db/checksum', requireSipupukUser, async (_req: Request, res: Response) => {
     try {
       const snap = await readSipupukSnapshot();
       res.setHeader('Cache-Control', 'no-store');
@@ -41,7 +71,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/single-db', async (_req: Request, res: Response) => {
+  app.get('/api/single-db', requireSipupukUser, async (_req: Request, res: Response) => {
     try {
       const snap = await readSipupukSnapshot();
       res.setHeader('Cache-Control', 'no-store');
@@ -52,7 +82,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-init', async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-init', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try {
       await startSnapshotPush(req.body);
       res.json({ ok: true, pushId: String(req.body.pushId) });
@@ -61,7 +91,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-chunk', async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-chunk', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try {
       const receivedChunks = await saveSnapshotChunk(req.body);
       res.json({ ok: true, receivedChunks, totalChunks: Number(req.body.totalChunks) || receivedChunks });
@@ -70,7 +100,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-finalize', async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-finalize', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try {
       const result = await finalizeSnapshotPush(req.body);
       res.json(result);
@@ -80,7 +110,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/commit', async (req: Request, res: Response) => {
+  app.post('/api/single-db/commit', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try {
       const result = await commitSnapshot(req.body);
       res.json(result);
