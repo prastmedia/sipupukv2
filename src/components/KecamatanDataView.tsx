@@ -509,6 +509,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
             farmers={kecamatanFarmers}
             records={kecamatanRecords}
             onSelectFarmer={onSelectFarmer}
+            kartuTaniRecords={kartuTaniRecords}
+            ipubersRecords={ipubersRecords}
           />
         </div>
       )}

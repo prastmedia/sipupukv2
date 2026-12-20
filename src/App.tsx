@@ -1758,6 +1758,8 @@ export default function App() {
               farmers={farmers}
               records={scopedRecords}
               onSelectFarmer={handleSelectFarmer}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
             />
           )}
 

@@ -127,12 +127,15 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         row.monthlyBreakdowns.find((m) => m.bulan === selectedBulan) ||
         row.monthlyBreakdowns[0];
       const mtOfMonth = mEntry.musimTanam;
-      const alok =
+      let alok =
         mtOfMonth === 'MT1'
           ? row.alokasiMT1
           : mtOfMonth === 'MT2'
           ? row.alokasiMT2
           : row.alokasiMT3;
+      if (row.isNonErdkkNewKiosWithSisa && alok.total === 0 && row.alokasiTahunan.total > 0 && (mEntry.tebus.total > 0 || (mtOfMonth === 'MT3' && row.alokasiMT3.total > 0))) {
+        alok = row.alokasiTahunan;
+      }
       const kt = mEntry.kt;
       const ip = mEntry.ip;
       const tebus = mEntry.tebus;
@@ -173,7 +176,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       };
     }
 
-    const alok =
+    let alok =
       selectedMT === 'MT1'
         ? row.alokasiMT1
         : selectedMT === 'MT2'
@@ -181,6 +184,15 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         : selectedMT === 'MT3'
         ? row.alokasiMT3
         : row.alokasiTahunan;
+    if (row.isNonErdkkNewKiosWithSisa && selectedMT !== 'all' && alok.total === 0 && row.alokasiTahunan.total > 0) {
+      if (
+        (selectedMT === 'MT1' && row.tebusMT1.total > 0) ||
+        (selectedMT === 'MT2' && row.tebusMT2.total > 0) ||
+        (selectedMT === 'MT3')
+      ) {
+        alok = row.alokasiTahunan;
+      }
+    }
     const kt =
       selectedMT === 'MT1'
         ? row.ktMT1

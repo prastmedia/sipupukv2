@@ -147,6 +147,9 @@ export interface FarmerMonitoringRow {
   firstTxBulanName?: string;
   isNonErdkkNewKiosWithSisa?: boolean;
   transferredFromKiosName?: string;
+  luasLahanMT1: number;
+  luasLahanMT2: number;
+  luasLahanMT3: number;
   kodeDesa: string; // Kode Desa resmi
   namaDesa: string; // Nama Desa (hasil lookup dari Kode Desa)
   poktanKey: string; // Composite key poktan
@@ -359,6 +362,7 @@ interface CompositeIdentityBucket {
   firstTxBulanName?: string;
   isNonErdkkNewKiosWithSisa?: boolean;
   transferredFromKiosName?: string;
+  sisaAtTx?: FertilizerBreakdown;
   luasLahanMT1: number;
   luasLahanMT2: number;
   luasLahanMT3: number;
@@ -402,6 +406,20 @@ export function computeKecamatanMonitoringData(
     records && records.length > 0
       ? records
       : farmers.flatMap((f) => f.records || []);
+
+  // Global index of all e-RDKK records by clean NIK across all sourceRecords
+  const erdkkRecordsByNik = new Map<string, PetaniRecord[]>();
+  for (let i = 0; i < sourceRecords.length; i++) {
+    const r = sourceRecords[i];
+    const n = cleanNikFast(r.ktp);
+    if (!n) continue;
+    let list = erdkkRecordsByNik.get(n);
+    if (!list) {
+      list = [];
+      erdkkRecordsByNik.set(n, list);
+    }
+    list.push(r);
+  }
 
   // Map of Composite Identity Key ("NIK::KiosKey::KecKey") -> Bucket
   const identityMap = new Map<string, CompositeIdentityBucket>();
@@ -831,125 +849,211 @@ export function computeKecamatanMonitoringData(
       (b) => !b.isRegisteredInErdkk && (b.ktTransactions.length > 0 || b.ipTransactions.length > 0)
     );
 
-    if (regBuckets.length > 0 && nonRegBuckets.length > 0) {
+    if (nonRegBuckets.length > 0) {
       let regAlokMT1 = createEmptyBreakdown();
       let regAlokMT2 = createEmptyBreakdown();
       let regAlokMT3 = createEmptyBreakdown();
-      for (const rb of regBuckets) {
-        regAlokMT1 = sumBreakdowns(regAlokMT1, rb.alokasiMT1);
-        regAlokMT2 = sumBreakdowns(regAlokMT2, rb.alokasiMT2);
-        regAlokMT3 = sumBreakdowns(regAlokMT3, rb.alokasiMT3);
+      let regKiosNames = '';
+      let refErdkkRecord: PetaniRecord | undefined;
+
+      if (regBuckets.length > 0) {
+        for (const rb of regBuckets) {
+          regAlokMT1 = sumBreakdowns(regAlokMT1, rb.alokasiMT1);
+          regAlokMT2 = sumBreakdowns(regAlokMT2, rb.alokasiMT2);
+          regAlokMT3 = sumBreakdowns(regAlokMT3, rb.alokasiMT3);
+        }
+        regKiosNames = regBuckets.map((rb) => rb.namaKios).join(', ');
+      } else {
+        // Fallback ke data e-RDKK master jika petani terdaftar di kecamatan/kios lain
+        const globalErdkk = erdkkRecordsByNik.get(nik) || [];
+        if (globalErdkk.length > 0) {
+          refErdkkRecord = globalErdkk[0];
+          const kNames = new Set<string>();
+          for (const gr of globalErdkk) {
+            regAlokMT1.urea += Number(gr.pupukUreaMT1) || 0;
+            regAlokMT1.npk += Number(gr.pupukNpkMT1) || 0;
+            regAlokMT1.za += Number(gr.pupukZaMT1) || 0;
+            regAlokMT1.sp36 += Number(gr.pupukSp36MT1) || 0;
+            regAlokMT1.organik += Number(gr.pupukOrganikMT1) || 0;
+            regAlokMT1.organikCair += Number(gr.pupukOrganikCairMT1) || 0;
+            regAlokMT1.npkFormula += Number(gr.pupukNpkFormulaMT1) || 0;
+
+            regAlokMT2.urea += Number(gr.pupukUreaMT2) || 0;
+            regAlokMT2.npk += Number(gr.pupukNpkMT2) || 0;
+            regAlokMT2.za += Number(gr.pupukZaMT2) || 0;
+            regAlokMT2.sp36 += Number(gr.pupukSp36MT2) || 0;
+            regAlokMT2.organik += Number(gr.pupukOrganikMT2) || 0;
+            regAlokMT2.organikCair += Number(gr.pupukOrganikCairMT2) || 0;
+            regAlokMT2.npkFormula += Number(gr.pupukNpkFormulaMT2) || 0;
+
+            regAlokMT3.urea += Number(gr.pupukUreaMT3) || 0;
+            regAlokMT3.npk += Number(gr.pupukNpkMT3) || 0;
+            regAlokMT3.za += Number(gr.pupukZaMT3) || 0;
+            regAlokMT3.sp36 += Number(gr.pupukSp36MT3) || 0;
+            regAlokMT3.organik += Number(gr.pupukOrganikMT3) || 0;
+            regAlokMT3.organikCair += Number(gr.pupukOrganikCairMT3) || 0;
+            regAlokMT3.npkFormula += Number(gr.pupukNpkFormulaMT3) || 0;
+
+            const kn = gr.namaKios || resolveKiosName(gr.kodeKios, gr.namaKios);
+            if (kn && kn !== '-') kNames.add(kn);
+          }
+          regKiosNames = Array.from(kNames).join(', ');
+        }
       }
+
       finalizeBreakdownTotal(regAlokMT1);
       finalizeBreakdownTotal(regAlokMT2);
       finalizeBreakdownTotal(regAlokMT3);
       const regAlokTahunan = sumBreakdowns(sumBreakdowns(regAlokMT1, regAlokMT2), regAlokMT3);
-      const regKiosNames = regBuckets.map((rb) => rb.namaKios).join(', ');
 
-      for (const nrb of nonRegBuckets) {
-        let firstTxMonthIdx = 11;
-        for (let m = 0; m < BULAN_LIST.length; m++) {
-          const bln = BULAN_LIST[m];
-          const mEntry = nrb.monthlyMap.get(bln);
-          if (mEntry && (mEntry.ktTxCount > 0 || mEntry.ipTxCount > 0)) {
-            firstTxMonthIdx = m;
-            break;
-          }
-        }
-
-        let priorTebus = createEmptyBreakdown();
-        for (const rb of regBuckets) {
-          for (let m = 0; m < firstTxMonthIdx; m++) {
+      if (regAlokTahunan.total > 0) {
+        for (const nrb of nonRegBuckets) {
+          let firstTxMonthIdx = 11;
+          for (let m = 0; m < BULAN_LIST.length; m++) {
             const bln = BULAN_LIST[m];
-            const mEntry = rb.monthlyMap.get(bln);
-            if (mEntry) {
-              finalizeBreakdownTotal(mEntry.kt);
-              finalizeBreakdownTotal(mEntry.ip);
-              mEntry.tebus = sumBreakdowns(mEntry.kt, mEntry.ip);
-              finalizeBreakdownTotal(mEntry.tebus);
-              priorTebus = sumBreakdowns(priorTebus, mEntry.tebus);
+            const mEntry = nrb.monthlyMap.get(bln);
+            if (mEntry && (mEntry.ktTxCount > 0 || mEntry.ipTxCount > 0)) {
+              firstTxMonthIdx = m;
+              break;
             }
           }
-        }
-        finalizeBreakdownTotal(priorTebus);
 
-        const sisaAtTxRaw = diffBreakdowns(regAlokTahunan, priorTebus);
-        const sisaAtTx: FertilizerBreakdown = {
-          urea: Math.max(0, sisaAtTxRaw.urea),
-          npk: Math.max(0, sisaAtTxRaw.npk),
-          za: Math.max(0, sisaAtTxRaw.za),
-          sp36: Math.max(0, sisaAtTxRaw.sp36),
-          organik: Math.max(0, sisaAtTxRaw.organik),
-          organikCair: Math.max(0, sisaAtTxRaw.organikCair),
-          npkFormula: Math.max(0, sisaAtTxRaw.npkFormula),
-          total: 0,
-        };
-        finalizeBreakdownTotal(sisaAtTx);
+          let priorTebus = createEmptyBreakdown();
+          if (regBuckets.length > 0) {
+            for (const rb of regBuckets) {
+              for (const kt of rb.ktTransactions) {
+                priorTebus.urea += Number(kt.urea) || 0;
+                priorTebus.npk += Number(kt.npk) || 0;
+                priorTebus.za += Number(kt.za) || 0;
+                priorTebus.sp36 += Number(kt.sp36) || 0;
+                priorTebus.organik += Number(kt.organik) || 0;
+                priorTebus.organikCair += Number(kt.organikCair) || 0;
+                priorTebus.npkFormula += Number(kt.npkFormula) || 0;
+              }
+              for (const ip of rb.ipTransactions) {
+                priorTebus.urea += Number(ip.urea) || 0;
+                priorTebus.npk += Number(ip.npk) || 0;
+                priorTebus.za += Number(ip.za) || 0;
+                priorTebus.sp36 += Number(ip.sp36) || 0;
+                priorTebus.organik += Number(ip.organik) || 0;
+                priorTebus.organikCair += Number(ip.organikCair) || 0;
+                priorTebus.npkFormula += Number(ip.npkFormula) || 0;
+              }
+            }
+          } else {
+            // Hitung transaksi di kios sebelumnya dari riwayat transaksi petani
+            for (let i = 0; i < kartuTaniRecords.length; i++) {
+              const kt = kartuTaniRecords[i];
+              if (cleanNikFast(kt.nik) === nik) {
+                const kKey = getKiosIdentityKey(undefined, kt.namaKios);
+                if (kKey !== nrb.kiosKey) {
+                  priorTebus.urea += Number(kt.urea) || 0;
+                  priorTebus.npk += Number(kt.npk) || 0;
+                  priorTebus.za += Number(kt.za) || 0;
+                  priorTebus.sp36 += Number(kt.sp36) || 0;
+                  priorTebus.organik += Number(kt.organik) || 0;
+                  priorTebus.organikCair += Number(kt.organikCair) || 0;
+                  priorTebus.npkFormula += Number(kt.npkFormula) || 0;
+                }
+              }
+            }
+            for (let i = 0; i < ipubersRecords.length; i++) {
+              const ip = ipubersRecords[i];
+              if (cleanNikFast(ip.nik) === nik) {
+                const kKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
+                if (kKey !== nrb.kiosKey) {
+                  priorTebus.urea += Number(ip.urea) || 0;
+                  priorTebus.npk += Number(ip.npk) || 0;
+                  priorTebus.za += Number(ip.za) || 0;
+                  priorTebus.sp36 += Number(ip.sp36) || 0;
+                  priorTebus.organik += Number(ip.organik) || 0;
+                  priorTebus.organikCair += Number(ip.organikCair) || 0;
+                  priorTebus.npkFormula += Number(ip.npkFormula) || 0;
+                }
+              }
+            }
+          }
+          finalizeBreakdownTotal(priorTebus);
 
-        nrb.firstTxBulanName = BULAN_LIST[firstTxMonthIdx] || 'Oktober';
-        nrb.isNonErdkkNewKiosWithSisa = true;
-        nrb.transferredFromKiosName = regKiosNames;
-
-        if (firstTxMonthIdx >= 8) {
-          nrb.alokasiMT3 = sisaAtTx;
-          nrb.alokasiMT1 = createEmptyBreakdown();
-          nrb.alokasiMT2 = createEmptyBreakdown();
-        } else if (firstTxMonthIdx >= 4) {
-          nrb.alokasiMT2 = sisaAtTx;
-          nrb.alokasiMT1 = createEmptyBreakdown();
-          nrb.alokasiMT3 = createEmptyBreakdown();
-        } else {
-          nrb.alokasiMT1 = sisaAtTx;
-          nrb.alokasiMT2 = createEmptyBreakdown();
-          nrb.alokasiMT3 = createEmptyBreakdown();
-        }
-
-        // Rincian Poktan untuk Pengecer Baru
-        const refBucket = regBuckets[0];
-        const primaryPoktan = nrb.primaryNamaPoktan && nrb.primaryNamaPoktan !== 'Tanpa Poktan'
-          ? nrb.primaryNamaPoktan
-          : refBucket?.primaryNamaPoktan || 'Tanpa Poktan';
-        const primaryKodeDesa = nrb.primaryKodeDesa && nrb.primaryKodeDesa !== '-'
-          ? nrb.primaryKodeDesa
-          : refBucket?.primaryKodeDesa || '-';
-        const primaryNamaDesa = nrb.primaryNamaDesa && nrb.primaryNamaDesa !== '-'
-          ? nrb.primaryNamaDesa
-          : refBucket?.primaryNamaDesa || '-';
-        const desaLabel = primaryNamaDesa !== '-'
-          ? primaryKodeDesa !== '-' ? `${primaryNamaDesa} (${primaryKodeDesa})` : primaryNamaDesa
-          : primaryKodeDesa;
-
-        nrb.primaryNamaPoktan = primaryPoktan;
-        nrb.primaryKodeDesa = primaryKodeDesa;
-        nrb.primaryNamaDesa = primaryNamaDesa;
-        nrb.poktanSet.add(primaryPoktan);
-        if (primaryNamaDesa !== '-') nrb.desaSet.add(primaryNamaDesa);
-        if (primaryKodeDesa !== '-') nrb.kodeDesaSet.add(primaryKodeDesa);
-
-        let pDetail = nrb.poktanDetailsMap.get(primaryPoktan);
-        if (!pDetail) {
-          pDetail = {
-            namaPoktan: primaryPoktan,
-            kodeDesa: primaryKodeDesa,
-            namaDesa: primaryNamaDesa,
-            desa: desaLabel,
-            gapoktan: Array.from(nrb.gapoktanSet).join(', ') || (refBucket ? Array.from(refBucket.gapoktanSet).join(', ') : '-'),
-            komoditasList: Array.from(nrb.komoditasSet).length > 0 ? Array.from(nrb.komoditasSet) : (refBucket ? Array.from(refBucket.komoditasSet) : []),
-            luasLahanMT1: 0,
-            luasLahanMT2: 0,
-            luasLahanMT3: 0,
-            alokasiMT1: { ...nrb.alokasiMT1 },
-            alokasiMT2: { ...nrb.alokasiMT2 },
-            alokasiMT3: { ...nrb.alokasiMT3 },
-            alokasiTahunan: { ...sisaAtTx },
-            erdkkRecordCount: 0,
+          const sisaAtTxRaw = diffBreakdowns(regAlokTahunan, priorTebus);
+          const sisaAtTx: FertilizerBreakdown = {
+            urea: Math.max(0, sisaAtTxRaw.urea),
+            npk: Math.max(0, sisaAtTxRaw.npk),
+            za: Math.max(0, sisaAtTxRaw.za),
+            sp36: Math.max(0, sisaAtTxRaw.sp36),
+            organik: Math.max(0, sisaAtTxRaw.organik),
+            organikCair: Math.max(0, sisaAtTxRaw.organikCair),
+            npkFormula: Math.max(0, sisaAtTxRaw.npkFormula),
+            total: 0,
           };
-          nrb.poktanDetailsMap.set(primaryPoktan, pDetail);
-        } else {
-          pDetail.alokasiMT1 = { ...nrb.alokasiMT1 };
-          pDetail.alokasiMT2 = { ...nrb.alokasiMT2 };
-          pDetail.alokasiMT3 = { ...nrb.alokasiMT3 };
-          pDetail.alokasiTahunan = { ...sisaAtTx };
+          finalizeBreakdownTotal(sisaAtTx);
+
+          nrb.firstTxBulanName = BULAN_LIST[firstTxMonthIdx] || 'Oktober';
+          nrb.isNonErdkkNewKiosWithSisa = true;
+          nrb.transferredFromKiosName = regKiosNames || 'Pengecer Sebelumnya';
+          nrb.sisaAtTx = sisaAtTx;
+
+          if (firstTxMonthIdx >= 8) {
+            nrb.alokasiMT3 = { ...sisaAtTx };
+            nrb.alokasiMT1 = createEmptyBreakdown();
+            nrb.alokasiMT2 = createEmptyBreakdown();
+          } else if (firstTxMonthIdx >= 4) {
+            nrb.alokasiMT2 = { ...sisaAtTx };
+            nrb.alokasiMT3 = { ...sisaAtTx };
+            nrb.alokasiMT1 = createEmptyBreakdown();
+          } else {
+            nrb.alokasiMT1 = { ...sisaAtTx };
+            nrb.alokasiMT2 = { ...sisaAtTx };
+            nrb.alokasiMT3 = { ...sisaAtTx };
+          }
+
+          // Rincian Poktan & Desa untuk Pengecer Baru
+          const refBucket = regBuckets[0];
+          const primaryPoktan = (nrb.primaryNamaPoktan && nrb.primaryNamaPoktan !== 'Tanpa Poktan'
+            ? nrb.primaryNamaPoktan
+            : refBucket?.primaryNamaPoktan || refErdkkRecord?.namaPoktan || 'Tanpa Poktan').trim();
+          const primaryKodeDesa = (nrb.primaryKodeDesa && nrb.primaryKodeDesa !== '-'
+            ? nrb.primaryKodeDesa
+            : refBucket?.primaryKodeDesa || refErdkkRecord?.kodeDesa || '-').trim();
+          const primaryNamaDesa = (nrb.primaryNamaDesa && nrb.primaryNamaDesa !== '-'
+            ? nrb.primaryNamaDesa
+            : refBucket?.primaryNamaDesa || (refErdkkRecord?.kodeDesa ? getResolvedNamaDesa(refErdkkRecord.kodeDesa, '') : '-')).trim();
+          const desaLabel = primaryNamaDesa !== '-'
+            ? primaryKodeDesa !== '-' ? `${primaryNamaDesa} (${primaryKodeDesa})` : primaryNamaDesa
+            : primaryKodeDesa;
+
+          nrb.primaryNamaPoktan = primaryPoktan;
+          nrb.primaryKodeDesa = primaryKodeDesa;
+          nrb.primaryNamaDesa = primaryNamaDesa;
+          nrb.poktanSet.add(primaryPoktan);
+          if (primaryNamaDesa !== '-') nrb.desaSet.add(primaryNamaDesa);
+          if (primaryKodeDesa !== '-') nrb.kodeDesaSet.add(primaryKodeDesa);
+
+          let pDetail = nrb.poktanDetailsMap.get(primaryPoktan);
+          if (!pDetail) {
+            pDetail = {
+              namaPoktan: primaryPoktan,
+              kodeDesa: primaryKodeDesa,
+              namaDesa: primaryNamaDesa,
+              desa: desaLabel,
+              gapoktan: Array.from(nrb.gapoktanSet).join(', ') || (refBucket ? Array.from(refBucket.gapoktanSet).join(', ') : refErdkkRecord?.gapoktan || '-'),
+              komoditasList: Array.from(nrb.komoditasSet).length > 0 ? Array.from(nrb.komoditasSet) : (refBucket ? Array.from(refBucket.komoditasSet) : []),
+              luasLahanMT1: 0,
+              luasLahanMT2: 0,
+              luasLahanMT3: 0,
+              alokasiMT1: { ...nrb.alokasiMT1 },
+              alokasiMT2: { ...nrb.alokasiMT2 },
+              alokasiMT3: { ...nrb.alokasiMT3 },
+              alokasiTahunan: { ...sisaAtTx },
+              erdkkRecordCount: 0,
+            };
+            nrb.poktanDetailsMap.set(primaryPoktan, pDetail);
+          } else {
+            pDetail.alokasiMT1 = { ...nrb.alokasiMT1 };
+            pDetail.alokasiMT2 = { ...nrb.alokasiMT2 };
+            pDetail.alokasiMT3 = { ...nrb.alokasiMT3 };
+            pDetail.alokasiTahunan = { ...sisaAtTx };
+          }
         }
       }
     }
@@ -962,10 +1066,9 @@ export function computeKecamatanMonitoringData(
     finalizeBreakdownTotal(b.alokasiMT1);
     finalizeBreakdownTotal(b.alokasiMT2);
     finalizeBreakdownTotal(b.alokasiMT3);
-    const alokasiTahunan = sumBreakdowns(
-      sumBreakdowns(b.alokasiMT1, b.alokasiMT2),
-      b.alokasiMT3
-    );
+    const alokasiTahunan = b.isNonErdkkNewKiosWithSisa && b.sisaAtTx
+      ? { ...b.sisaAtTx }
+      : sumBreakdowns(sumBreakdowns(b.alokasiMT1, b.alokasiMT2), b.alokasiMT3);
 
     // Finalisasi rincian alokasi per Poktan
     const poktanDetails: PoktanDetailBreakdown[] = [];
@@ -973,7 +1076,9 @@ export function computeKecamatanMonitoringData(
       finalizeBreakdownTotal(p.alokasiMT1);
       finalizeBreakdownTotal(p.alokasiMT2);
       finalizeBreakdownTotal(p.alokasiMT3);
-      p.alokasiTahunan = sumBreakdowns(sumBreakdowns(p.alokasiMT1, p.alokasiMT2), p.alokasiMT3);
+      p.alokasiTahunan = b.isNonErdkkNewKiosWithSisa && b.sisaAtTx
+        ? { ...b.sisaAtTx }
+        : sumBreakdowns(sumBreakdowns(p.alokasiMT1, p.alokasiMT2), p.alokasiMT3);
       poktanDetails.push(p);
     }
     poktanDetails.sort((a, b) => a.namaPoktan.localeCompare(b.namaPoktan));
@@ -1156,6 +1261,9 @@ export function computeKecamatanMonitoringData(
       firstTxBulanName: b.firstTxBulanName,
       isNonErdkkNewKiosWithSisa: b.isNonErdkkNewKiosWithSisa,
       transferredFromKiosName: b.transferredFromKiosName,
+      luasLahanMT1: b.luasLahanMT1,
+      luasLahanMT2: b.luasLahanMT2,
+      luasLahanMT3: b.luasLahanMT3,
       kodeDesa: kodeDesaJoined,
       namaDesa: desaJoined,
       desa: desaJoined,
