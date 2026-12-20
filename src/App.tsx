@@ -32,6 +32,7 @@ import {
   saveUsersToDB,
   loadUsersFromDB,
   loadSingleDatabaseFromDB,
+  saveSingleDatabaseToDB,
   purgeLegacyLocalCaches,
   getPendingMongoPushCount,
   getLocalDatabaseChecksum,
@@ -1553,9 +1554,10 @@ export default function App() {
   };
 
   // Authentication handlers
-  const handleLoginSuccess = (user: UserAccount) => {
+  const handleLoginSuccess = async (user: UserAccount) => {
     const safeUser = { ...user, password: '' };
-    // Never carry legacy browser data into a new CasaOS login; MariaDB is authoritative.
+    // Clear legacy browser/IndexedDB snapshots before granting access to the new session.
+    setDatabaseClearedFlag(true);
     saveStoredMasterRecords([]);
     setRecords([]);
     saveStoredWilayahList([]);
@@ -1566,6 +1568,10 @@ export default function App() {
     setKartuTaniRecords([]);
     saveStoredTransaksiIpubers([], false);
     setIpubersRecords([]);
+    await saveSingleDatabaseToDB({
+      records: [], wilayahList: [], desaList: [], kartuTaniRecords: [],
+      ipubersRecords: [], usersList: [], deletedUsernames: [], isCleared: true,
+    });
     setCurrentUser(safeUser);
     setStoredSession(safeUser);
     fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
