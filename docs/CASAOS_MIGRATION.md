@@ -17,7 +17,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - Express connects to MariaDB using `mysql2/promise`; the production server no longer imports the MongoDB backend.
 - Startup fails if the DB configuration is missing, the database name is not exactly `sipupukv2`, or MariaDB cannot be reached.
 - The server creates only SIPUPUK-prefixed tables in `sipupukv2`: `sipupuk_app_state`, `sipupuk_petani_records`, `sipupuk_desa_records`, `sipupuk_kartu_tani_records`, `sipupuk_ipubers_records`, `sipupuk_wilayah_records`, `sipupuk_push_sessions`, `sipupuk_push_chunks`, `sipupuk_users`, and `sipupuk_sessions`.
-- Database schema v5 stores petani, desa, Kartu Tani, i-Pubers, and wilayah as separate InnoDB tables with row ordering, preserved JSON fields, and indexes for region, record ID, and display name. The API still assembles the existing compact v4-compatible payload so the frontend can continue using its current data contract. A compressed snapshot mirror is retained temporarily for backward compatibility and recovery while this schema is validated.
+- Database schema v5 stores petani, desa, Kartu Tani, i-Pubers, and wilayah as separate InnoDB tables with row ordering, preserved JSON fields, and indexes for region, record ID, and display name. The API still assembles the existing compact v4-compatible payload so the frontend can continue using its current data contract. A compressed snapshot mirror is retained temporarily for backward compatibility and recovery.
 - User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes. New non-Super Admin accounts default to `Klt1234`; passwords require at least 6 characters with uppercase, lowercase, and numeric characters. Change the shared default after first login.
 - Login uses a random HttpOnly session cookie. Sessions expire after eight hours and are stored as token hashes in MariaDB.
 - The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied. Its username and password are set privately by the owner; Super Admin accounts cannot be created from the regular user-management form.
@@ -29,7 +29,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 
 ## Remaining validation before production
 
-**Do not expose this container publicly or use it with real personal data until the remaining target-environment and application tests below have passed.** GitHub Actions run #50643015691 passed on 20 December 2026: production dependency audit (0 vulnerabilities), frontend build, server bundle validation, isolated MariaDB 11 startup, database health, bootstrap Super Admin login, session-cookie validation, Super Admin authorization, snapshot write/read, regional filtering, NIK masking, unauthorized API rejection, and Docker image build. This verifies the pre-v5 schema in CI, not the actual CasaOS MariaDB instance. Schema v5 relational-table changes are being validated by subsequent runs. The UI also retains some legacy local-cache and manual snapshot-push workflow: edits on a browser are staged locally until a Super Admin pushes the unified snapshot. This behavior must be tested across multiple accounts/devices, including regional filtering and permissions.
+**Do not expose this container publicly or use it with real personal data until the remaining target-environment and application tests below have passed.** GitHub Actions run #50643889696 passed on 20 December 2026 for commit `ad147b428a543e2325cc62523f3bb1ee9811f5f4`: production dependency audit, frontend build, server bundle validation, isolated MariaDB 11 startup, schema v5 relational-table assertions and indexes, bootstrap Super Admin login, session-cookie validation, Super Admin authorization, snapshot write/read, regional filtering, NIK masking, unauthorized API rejection, and Docker image build. This is CI validation against an isolated MariaDB service, not a test against the owner's actual CasaOS MariaDB container/network. The UI also retains some legacy local-cache and manual snapshot-push workflow: edits on a browser are staged locally until a Super Admin pushes the unified snapshot. This behavior must be tested across multiple accounts/devices, including regional filtering and permissions.
 
 Required tests:
 1. First-admin bootstrap and login; no default client passwords remain.
@@ -45,15 +45,15 @@ Required tests:
 ## Deployment files
 
 - `Dockerfile`: multi-stage Node 22 image.
-- `docker-compose.yml`: one application container only; it does not define or modify MariaDB.
-- `.env.example`: placeholder environment variables. Copy to `.env` on the host and set actual secrets there; never commit `.env`.
+- `docker-compose.yml`: one application container only; it does not define or modify MariaDB. It is prepared for Portainer Stack environment variables, so no `.env` file needs to be committed to GitHub.
+- `.env.example`: reference list of required and optional environment variables. Enter the real values privately in Portainer's Stack environment variables.
 - `.dockerignore`: excludes local secrets, build output, local data, and bundled legacy database snapshots.
 
 The Compose file expects the existing Docker network to be named `prastmedia_db_network`, with the MariaDB container resolvable as `mariadb`. If the actual network name differs, adjust only the Compose external network name after checking Portainer/CasaOS.
 
 ## Host environment
 
-Copy `.env.example` to `.env` on the deployment host and configure:
+When creating the SIPUPUK Stack in Portainer, open the Environment variables section and enter these values privately (do not commit secrets to GitHub):
 
 - `DB_HOST=mariadb`
 - `DB_PORT=3306`
@@ -74,7 +74,7 @@ The app listens on container port `3000`, mapped to host port `3000`. Cloudflare
 ## Validation plan before deployment
 
 1. Confirm the external Docker network name and MariaDB service DNS name in Portainer.
-2. **Passed on the prior schema:** CI build, production dependency audit, isolated MariaDB integration test, and Docker image build. The new v5 relational-table schema must pass its own CI run before deployment.
+2. **Passed:** CI build, production dependency audit, schema v5 relational-table integration tests, and Docker image build (run #50643889696). The actual CasaOS network/database and full application workflows still require owner-supervised staging tests.
 3. Deploy only the SIPUPUK app container against the empty `sipupukv2` database.
 4. Run the full authentication, authorization, module, multi-user, and persistence tests above.
 5. Have the owner review this branch. The owner will perform any merge into `main` manually.
