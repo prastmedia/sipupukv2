@@ -498,7 +498,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
                       <td className="p-3.5 font-mono text-slate-700">
                         <span className="bg-slate-100 px-2 py-1 rounded border border-slate-200 text-[11px]">
-                          {user.password}
+                          {user.password ? '••••••••' : 'Hash disimpan di server'}
                         </span>
                       </td>
 
