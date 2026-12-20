@@ -17,8 +17,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
-  authenticateUser,
-  getStoredUsers,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
 } from '../utils/auth';
@@ -129,7 +127,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? customKabupatenInput.trim()
       : effectiveSelectedKabupaten;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -139,15 +137,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     setIsLoading(true);
-    const res = authenticateUser(username, password, activeKabupatenTarget);
-    setIsLoading(false);
-
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    } else {
-      setErrorMsg(
-        res.error || 'Autentikasi gagal. Periksa kembali kabupaten, username, dan password Anda.'
-      );
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username, password, selectedKabupaten: activeKabupatenTarget }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.user) {
+        throw new Error(result.error || 'Autentikasi gagal. Periksa username dan password.');
+      }
+      setPassword('');
+      onLoginSuccess({ ...result.user, password: '' });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Layanan login tidak tersedia.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -215,12 +221,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 )}
                 <span className="truncate">
                   {isSyncing
-                    ? 'Sinkronisasi cepat MongoDB Single Database sedang berjalan...'
-                    : `MongoDB Single Database Aktif & Sinkron (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
+                    ? 'Menghubungkan ke database SIPUPUK...'
+                    : `MariaDB SIPUPUK Aktif (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
                 </span>
               </div>
               <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
-                MongoDB v4
+                MariaDB
               </span>
             </div>
 
@@ -436,7 +442,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Sistem Informasi Penyaluran Pupuk Bersubsidi & e-RDKK
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/85 mt-2 leading-relaxed">
-                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MongoDB Atlas (Terkompresi GZIP) &amp; Local Storage</strong>.
+                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MariaDB Atlas (Terkompresi GZIP) &amp; Local Storage</strong>.
               </p>
             </div>
 
