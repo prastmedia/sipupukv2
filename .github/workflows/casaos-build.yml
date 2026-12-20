@@ -20,5 +20,7 @@ jobs:
         run: npm install
       - name: Build frontend
         run: npm run build
+      - name: Validate server TypeScript bundle
+        run: npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sipupuk-server.js
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
