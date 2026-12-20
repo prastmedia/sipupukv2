@@ -29,7 +29,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 
 ## Remaining validation before production
 
-**Do not expose this container publicly or use it with real personal data until the branch has passed the complete tests below.** Server-side login and region filtering are now implemented, but this work still needs integration testing against the actual CasaOS MariaDB instance. The UI also retains some legacy local-cache and manual snapshot-push workflow: edits on a browser are staged locally until a Super Admin pushes the unified snapshot. This behavior must be tested across multiple accounts/devices, including regional filtering and permissions.
+**Do not expose this container publicly or use it with real personal data until the remaining target-environment and application tests below have passed.** GitHub Actions run #75 passed on 20 December 2026: production dependency audit (0 vulnerabilities), frontend build, server bundle validation, isolated MariaDB 11 startup, database health, bootstrap Super Admin login, session-cookie validation, Super Admin authorization, and Docker image build. This verifies the CI environment, not the actual CasaOS MariaDB instance. The UI also retains some legacy local-cache and manual snapshot-push workflow: edits on a browser are staged locally until a Super Admin pushes the unified snapshot. This behavior must be tested across multiple accounts/devices, including regional filtering and permissions.
 
 Required tests:
 1. First-admin bootstrap and login; no default client passwords remain.
@@ -38,8 +38,8 @@ Required tests:
 4. Confirm users only receive their assigned Kabupaten and NIK is withheld when permission is false.
 5. Verify all modules, imports/exports, transaction workflows, concurrent snapshot pushes, and restart persistence.
 6. Confirm no API path or SQL query touches `hrd` or `simpro`.
-7. Inspect npm audit findings and address applicable production dependency vulnerabilities.
-8. Verify the security-maintained `@keep-lts/xlsx` drop-in override and run npm audit. It preserves `.xls` and `.xlsx` parsing/export compatibility while back-porting fixes for the reported prototype-pollution and ReDoS advisories.
+7. **Passed in CI:** `npm audit --omit=dev --audit-level=high` reports 0 production vulnerabilities.
+8. **Passed in build/CI validation:** the security-maintained `@keep-lts/xlsx` package is installed and the app build succeeds. Confirm real `.xls` and `.xlsx` import/export behavior during CasaOS application testing.
 9. Have the owner review the branch before any merge or deployment.
 
 ## Deployment files
@@ -74,7 +74,7 @@ The app listens on container port `3000`, mapped to host port `3000`. Cloudflare
 ## Validation plan before deployment
 
 1. Confirm the external Docker network name and MariaDB service DNS name in Portainer.
-2. Finish CI checks and resolve any build, container, or dependency-audit issues.
+2. **Passed:** CI build, production dependency audit, isolated MariaDB integration test, and Docker image build. Re-run automatically after any subsequent branch changes.
 3. Deploy only the SIPUPUK app container against the empty `sipupukv2` database.
 4. Run the full authentication, authorization, module, multi-user, and persistence tests above.
 5. Have the owner review this branch. The owner will perform any merge into `main` manually.
