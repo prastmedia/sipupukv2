@@ -60,6 +60,7 @@ Copy `.env.example` to `.env` on the deployment host and configure:
 - `DB_NAME=sipupukv2` (must remain exactly this value)
 - `DB_USER=sipupuk_app`
 - `DB_PASSWORD`: the existing password for the SIPUPUK-scoped MariaDB user
+- Ensure `sipupuk_app` has `CREATE`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `INDEX`, and `REFERENCES` privileges on `sipupukv2` only. Do not grant global privileges or access to `hrd`/`simpro`.
 - `DB_CONNECTION_LIMIT=10`
 - `BOOTSTRAP_ADMIN_USERNAME`: choose the initial Super Admin username
 - `BOOTSTRAP_ADMIN_PASSWORD`: choose a unique random password of at least 14 characters
