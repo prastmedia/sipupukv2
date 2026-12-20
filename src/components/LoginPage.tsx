@@ -442,7 +442,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Sistem Informasi Penyaluran Pupuk Bersubsidi & e-RDKK
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/85 mt-2 leading-relaxed">
-                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MariaDB Atlas (Terkompresi GZIP) &amp; Local Storage</strong>.
+                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MariaDB di CasaOS (Terkompresi GZIP) &amp; Local Storage</strong>.
               </p>
             </div>
 
