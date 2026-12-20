@@ -159,10 +159,10 @@ export async function loginSipupuk(req: Request, res: Response): Promise<void> {
     res.status(401).json({ error: 'Username atau password salah, atau akun tidak aktif.' }); return;
   }
   const user = safeUser(row);
-  if (!canAccessKabupaten(user, selectedKabupaten)) {
-    res.status(403).json({ error: 'Akun ini tidak memiliki akses ke kabupaten yang dipilih.' }); return;
-  }
-  const activeKabupaten = isGlobal(user) ? selectedKabupaten : selectedKabupaten;
+  const activeKabupaten = isGlobal(user)
+    ? selectedKabupaten
+    : (canAccessKabupaten(user, selectedKabupaten) ? selectedKabupaten : (user.assignedKabupaten[0] || ''));
+  if (!activeKabupaten) { res.status(403).json({ error: 'Akun belum memiliki penugasan kabupaten.' }); return; }
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 60 * 60 * 1000);
   const db = getMariaDbPool();
