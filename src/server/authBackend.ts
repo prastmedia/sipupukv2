@@ -7,6 +7,7 @@ import { getMariaDbPool } from './mariaDbBackend.ts';
 
 const SESSION_COOKIE = 'sipupuk_session';
 const SESSION_TTL_HOURS = 8;
+const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
 
 type Role = 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
 type AppUser = {
@@ -153,14 +154,23 @@ export async function loginSipupuk(req: Request, res: Response): Promise<void> {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
   const selectedKabupaten = String(req.body?.selectedKabupaten || '').trim();
-  if (!username || !password || !selectedKabupaten) { res.status(400).json({ error: 'Wilayah, username, dan password wajib diisi.' }); return; }
+  if (!username || username.length > 80 || !password || password.length > 256 || !selectedKabupaten) { res.status(400).json({ error: 'Wilayah, username, dan password wajib diisi dengan format yang valid.' }); return; }
+  const attemptKey = `${req.socket.remoteAddress || 'unknown'}:${username.toLowerCase()}`;
+  const attempt = loginAttempts.get(attemptKey);
+  if (attempt && attempt.blockedUntil > Date.now()) {
+    res.status(429).json({ error: 'Terlalu banyak percobaan login. Coba kembali 15 menit lagi.' }); return;
+  }
   const [rows] = await getMariaDbPool().execute<RowDataPacket[]>(
     'SELECT * FROM sipupuk_users WHERE username = ? LIMIT 1', [username]
   );
   const row = rows[0];
   if (!row || !row.is_active || !passwordMatches(password, row.password_hash)) {
-    res.status(401).json({ error: 'Username atau password salah, atau akun tidak aktif.' }); return;
+    const next = { count: (attempt?.count || 0) + 1, blockedUntil: 0 };
+    if (next.count >= 6) next.blockedUntil = Date.now() + 15 * 60 * 1000;
+    loginAttempts.set(attemptKey, next);
+    res.status(next.blockedUntil ? 429 : 401).json({ error: next.blockedUntil ? 'Terlalu banyak percobaan login. Coba kembali 15 menit lagi.' : 'Username atau password salah, atau akun tidak aktif.' }); return;
   }
+  loginAttempts.delete(attemptKey);
   const user = safeUser(row);
   const activeKabupaten = isGlobal(user)
     ? selectedKabupaten
@@ -227,6 +237,17 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   };
   const db = getMariaDbPool();
   if (input.id) {
+    const current = (req as any).sipupukUser as AppUser;
+    if (current.id === id && input.isActive === false) {
+      res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
+    }
+    const [existingRows] = await db.execute<RowDataPacket[]>('SELECT role, is_active FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    if (existingRows.length && existingRows[0].role === 'super_admin' && (role !== 'super_admin' || input.isActive === false)) {
+      const [adminRows] = await db.query<RowDataPacket[]>("SELECT COUNT(*) AS total FROM sipupuk_users WHERE role = 'super_admin' AND is_active = 1 AND id <> ?", [id]);
+      if (Number(adminRows[0]?.total || 0) === 0) {
+        res.status(400).json({ error: 'Sistem harus memiliki minimal satu Super Admin aktif.' }); return;
+      }
+    }
     if (password) {
       await db.execute(
         'UPDATE sipupuk_users SET username=?, password_hash=?, role=?, is_active=?, profile_json=? WHERE id=?',
@@ -251,7 +272,13 @@ export async function deleteSipupukUser(req: Request, res: Response): Promise<vo
   const id = String(req.params.id || '');
   const current = (req as any).sipupukUser as AppUser;
   if (!id || id === current.id) { res.status(400).json({ error: 'Tidak dapat menghapus akun yang sedang digunakan.' }); return; }
-  const [result] = await getMariaDbPool().execute<any>('DELETE FROM sipupuk_users WHERE id = ?', [id]);
+  const db = getMariaDbPool();
+  const [targetRows] = await db.execute<RowDataPacket[]>('SELECT role FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+  if (targetRows.length && targetRows[0].role === 'super_admin') {
+    const [adminRows] = await db.query<RowDataPacket[]>("SELECT COUNT(*) AS total FROM sipupuk_users WHERE role = 'super_admin' AND is_active = 1 AND id <> ?", [id]);
+    if (Number(adminRows[0]?.total || 0) === 0) { res.status(400).json({ error: 'Tidak dapat menghapus Super Admin aktif terakhir.' }); return; }
+  }
+  const [result] = await db.execute<any>('DELETE FROM sipupuk_users WHERE id = ?', [id]);
   if (!result.affectedRows) { res.status(404).json({ error: 'Pengguna tidak ditemukan.' }); return; }
   res.json({ ok: true });
 }
