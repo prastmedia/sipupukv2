@@ -49,6 +49,13 @@ jobs:
         run: npm run build
       - name: Validate server TypeScript bundle
         run: npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sipupuk-server.js
+      - name: Validate Portainer Compose configuration
+        env:
+          DB_USER: sipupuk_app
+          DB_PASSWORD: ciSipupukPassword
+          BOOTSTRAP_ADMIN_USERNAME: ciadmin
+          BOOTSTRAP_ADMIN_PASSWORD: CiAdmin123
+        run: docker compose config --quiet
       - name: Prepare isolated MariaDB test database
         run: |
           node --input-type=module <<'NODE'
