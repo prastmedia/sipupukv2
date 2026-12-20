@@ -1,0 +1,25 @@
+name: CasaOS MariaDB build
+
+on:
+  push:
+    branches:
+      - migration/casaos-mariadb
+  pull_request:
+    branches:
+      - migration/casaos-mariadb
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build frontend
+        run: npm run build
+      - name: Build container image
+        run: docker build -t sipupuk-casaos:test .
