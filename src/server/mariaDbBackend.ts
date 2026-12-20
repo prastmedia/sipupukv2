@@ -127,9 +127,16 @@ export async function readSipupukSnapshot(user?: {
   }
   const row = rows[0];
   const stored = JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
-  const globalAccess = user?.role === 'super_admin' || Boolean(user?.assignedKabupaten?.includes('ALL'));
-  const allowed = new Set((user?.assignedKabupaten || []).map(k => String(k).trim().toLowerCase()));
-  const permitted = (kabupaten: unknown) => globalAccess || allowed.has(String(kabupaten || '').trim().toLowerCase());
+  const globalAccess = user?.role === 'super_admin';
+  const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
+  const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
+  const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
+  const allowedKecamatan = new Set((user?.assignedKecamatan || []).filter(k => k !== 'ALL').map(normalizeKec));
+  const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
+  const permitted = (kabupaten: unknown, kecamatan: unknown) => globalAccess || (
+    allowedKabupaten.has(normalizeKab(kabupaten)) &&
+    (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
+  );
   let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
   let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
   let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
