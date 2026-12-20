@@ -113,26 +113,59 @@ export default function App() {
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
-  // Restore authentication only from the server-side HttpOnly session cookie.
+  // Restore only after refreshing the region-filtered snapshot from the server.
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const payload = await response.json();
-        return payload?.user || null;
-      })
-      .then(async (user) => {
-        if (!active || !user) return;
-        setCurrentUser({ ...user, password: '' });
-        setStoredSession({ ...user, password: '' });
-        const response = await fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' });
-        if (response.ok) {
-          const payload = await response.json();
-          if (active && Array.isArray(payload.users)) setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+    (async () => {
+      const authResponse = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (!authResponse.ok) return;
+      const authPayload = await authResponse.json();
+      const user = authPayload?.user;
+      if (!user) return;
+
+      const snapshot = await pullDatabaseFromMongo();
+      if (!active || !snapshot) return;
+      const { unpacked, compressionStats: cStats, mongoConnected } = snapshot;
+      setDatabaseClearedFlag(unpacked.isCleared);
+      saveStoredMasterRecords(unpacked.records);
+      updateGlobalPoktanIndex(unpacked.records);
+      setRecords(unpacked.records);
+      saveStoredWilayahList(unpacked.wilayahList);
+      setRegisteredWilayah(unpacked.wilayahList);
+      saveStoredDesaList(unpacked.desaList);
+      setRegisteredDesa(unpacked.desaList);
+      saveStoredTransaksiKartuTani(unpacked.kartuTaniRecords, false);
+      setKartuTaniRecords(unpacked.kartuTaniRecords);
+      saveStoredTransaksiIpubers(unpacked.ipubersRecords, false);
+      setIpubersRecords(unpacked.ipubersRecords);
+      setCompressionStats(cStats);
+      setIsCloudConnected(mongoConnected);
+      setPendingMongoChanges(0);
+      setHasCloudUpdates(false);
+      setIsDataLoaded(true);
+
+      if (user.role === 'super_admin') {
+        const usersResponse = await fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' });
+        if (usersResponse.ok) {
+          const usersPayload = await usersResponse.json();
+          if (active && Array.isArray(usersPayload.users)) {
+            setUsers(usersPayload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+          }
         }
-      })
-      .catch(() => {});
+      } else {
+        setUsers([]);
+      }
+
+      if (!active) return;
+      const safeUser = { ...user, password: '' };
+      setStoredSession(safeUser);
+      setCurrentUser(safeUser);
+      fetchMongoMetadata().then((meta) => {
+        if (active && meta) setMongoOnlineMeta(meta);
+      }).catch(() => {});
+    })().catch((error) => {
+      console.warn('[SIPUPUK] Gagal memulihkan sesi dan snapshot server:', error);
+    });
     return () => { active = false; };
   }, []);
 
@@ -258,6 +291,7 @@ export default function App() {
 
   // Hydrate Single Unified Database in 1 fast operation on startup
   useEffect(() => {
+    if (!currentUser) return;
     let active = true;
     (async () => {
       // 1. Fast path: load Single Unified Database snapshot in 1 operation
@@ -340,7 +374,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [currentUser]);
 
   // Pre-warm WeakMap analytics & hierarchy caches in the background while on Login Page so clicking Login is 0ms
   useEffect(() => {
