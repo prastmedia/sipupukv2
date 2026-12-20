@@ -364,8 +364,7 @@ export function getStoredUsers(): UserAccount[] {
     (u) =>
       u &&
       u.username &&
-      (u.username.trim().toLowerCase() === 'pihc_klt' ||
-        !deletedUsernames.includes(u.username.trim().toLowerCase()))
+      !deletedUsernames.includes(u.username.trim().toLowerCase())
   );
 
   const workingList = deduplicateUsers(activeOnly);
