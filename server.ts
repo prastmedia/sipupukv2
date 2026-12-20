@@ -4,6 +4,7 @@ import {
   initializeSipupukSchema,
   pingMariaDb,
   readSipupukSnapshot,
+  readSipupukMetadata,
   startSnapshotPush,
   saveSnapshotChunk,
   finalizeSnapshotPush,
@@ -60,9 +61,13 @@ async function startServer() {
     catch { res.status(503).json({ error: 'Gagal menghapus pengguna.' }); }
   });
 
-  app.get('/api/single-db/checksum', requireSipupukUser, async (_req: Request, res: Response) => {
+  app.get('/api/single-db/checksum', requireSipupukUser, async (req: Request, res: Response) => {
     try {
-      const snap = await readSipupukSnapshot();
+      const snap = await readSipupukMetadata();
+      const user = (req as any).sipupukUser;
+      if (user.role !== 'super_admin' && !user.assignedKabupaten?.includes('ALL')) {
+        snap.counts = { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 };
+      }
       res.setHeader('Cache-Control', 'no-store');
       res.json(snap);
     } catch (error) {
@@ -71,9 +76,9 @@ async function startServer() {
     }
   });
 
-  app.get('/api/single-db', requireSipupukUser, async (_req: Request, res: Response) => {
+  app.get('/api/single-db', requireSipupukUser, async (req: Request, res: Response) => {
     try {
-      const snap = await readSipupukSnapshot();
+      const snap = await readSipupukSnapshot((req as any).sipupukUser);
       res.setHeader('Cache-Control', 'no-store');
       res.json(snap);
     } catch (error) {
