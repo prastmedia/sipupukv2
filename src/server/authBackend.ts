@@ -7,6 +7,8 @@ import { getMariaDbPool } from './mariaDbBackend.ts';
 
 const SESSION_COOKIE = 'sipupuk_session';
 const SESSION_TTL_HOURS = 8;
+const DEFAULT_USER_PASSWORD = 'Klt1234';
+const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}$/;
 const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
 
 type Role = 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
@@ -106,7 +108,7 @@ export async function initializeSipupukAuth(): Promise<void> {
   if (Number(rows[0]?.total || 0) === 0) {
     const username = (process.env.BOOTSTRAP_ADMIN_USERNAME || '').trim();
     const password = process.env.BOOTSTRAP_ADMIN_PASSWORD || '';
-    if (username && password.length >= 14) {
+    if (username && PASSWORD_POLICY.test(password)) {
       const id = 'usr_' + randomBytes(12).toString('hex');
       const profile = {
         namaLengkap: process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SIPUPUK',
@@ -120,7 +122,7 @@ export async function initializeSipupukAuth(): Promise<void> {
       );
       console.log('[SIPUPUK] Akun bootstrap Super Admin dibuat dari environment.');
     } else {
-      console.warn('[SIPUPUK] Belum ada akun pengguna. Atur BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD (minimal 14 karakter) untuk membuat Super Admin pertama.');
+      console.warn('[SIPUPUK] Belum ada akun pengguna. Atur BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD (minimal 6 karakter, mengandung huruf besar, huruf kecil, dan angka) untuk membuat Super Admin pertama.');
     }
   }
 }
@@ -218,8 +220,9 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const role = String(input.role || '') as Role;
   if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) { res.status(400).json({ error: 'Username 3-80 karakter: huruf, angka, titik, garis bawah, atau minus.' }); return; }
   if (!['super_admin','verifikator','penyuluh','auditor'].includes(role)) { res.status(400).json({ error: 'Role tidak valid.' }); return; }
-  if (!input.id && password.length < 12) { res.status(400).json({ error: 'Password pengguna baru minimal 12 karakter.' }); return; }
-  if (password && password.length < 12) { res.status(400).json({ error: 'Password minimal 12 karakter.' }); return; }
+  if (!input.id && role === 'super_admin') { res.status(400).json({ error: 'Super Admin pertama dibuat khusus melalui BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD pada konfigurasi server.' }); return; }
+  const effectivePassword = !input.id && role !== 'super_admin' && !password ? DEFAULT_USER_PASSWORD : password;
+  if ((!input.id || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
   const assignedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : ['ALL'];
   if (role !== 'super_admin' && (assignedKabupaten.length === 0 || assignedKabupaten.includes('ALL'))) {
@@ -262,7 +265,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   } else {
     await db.execute(
       'INSERT INTO sipupuk_users (id, username, password_hash, role, is_active, profile_json) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, username, passwordHash(password), role, input.isActive === false ? 0 : 1, JSON.stringify(profile)]
+      [id, username, passwordHash(effectivePassword), role, input.isActive === false ? 0 : 1, JSON.stringify(profile)]
     );
   }
   res.json({ ok: true, user: { ...profile, id, username, password: '', role, isActive: input.isActive !== false } });
