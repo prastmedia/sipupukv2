@@ -1521,6 +1521,17 @@ export default function App() {
   // Authentication handlers
   const handleLoginSuccess = (user: UserAccount) => {
     const safeUser = { ...user, password: '' };
+    // Never carry legacy browser data into a new CasaOS login; MariaDB is authoritative.
+    saveStoredMasterRecords([]);
+    setRecords([]);
+    saveStoredWilayahList([]);
+    setRegisteredWilayah([]);
+    saveStoredDesaList([]);
+    setRegisteredDesa([]);
+    saveStoredTransaksiKartuTani([], false);
+    setKartuTaniRecords([]);
+    saveStoredTransaksiIpubers([], false);
+    setIpubersRecords([]);
     setCurrentUser(safeUser);
     setStoredSession(safeUser);
     fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
