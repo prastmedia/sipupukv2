@@ -64,11 +64,14 @@ function getCookie(req: Request, name: string): string | undefined {
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : undefined;
 }
 function isGlobal(user: AppUser): boolean {
-  return user.role === 'super_admin' || user.assignedKabupaten.includes('ALL');
+  return user.role === 'super_admin';
+}
+function normalizeKabupaten(value: string): string {
+  return String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
 }
 function canAccessKabupaten(user: AppUser, requested: string): boolean {
   if (isGlobal(user)) return true;
-  return user.assignedKabupaten.some(k => k.toLowerCase() === requested.toLowerCase());
+  return user.assignedKabupaten.some(k => normalizeKabupaten(k) === normalizeKabupaten(requested));
 }
 
 export async function initializeSipupukAuth(): Promise<void> {
@@ -208,12 +211,16 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   if (!input.id && password.length < 12) { res.status(400).json({ error: 'Password pengguna baru minimal 12 karakter.' }); return; }
   if (password && password.length < 12) { res.status(400).json({ error: 'Password minimal 12 karakter.' }); return; }
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
+  const assignedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : ['ALL'];
+  if (role !== 'super_admin' && (assignedKabupaten.length === 0 || assignedKabupaten.includes('ALL'))) {
+    res.status(400).json({ error: 'Akun non-Super Admin wajib memiliki penugasan kabupaten yang spesifik.' }); return;
+  }
   const profile = {
     namaLengkap: String(input.namaLengkap || username).slice(0,160),
     email: String(input.email || '').slice(0,160),
     jabatan: String(input.jabatan || '').slice(0,160),
     wilayahTugas: String(input.wilayahTugas || ''),
-    assignedKabupaten: Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : ['ALL'],
+    assignedKabupaten: role === 'super_admin' ? ['ALL'] : assignedKabupaten,
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin' ? ALL_PERMISSIONS : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
