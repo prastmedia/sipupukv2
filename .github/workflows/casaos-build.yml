@@ -88,7 +88,7 @@ jobs:
           });
 
           const health = await fetch(base + '/api/health');
-          assert(health.ok, 'Health check failed: ' + await health.text());
+          assert(health.ok, 'Health check failed');
           const healthBody = await health.json();
           assert(healthBody.databaseName === 'sipupukv2', 'Unexpected database target');
 
@@ -97,11 +97,11 @@ jobs:
             password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
             selectedKabupaten: 'CI Test'
           });
-          assert(login.ok, 'Bootstrap Super Admin login failed: ' + await login.text());
+          assert(login.ok, 'Bootstrap Super Admin login failed');
           const adminCookie = (login.headers.get('set-cookie') || '').split(';')[0];
           assert(adminCookie, 'Session cookie was not issued');
           const me = await jsonRequest('/api/auth/me', 'GET', undefined, adminCookie);
-          assert(me.ok, 'Authenticated session check failed: ' + await me.text());
+          assert(me.ok, 'Authenticated session check failed');
           assert((await me.json()).user?.role === 'super_admin', 'Bootstrap account is not Super Admin');
           const users = await jsonRequest('/api/users', 'GET', undefined, adminCookie);
           assert(users.ok, 'Super Admin user-management access failed');
@@ -124,7 +124,7 @@ jobs:
             }
           };
           const saved = await jsonRequest('/api/single-db/commit', 'POST', snapshot, adminCookie);
-          assert(saved.ok, 'Admin snapshot commit failed: ' + await saved.text());
+          assert(saved.ok, 'Admin snapshot commit failed');
           const adminSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, adminCookie);
           assert(adminSnapshotResponse.ok, 'Super Admin snapshot read failed');
           const adminSnapshot = await adminSnapshotResponse.json();
@@ -138,14 +138,14 @@ jobs:
             assignedKecamatan: ['Kecamatan Satu'],
             permissions: { canViewByNameNik: false }
           }, adminCookie);
-          assert(created.ok, 'Regional test user creation failed: ' + await created.text());
+          assert(created.ok, 'Regional test user creation failed');
 
           const regionalLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'regional-ci',
             password: 'Klt1234',
             selectedKabupaten: 'Kabupaten Alpha'
           });
-          assert(regionalLogin.ok, 'Default-password regional login failed: ' + await regionalLogin.text());
+          assert(regionalLogin.ok, 'Default-password regional login failed');
           const regionalCookie = (regionalLogin.headers.get('set-cookie') || '').split(';')[0];
           assert(regionalCookie, 'Regional session cookie was not issued');
 
