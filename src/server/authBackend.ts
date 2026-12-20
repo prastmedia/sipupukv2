@@ -8,7 +8,7 @@ import { getMariaDbPool } from './mariaDbBackend.ts';
 const SESSION_COOKIE = 'sipupuk_session';
 const SESSION_TTL_HOURS = 8;
 const DEFAULT_USER_PASSWORD = 'Klt1234';
-const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}$/;
+const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
 const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
 
 type Role = 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
