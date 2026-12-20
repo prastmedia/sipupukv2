@@ -148,6 +148,7 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>)
 }
 
 export async function startSnapshotPush(body: any): Promise<void> {
+  if (body?.userRole !== 'super_admin') throw new Error('Akses ditolak: hanya Super Admin yang dapat menyimpan snapshot.');
   const pushId = String(body?.pushId || '');
   const totalChunks = Math.max(1, Math.min(10000, Number(body?.totalChunks) || 1));
   if (!pushId || pushId.length > 120) throw new Error('pushId tidak valid.');
@@ -232,6 +233,7 @@ export async function finalizeSnapshotPush(body: any): Promise<Record<string, un
 }
 
 export async function commitSnapshot(body: any): Promise<Record<string, unknown>> {
+  if (body?.userRole !== 'super_admin') throw new Error('Akses ditolak: hanya Super Admin yang dapat menyimpan snapshot.');
   const tables = {
     desa: body?.desa || EMPTY_COMPACT, petani: body?.petani || EMPTY_COMPACT,
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
