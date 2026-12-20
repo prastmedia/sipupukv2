@@ -1,0 +1,35 @@
+services:
+  sipupuk-app:
+    container_name: sipupuk-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: prastmedia/sipupukv2:casaos
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_NAME: sipupukv2
+    ports:
+      - "3000:3000"
+    networks:
+      - sipupuk-db
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+networks:
+  sipupuk-db:
+    external: true
+    name: prastmedia_db_network
