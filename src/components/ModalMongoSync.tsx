@@ -186,7 +186,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
         <div className="p-5 sm:p-6 space-y-4">
           {isProcessing ? (
             /* ============================================================ */
-            /* ANIMASI LOADING SAAT MEMUAT / PUSH DATABASE MONGODB          */
+            /* ANIMASI LOADING SAAT MEMUAT / PUSH DATABASE MARIADB          */
             /* ============================================================ */
             <div className="py-6 space-y-6 text-center">
               <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
@@ -231,7 +231,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
             </div>
           ) : (
             /* ============================================================ */
-            /* TAMPILAN KONFIRMASI DENGAN LIVE CEK KONEKSI MONGODB ATLAS    */
+            /* TAMPILAN KONFIRMASI DENGAN LIVE CEK KONEKSI MARIADB ATLAS    */
             /* ============================================================ */
             <>
               {/* REAL-TIME CONNECTION CHECK CARD */}
