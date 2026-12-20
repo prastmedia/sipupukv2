@@ -226,7 +226,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       return;
     }
 
-    if ((!editingUser || formData.password.trim()) && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}$/.test(formData.password.trim())) {
+    if ((!editingUser || formData.password.trim()) && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/.test(formData.password.trim())) {
       setFormError('Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.');
       return;
     }
