@@ -157,7 +157,7 @@ export async function startSnapshotPush(body: any): Promise<void> {
     deviceId: String(body.deviceId || 'web-client'),
     isCleared: Boolean(body.isCleared),
     wilayahList: Array.isArray(body.wilayahList) ? body.wilayahList : [],
-    usersList: Array.isArray(body.usersList) ? body.usersList : [],
+    usersList: [],
     deletedUsernames: Array.isArray(body.deletedUsernames) ? body.deletedUsernames : [],
     counts: { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
     compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
@@ -214,7 +214,7 @@ export async function finalizeSnapshotPush(body: any): Promise<Record<string, un
       wilayah: meta.wilayahList.length, users: meta.usersList.length,
     };
     if (Array.isArray(body.wilayahList)) meta.wilayahList = body.wilayahList;
-    if (Array.isArray(body.usersList)) meta.usersList = body.usersList;
+    meta.usersList = [];
     if (Array.isArray(body.deletedUsernames)) meta.deletedUsernames = body.deletedUsernames;
     if (body.dbChecksum) meta.dbChecksum = String(body.dbChecksum);
     if (body.updatedAt) meta.updatedAt = Number(body.updatedAt);
@@ -243,7 +243,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     deviceId: String(body?.deviceId || 'web-client'),
     isCleared: Boolean(body?.isCleared),
     wilayahList: Array.isArray(body?.wilayahList) ? body.wilayahList : [],
-    usersList: Array.isArray(body?.usersList) ? body.usersList : [],
+    usersList: [],
     deletedUsernames: Array.isArray(body?.deletedUsernames) ? body.deletedUsernames : [],
     counts: {
       petani: tables.petani.rows?.length || 0, desa: tables.desa.rows?.length || 0,
