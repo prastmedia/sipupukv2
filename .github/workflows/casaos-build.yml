@@ -11,6 +11,31 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: ciRootPassword
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: sipupukv2
+      DB_USER: sipupuk_app
+      DB_PASSWORD: ciSipupukPassword
+      DB_CONNECTION_LIMIT: 5
+      NODE_ENV: production
+      PORT: 3000
+      COOKIE_SECURE: "false"
+      BOOTSTRAP_ADMIN_USERNAME: ciadmin
+      BOOTSTRAP_ADMIN_PASSWORD: CiAdmin123
+      BOOTSTRAP_ADMIN_NAME: CI Administrator
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,11 +44,58 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Audit production dependencies
-        continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
       - name: Build frontend
         run: npm run build
       - name: Validate server TypeScript bundle
         run: npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sipupuk-server.js
+      - name: Prepare isolated MariaDB test database
+        run: |
+          node --input-type=module <<'NODE'
+          import mysql from 'mysql2/promise';
+          const db = await mysql.createConnection({
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: 'root',
+            password: 'ciRootPassword'
+          });
+          await db.query("CREATE DATABASE sipupukv2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE USER 'sipupuk_app'@'%' IDENTIFIED BY 'ciSipupukPassword'");
+          await db.query("GRANT CREATE, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupukv2.* TO 'sipupuk_app'@'%'");
+          await db.end();
+          NODE
+      - name: MariaDB startup, health, and Super Admin integration test
+        run: |
+          npm start > /tmp/sipupuk-server.log 2>&1 &
+          echo $! > /tmp/sipupuk-server.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          cat /tmp/sipupuk-server.log
+          node --input-type=module <<'NODE'
+          const base = 'http://127.0.0.1:3000';
+          const health = await fetch(base + '/api/health');
+          if (!health.ok) throw new Error('Health check failed: ' + await health.text());
+          const healthBody = await health.json();
+          if (healthBody.databaseName !== 'sipupukv2') throw new Error('Unexpected database target');
+          const login = await fetch(base + '/api/auth/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username: process.env.BOOTSTRAP_ADMIN_USERNAME, password: process.env.BOOTSTRAP_ADMIN_PASSWORD, selectedKabupaten: 'CI Test' })
+          });
+          if (!login.ok) throw new Error('Bootstrap Super Admin login failed: ' + await login.text());
+          const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+          if (!cookie) throw new Error('Session cookie was not issued');
+          const me = await fetch(base + '/api/auth/me', { headers: { cookie } });
+          if (!me.ok) throw new Error('Authenticated session check failed: ' + await me.text());
+          const meBody = await me.json();
+          if (meBody.user?.role !== 'super_admin') throw new Error('Bootstrap account is not Super Admin');
+          const users = await fetch(base + '/api/users', { headers: { cookie } });
+          if (!users.ok) throw new Error('Super Admin user-management access failed');
+          console.log('MariaDB health, bootstrap login, session, and Super Admin authorization passed.');
+          NODE
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
