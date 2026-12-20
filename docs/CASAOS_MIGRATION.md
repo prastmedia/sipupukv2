@@ -4,58 +4,77 @@
 
 This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmedia/sipupukv2`.
 
-- The application is configured to use the existing MariaDB database `sipupukv2`.
-- The backend rejects any `DB_NAME` other than `sipupukv2`; SQL table names are application-prefixed.
-- No MariaDB service is created, restarted, or reconfigured by this stack. It joins the existing Docker network `prastmedia_db_network` and connects to host `mariadb:3306`.
+- The application is configured to use only the existing MariaDB database `sipupukv2`.
+- The backend rejects any `DB_NAME` other than `sipupukv2`; SQL tables are application-prefixed.
+- No MariaDB service is created, restarted, or reconfigured by this stack. The app joins the external Docker network `prastmedia_db_network` and connects to host `mariadb:3306`.
 - The `hrd` and `simpro` databases are out of scope and must not be accessed.
 - MongoDB Atlas, Vercel, and Cloudflare are not changed by this branch.
-- Existing application data is not imported. The MariaDB snapshot starts empty.
-- The repository's `.data` directory and legacy bundled database snapshots (`public/database.json` and `src/data/compiledDatabase.json`) are excluded from the Docker build context; they are not imported into MariaDB.
+- Existing application data is not imported. The SIPUPUK snapshot starts empty.
+- The repository's `.data` directory and legacy bundled database snapshots (`public/database.json` and `src/data/compiledDatabase.json`) are excluded from the Docker build context.
 
-## Current implementation in this branch
+## Current implementation
 
-- Express production server now connects to MariaDB through `mysql2/promise`; it no longer imports the MongoDB server backend.
-- Startup fails if the MariaDB configuration is missing, the database name is not exactly `sipupukv2`, or the database cannot be reached.
-- On first startup, the server creates three application-specific tables inside `sipupukv2`: `sipupuk_app_state`, `sipupuk_push_sessions`, and `sipupuk_push_chunks`.
-- The existing compact v4 snapshot format is retained for compatibility with the current frontend: petani, desa, Kartu Tani, i-Pubers, wilayah, users, and deleted usernames are stored as one compressed snapshot. This is a compatibility stage, not a normalized relational redesign.
-- Existing single-db endpoints are routed to MariaDB for read, chunk upload, finalize, and commit.
+- Express connects to MariaDB using `mysql2/promise`; the production server no longer imports the MongoDB backend.
+- Startup fails if the DB configuration is missing, the database name is not exactly `sipupukv2`, or MariaDB cannot be reached.
+- The server creates application tables in `sipupukv2`: `sipupuk_app_state`, `sipupuk_push_sessions`, `sipupuk_push_chunks`, `sipupuk_users`, and `sipupuk_sessions`.
+- The existing compact v4 snapshot is retained for compatibility: petani, desa, Kartu Tani, i-Pubers, and wilayah are kept in one compressed application snapshot. This is a compatibility stage, not a normalized relational redesign.
+- User accounts are stored separately in `sipupuk_users`; password hashes are generated server-side with scrypt. User profile APIs never return password hashes.
+- Login uses a random HttpOnly session cookie. Sessions expire after eight hours and are stored as token hashes in MariaDB.
+- The first Super Admin is created only when `sipupuk_users` is empty and valid bootstrap environment variables are supplied.
+- Snapshot read APIs require login. Super Admin can read all regions; other accounts receive only their assigned Kabupaten. NIK fields are removed from the response when the account lacks `canViewByNameNik`.
+- Snapshot write APIs and user-management APIs require a server-authenticated Super Admin session. The browser-supplied role is not used as the authorization decision.
+- User management creates and updates accounts through the MariaDB API.
+- User lists/passwords are not copied into the application snapshot.
 - Dockerfile, Compose stack, and GitHub Actions build workflow are included.
 
-## Important: not production-ready yet
+## Remaining validation before production
 
-The current frontend still has browser-side authentication and known default account/password definitions in its source. The compatibility API currently accepts the role value sent by the browser; that is not secure server-side authorization. Read endpoints also need authenticated sessions before they can safely expose farmer and transaction data.
+**Do not expose this container publicly or use it with real personal data until the branch has passed the complete tests below.** Server-side login and region filtering are now implemented, but this work still needs integration testing against the actual CasaOS MariaDB instance. The UI also retains some legacy local-cache and manual snapshot-push workflow: edits on a browser are staged locally until a Super Admin pushes the unified snapshot. This behavior must be tested across multiple accounts/devices, including regional filtering and permissions.
 
-**Do not expose this container to the public internet or use it with real personal data until the next security stage is complete.** The next required work is to move login, password hashing, session cookies, and role/permission checks to the Express server, then remove client-trusted role checks and old MongoDB wording/sync controls from the UI. This branch is being prepared in stages; a successful container build alone will not mean the application is safe to publish.
+Required tests:
+1. First-admin bootstrap and login; no default client passwords remain.
+2. Session persistence after refresh, logout, expiry, and restart.
+3. Create, edit, deactivate, and delete users; verify non-admin users cannot call user-management endpoints.
+4. Confirm users only receive their assigned Kabupaten and NIK is withheld when permission is false.
+5. Verify all modules, imports/exports, transaction workflows, concurrent snapshot pushes, and restart persistence.
+6. Confirm no API path or SQL query touches `hrd` or `simpro`.
+7. Inspect npm audit findings and address applicable production dependency vulnerabilities.
+8. Have the owner review the branch before any merge or deployment.
 
 ## Deployment files
 
 - `Dockerfile`: multi-stage Node 22 image.
 - `docker-compose.yml`: one application container only; it does not define or modify MariaDB.
-- `.env.example`: placeholder environment variables. Copy to `.env` on the host and set the actual password there; never commit the real file.
-- `.dockerignore`: excludes local secrets, build output, and `.data`.
+- `.env.example`: placeholder environment variables. Copy to `.env` on the host and set actual secrets there; never commit `.env`.
+- `.dockerignore`: excludes local secrets, build output, local data, and bundled legacy database snapshots.
 
 The Compose file expects the existing Docker network to be named `prastmedia_db_network`, with the MariaDB container resolvable as `mariadb`. If the actual network name differs, adjust only the Compose external network name after checking Portainer/CasaOS.
 
 ## Host environment
 
-Required `.env` values:
+Copy `.env.example` to `.env` on the deployment host and configure:
 
 - `DB_HOST=mariadb`
 - `DB_PORT=3306`
-- `DB_NAME=sipupukv2`
+- `DB_NAME=sipupukv2` (must remain exactly this value)
 - `DB_USER=sipupuk_app`
-- `DB_PASSWORD`: the password already assigned to the SIPUPUK-scoped MariaDB user
+- `DB_PASSWORD`: the existing password for the SIPUPUK-scoped MariaDB user
 - `DB_CONNECTION_LIMIT=10`
+- `BOOTSTRAP_ADMIN_USERNAME`: choose the initial Super Admin username
+- `BOOTSTRAP_ADMIN_PASSWORD`: choose a unique random password of at least 14 characters
+- `BOOTSTRAP_ADMIN_NAME`: display name for the initial administrator
+- `COOKIE_SECURE=true` when accessed over HTTPS (including through Cloudflare Tunnel)
+
+The bootstrap account is created once only when `sipupuk_users` is empty. Store the chosen credentials safely; they are not written into GitHub. If you temporarily test over plain HTTP on an isolated LAN, `COOKIE_SECURE=false` may be used only for that private test; restore `true` before any HTTPS/public deployment.
 
 The app listens on container port `3000`, mapped to host port `3000`. Cloudflare and public DNS are intentionally not configured here.
 
 ## Validation plan before deployment
 
 1. Confirm the external Docker network name and MariaDB service DNS name in Portainer.
-2. Complete server-side authentication and authorization.
-3. Run GitHub Actions and fix any build/container errors.
-4. Test against the empty `sipupukv2` database only.
-5. Verify login, permissions, all modules, imports/exports, transaction workflows, concurrent updates, and restart persistence.
-6. Have the owner review the branch before any merge or deployment.
+2. Finish CI checks and resolve any build, container, or dependency-audit issues.
+3. Deploy only the SIPUPUK app container against the empty `sipupukv2` database.
+4. Run the full authentication, authorization, module, multi-user, and persistence tests above.
+5. Have the owner review this branch. The owner will perform any merge into `main` manually.
 
 No commands in this document should be run against `hrd` or `simpro`.
