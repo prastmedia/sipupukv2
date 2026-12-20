@@ -35,8 +35,8 @@ export async function initializeSipupukSchema(): Promise<void> {
   await db.query(`
     CREATE TABLE IF NOT EXISTS sipupuk_app_state (
       id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-      version SMALLINT UNSIGNED NOT NULL DEFAULT 4,
-      db_checksum VARCHAR(190) NOT NULL DEFAULT 'v4_init_empty',
+      version SMALLINT UNSIGNED NOT NULL DEFAULT 5,
+      db_checksum VARCHAR(190) NOT NULL DEFAULT 'v5_init_empty',
       updated_at BIGINT UNSIGNED NOT NULL,
       device_id VARCHAR(120) NOT NULL DEFAULT 'casaos',
       is_cleared TINYINT(1) NOT NULL DEFAULT 0,
@@ -48,6 +48,35 @@ export async function initializeSipupukSchema(): Promise<void> {
       snapshot_gzip LONGBLOB NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       modified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  // Version 5: relational row storage. JSON preserves every existing field while
+  // indexed columns support regional filtering and future reporting without
+  // coupling this migration to unfinished calculation rules.
+  const rowTable = (name: string, nameColumn: string) => `
+    CREATE TABLE IF NOT EXISTS ${name} (
+      row_order INT UNSIGNED NOT NULL PRIMARY KEY,
+      record_id VARCHAR(191) NOT NULL,
+      kabupaten VARCHAR(160) NOT NULL DEFAULT '',
+      kecamatan VARCHAR(160) NOT NULL DEFAULT '',
+      ${nameColumn} VARCHAR(255) NOT NULL DEFAULT '',
+      record_json LONGTEXT NOT NULL,
+      KEY idx_region (kabupaten, kecamatan),
+      KEY idx_record_id (record_id),
+      KEY idx_name (${nameColumn})
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `;
+  await db.query(rowTable('sipupuk_petani_records', 'nama_petani'));
+  await db.query(rowTable('sipupuk_desa_records', 'nama_desa'));
+  await db.query(rowTable('sipupuk_kartu_tani_records', 'nama_petani'));
+  await db.query(rowTable('sipupuk_ipubers_records', 'nama_petani'));
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_wilayah_records (
+      row_order INT UNSIGNED NOT NULL PRIMARY KEY,
+      kabupaten VARCHAR(160) NOT NULL DEFAULT '',
+      kecamatan VARCHAR(160) NOT NULL DEFAULT '',
+      record_json LONGTEXT NOT NULL,
+      KEY idx_region (kabupaten, kecamatan)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
@@ -70,7 +99,6 @@ export async function initializeSipupukSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 }
-
 export async function pingMariaDb(): Promise<void> {
   await getMariaDbPool().query('SELECT 1');
 }
@@ -126,7 +154,14 @@ export async function readSipupukSnapshot(user?: {
     };
   }
   const row = rows[0];
-  const stored = JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
+  const stored = Number(row.version) >= 5
+    ? {
+        petani: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_petani_records', 'petani') },
+        desa: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_desa_records', 'desa') },
+        kartuTani: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_kartu_tani_records', 'kartuTani') },
+        ipubers: { v: 3, dict: [], rows: await readRelationalRows('sipupuk_ipubers_records', 'ipubers') },
+      }
+    : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
   const globalAccess = user?.role === 'super_admin';
   const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
   const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
@@ -141,7 +176,7 @@ export async function readSipupukSnapshot(user?: {
   let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
   let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
   let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
-  let wilayahList = JSON.parse(row.wilayah_json);
+  let wilayahList = Number(row.version) >= 5 ? await readWilayahRows() : JSON.parse(row.wilayah_json);
   if (!globalAccess) {
     petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
     desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
@@ -165,7 +200,94 @@ export async function readSipupukSnapshot(user?: {
   };
 }
 
-async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>, executor: any = getMariaDbPool()): Promise<void> {
+type RelationalDataset = 'petani' | 'desa' | 'kartuTani' | 'ipubers';
+
+function getRegionFields(item: any, dataset: RelationalDataset) {
+  const kabupaten = String(item?.kabupaten ?? item?.namaKabupaten ?? '');
+  const kecamatan = String(item?.kecamatan ?? item?.namaKecamatan ?? '');
+  const name = dataset === 'desa' ? String(item?.namaDesa ?? '') : String(item?.namaPetani ?? '');
+  return { kabupaten, kecamatan, name };
+}
+
+async function replaceRelationalRows(
+  executor: any,
+  table: string,
+  dataset: RelationalDataset,
+  records: any[]
+): Promise<void> {
+  const allowedTables: Record<RelationalDataset, string> = {
+    petani: 'sipupuk_petani_records',
+    desa: 'sipupuk_desa_records',
+    kartuTani: 'sipupuk_kartu_tani_records',
+    ipubers: 'sipupuk_ipubers_records',
+  };
+  if (allowedTables[dataset] !== table) throw new Error('Tabel dataset tidak valid.');
+  await executor.execute(`DELETE FROM ${table}`);
+  const batchSize = 250;
+  for (let offset = 0; offset < records.length; offset += batchSize) {
+    const batch = records.slice(offset, offset + batchSize);
+    const values = batch.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+    const params: unknown[] = [];
+    batch.forEach((record, index) => {
+      const order = offset + index;
+      const region = getRegionFields(record, dataset);
+      params.push(order, String(record?.id ?? `${dataset}-${order}`), region.kabupaten, region.kecamatan, region.name, JSON.stringify(record));
+    });
+    await executor.execute(
+      `INSERT INTO ${table} (row_order, record_id, kabupaten, kecamatan, ${dataset === 'desa' ? 'nama_desa' : 'nama_petani'}, record_json) VALUES ${values}`,
+      params
+    );
+  }
+}
+
+async function readRelationalRows(table: string, dataset: RelationalDataset): Promise<string[]> {
+  const allowedTables: Record<RelationalDataset, string> = {
+    petani: 'sipupuk_petani_records',
+    desa: 'sipupuk_desa_records',
+    kartuTani: 'sipupuk_kartu_tani_records',
+    ipubers: 'sipupuk_ipubers_records',
+  };
+  if (allowedTables[dataset] !== table) throw new Error('Tabel dataset tidak valid.');
+  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
+    `SELECT record_json FROM ${table} ORDER BY row_order ASC`
+  );
+  return rows.map(row => JSON.stringify(JSON.parse(String(row.record_json))));
+}
+
+async function replaceWilayahRows(executor: any, wilayah: unknown[]): Promise<void> {
+  await executor.execute('DELETE FROM sipupuk_wilayah_records');
+  const batchSize = 250;
+  for (let offset = 0; offset < wilayah.length; offset += batchSize) {
+    const batch = wilayah.slice(offset, offset + batchSize) as any[];
+    const values = batch.map(() => '(?, ?, ?, ?)').join(', ');
+    const params: unknown[] = [];
+    batch.forEach((item, index) => params.push(
+      offset + index,
+      String(item?.namaKabupaten ?? item?.kabupaten ?? ''),
+      String(item?.namaKecamatan ?? item?.kecamatan ?? ''),
+      JSON.stringify(item)
+    ));
+    await executor.execute(
+      `INSERT INTO sipupuk_wilayah_records (row_order, kabupaten, kecamatan, record_json) VALUES ${values}`,
+      params
+    );
+  }
+}
+
+async function readWilayahRows(): Promise<unknown[]> {
+  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
+    'SELECT record_json FROM sipupuk_wilayah_records ORDER BY row_order ASC'
+  );
+  return rows.map(row => JSON.parse(String(row.record_json)));
+}
+
+async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, executor: any): Promise<void> {
+  const datasets: Record<RelationalDataset, any[]> = {
+    petani: unpackPetaniCompact(tables.petani || EMPTY_COMPACT),
+    desa: unpackDesaCompact(tables.desa || EMPTY_COMPACT),
+    kartuTani: unpackKartuTaniCompact(tables.kartuTani || EMPTY_COMPACT),
+    ipubers: unpackIpubersCompact(tables.ipubers || EMPTY_COMPACT),
+  };
   const raw = Buffer.from(JSON.stringify({
     desa: tables.desa || EMPTY_COMPACT,
     petani: tables.petani || EMPTY_COMPACT,
@@ -173,7 +295,7 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>,
     ipubers: tables.ipubers || EMPTY_COMPACT,
   }), 'utf8');
   const { gzipSync } = await import('node:zlib');
-  const zipped = gzipSync(raw, { level: 9 });
+  const zipped = gzipSync(raw, { level: 6 });
   const stats = {
     rawBytes: raw.byteLength,
     compressedBytes: zipped.byteLength,
@@ -183,7 +305,7 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>,
     `INSERT INTO sipupuk_app_state
       (id, version, db_checksum, updated_at, device_id, is_cleared, wilayah_json,
        users_json, deleted_usernames_json, counts_json, compression_stats_json, snapshot_gzip)
-     VALUES (1, 4, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (1, 5, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE version=VALUES(version), db_checksum=VALUES(db_checksum),
        updated_at=VALUES(updated_at), device_id=VALUES(device_id), is_cleared=VALUES(is_cleared),
        wilayah_json=VALUES(wilayah_json), users_json=VALUES(users_json),
@@ -194,8 +316,12 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, unknown>,
      JSON.stringify(meta.deletedUsernames), JSON.stringify(meta.counts),
      JSON.stringify(stats), zipped]
   );
+  await replaceRelationalRows(executor, 'sipupuk_petani_records', 'petani', datasets.petani);
+  await replaceRelationalRows(executor, 'sipupuk_desa_records', 'desa', datasets.desa);
+  await replaceRelationalRows(executor, 'sipupuk_kartu_tani_records', 'kartuTani', datasets.kartuTani);
+  await replaceRelationalRows(executor, 'sipupuk_ipubers_records', 'ipubers', datasets.ipubers);
+  await replaceWilayahRows(executor, meta.wilayahList);
 }
-
 export async function startSnapshotPush(body: any): Promise<void> {
   const pushId = String(body?.pushId || '');
   const totalChunks = Math.max(1, Math.min(10000, Number(body?.totalChunks) || 1));
@@ -286,7 +412,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
   };
   const meta: SnapshotMeta = {
-    dbChecksum: String(body?.dbChecksum || `v4_${Date.now()}`),
+    dbChecksum: String(body?.dbChecksum || `v5_${Date.now()}`),
     updatedAt: Number(body?.updatedAt) || Date.now(),
     deviceId: String(body?.deviceId || 'web-client'),
     isCleared: Boolean(body?.isCleared),
@@ -300,6 +426,16 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     },
     compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
   };
-  await saveSnapshot(meta, tables);
+  const conn = await getMariaDbPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    await saveSnapshot(meta, tables, conn);
+    await conn.commit();
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
   return { ok: true, dbChecksum: meta.dbChecksum, updatedAt: meta.updatedAt, counts: meta.counts };
 }
