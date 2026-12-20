@@ -221,7 +221,7 @@ export default function App() {
     savedPercent: 88,
   });
 
-  // MongoDB Pull / Push Confirmation & Animated Loading Modal State
+  // MariaDB Pull / Push Confirmation & Animated Loading Modal State
   const [mongoModalMode, setMongoModalMode] = useState<'pull_confirm' | 'push_confirm' | null>(
     null
   );
@@ -335,7 +335,7 @@ export default function App() {
     updateGlobalPoktanIndex(records);
   }, [records]);
 
-  // Fetch lightweight MongoDB metadata (counts, compression stats, users & wilayah) on initial mount for Login Page
+  // Fetch lightweight MariaDB metadata (counts, compression stats, users & wilayah) on initial mount for Login Page
   useEffect(() => {
     let active = true;
     fetchMongoMetadata().then((meta) => {
@@ -385,12 +385,12 @@ export default function App() {
     };
   }, []);
 
-  // Handler to Pull Database Online from MongoDB Atlas after Login Confirmation (with Loading Animation)
+  // Handler to Pull Database Online from MariaDB (CasaOS) after Login Confirmation (with Loading Animation)
   const handleConfirmPullFromMongo = async () => {
     setIsMongoProcessing(true);
     setIsSyncing(true);
     setMongoProgressPercent(10);
-    setMongoProgressStage('Menghubungkan ke Cluster0 MongoDB Atlas...');
+    setMongoProgressStage('Menghubungkan ke MariaDB MariaDB (CasaOS)...');
 
     try {
       const result = await pullDatabaseFromMongo((percent, stage) => {
@@ -438,14 +438,14 @@ export default function App() {
           unpacked.desaList.length;
 
         showToast(
-          `Database MongoDB berhasil dimuat ke Local Storage (${totalLoaded.toLocaleString('id-ID')} baris data aktif)!`
+          `Database MariaDB berhasil dimuat ke Local Storage (${totalLoaded.toLocaleString('id-ID')} baris data aktif)!`
         );
       }
     } catch (err) {
       showToast(
         err instanceof Error
           ? err.message
-          : 'Gagal memuat database dari MongoDB, menggunakan data Local Storage.'
+          : 'Gagal memuat database dari MariaDB, menggunakan data Local Storage.'
       );
     } finally {
       setIsMongoProcessing(false);
@@ -454,10 +454,10 @@ export default function App() {
     }
   };
 
-  // Handler for Super Admin to Manually Push Local Database to MongoDB Atlas (with Loading Animation)
+  // Handler for Super Admin to Manually Push Local Database to MariaDB (CasaOS) (with Loading Animation)
   const handleConfirmPushToMongo = async () => {
     if (!currentUser || !isUserGlobalAdmin(currentUser)) {
-      showToast('Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MongoDB.');
+      showToast('Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MariaDB.');
       return;
     }
 
@@ -513,11 +513,11 @@ export default function App() {
         Math.round((res.compressionStats?.compressedBytes || 300000) / 1024)
       );
       showToast(
-        `Sukses Push ke MongoDB Atlas! Ukuran terkompresi: ~${kbCompressed.toLocaleString('id-ID')} KB (Hemat ${res.compressionStats?.savedPercent || 88}%).`
+        `Sukses Push ke MariaDB (CasaOS)! Ukuran terkompresi: ~${kbCompressed.toLocaleString('id-ID')} KB (Hemat ${res.compressionStats?.savedPercent || 88}%).`
       );
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Gagal melakukan Push Database ke MongoDB Atlas.'
+        err instanceof Error ? err.message : 'Gagal melakukan Push Database ke MariaDB (CasaOS).'
       );
     } finally {
       setIsMongoProcessing(false);
@@ -700,7 +700,7 @@ export default function App() {
     showToast(`Wilayah kerja dialihkan ke: ${targetKab}`);
   };
 
-    // Toast notification helper (also refreshes pending MongoDB push counter)
+    // Toast notification helper (also refreshes pending MariaDB push counter)
   const showToast = (msg: string) => {
     refreshPendingPushState();
     setToastMsg(msg);
@@ -787,7 +787,7 @@ export default function App() {
     setActiveTab('wilayah_kecamatan');
     setKecamatanSubTab('dashboard');
     showToast(
-      `Kecamatan ${kec} (${kab}) berhasil ditambahkan ke Local Storage! (Super Admin dapat Push ke MongoDB)`
+      `Kecamatan ${kec} (${kab}) berhasil ditambahkan ke Local Storage! (Super Admin dapat Push ke MariaDB)`
     );
   };
 
@@ -950,7 +950,7 @@ export default function App() {
     syncPetaniToCloud(nextRecords, updatedWilayah, false).catch(() => {});
 
     showToast(
-      `Data petani ${cleanRecord.namaPetani} (${targetKab}) tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)`
+      `Data petani ${cleanRecord.namaPetani} (${targetKab}) tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
     );
   };
 
@@ -967,7 +967,7 @@ export default function App() {
       saveMasterRecordsToDB(nextRecords).catch(() => {});
       setRecords(nextRecords);
       syncPetaniToCloud(nextRecords, undefined, nextRecords.length === 0).catch(() => {});
-      showToast('Baris data berhasil dihapus dari Local Storage. (Super Admin dapat Push ke MongoDB)');
+      showToast('Baris data berhasil dihapus dari Local Storage. (Super Admin dapat Push ke MariaDB)');
     }
   };
 
@@ -1057,7 +1057,7 @@ export default function App() {
     try {
       await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
       showToast(
-        `Sukses mengimpor ${processed.length.toLocaleString('id-ID')} data ke Local Storage! Silakan klik "Push ke MongoDB" setelah selesai.`
+        `Sukses mengimpor ${processed.length.toLocaleString('id-ID')} data ke Local Storage! Silakan klik "Push ke MariaDB" setelah selesai.`
       );
     } catch (e) {
       console.error('Direct import sync error:', e);
@@ -1091,7 +1091,7 @@ export default function App() {
 
     try {
       await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
-      showToast('Sukses memulihkan data ke Local Storage! (Super Admin dapat Push ke MongoDB)');
+      showToast('Sukses memulihkan data ke Local Storage! (Super Admin dapat Push ke MariaDB)');
     } catch (e) {
       console.error('Restore sync error:', e);
       showToast('Data pulihan tersimpan di Local Storage.');
@@ -1352,7 +1352,7 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
     syncKartuTaniToCloud(next, updatedWilayah).catch(() => {});
-    showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)');
+    showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
   const handleDeleteKartuTani = (id: string) => {
@@ -1410,7 +1410,7 @@ export default function App() {
     try {
       await syncKartuTaniToCloud(next, updatedWilayah);
       showToast(
-        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
       );
     } catch {
       showToast(
@@ -1442,7 +1442,7 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
     syncIpubersToCloud(next, updatedWilayah).catch(() => {});
-    showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)');
+    showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
   const handleDeleteIpubers = (id: string) => {
@@ -1514,7 +1514,7 @@ export default function App() {
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
-    // Refresh MongoDB metadata & immediately prompt user with Confirmation to Load Database Online from MongoDB
+    // Refresh MariaDB metadata & immediately prompt user with Confirmation to Load Database Online from MariaDB
     fetchMongoMetadata().then((meta) => {
       if (meta) {
         setMongoOnlineMeta(meta);
@@ -1522,7 +1522,7 @@ export default function App() {
       }
     });
     setMongoModalMode('pull_confirm');
-    showToast(`Selamat datang, ${user.namaLengkap}! Silakan konfirmasi muat database online dari MongoDB.`);
+    showToast(`Selamat datang, ${user.namaLengkap}! Silakan konfirmasi muat database online dari MariaDB.`);
   };
 
   const handleLogout = () => {
@@ -1904,13 +1904,13 @@ export default function App() {
               <span>Sistem Manajemen e-RDKK & Validasi Pupuk Bersubsidi</span>
             </div>
             <div>
-              Monitoring Pupuk (Admin PUD) &bull; Pengguna Aktif: @{currentUser.username} &bull; Penyimpanan Utama: MongoDB Atlas (Terkompresi GZIP) + Local Storage
+              Monitoring Pupuk (Admin PUD) &bull; Pengguna Aktif: @{currentUser.username} &bull; Penyimpanan Utama: MariaDB (CasaOS) (Terkompresi GZIP) + Local Storage
             </div>
           </div>
         </footer>
       </div>
 
-      {/* Modal Konfirmasi Muat Database Online MongoDB / Push Database Manual Super Admin */}
+      {/* Modal Konfirmasi Muat Database Online MariaDB / Push Database Manual Super Admin */}
       <ModalMongoSync
         isOpen={mongoModalMode !== null}
         mode={mongoModalMode || 'pull_confirm'}
