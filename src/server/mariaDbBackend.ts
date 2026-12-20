@@ -109,7 +109,7 @@ export async function readSipupukSnapshot(): Promise<Record<string, unknown>> {
     deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
     mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
     compressionStats: JSON.parse(row.compression_stats_json),
-    wilayahList: JSON.parse(row.wilayah_json), usersList: JSON.parse(row.users_json),
+    wilayahList: JSON.parse(row.wilayah_json), usersList: [],
     deletedUsernames: JSON.parse(row.deleted_usernames_json),
     desa: tables.desa || EMPTY_COMPACT, petani: tables.petani || EMPTY_COMPACT,
     kartuTani: tables.kartuTani || EMPTY_COMPACT, ipubers: tables.ipubers || EMPTY_COMPACT,
@@ -232,7 +232,6 @@ export async function finalizeSnapshotPush(body: any): Promise<Record<string, un
 }
 
 export async function commitSnapshot(body: any): Promise<Record<string, unknown>> {
-  if (body?.userRole !== 'super_admin') throw new Error('Akses ditolak: hanya Super Admin yang dapat menyimpan snapshot.');
   const tables = {
     desa: body?.desa || EMPTY_COMPACT, petani: body?.petani || EMPTY_COMPACT,
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
@@ -248,7 +247,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     counts: {
       petani: tables.petani.rows?.length || 0, desa: tables.desa.rows?.length || 0,
       kt: tables.kartuTani.rows?.length || 0, ip: tables.ipubers.rows?.length || 0,
-      wilayah: body?.wilayahList?.length || 0, users: body?.usersList?.length || 0,
+      wilayah: body?.wilayahList?.length || 0, users: 0,
     },
     compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
   };
