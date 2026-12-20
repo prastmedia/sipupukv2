@@ -67,7 +67,7 @@ function isGlobal(user: AppUser): boolean {
   return user.role === 'super_admin';
 }
 function normalizeKabupaten(value: string): string {
-  return String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
+  return String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
 }
 function canAccessKabupaten(user: AppUser, requested: string): boolean {
   if (isGlobal(user)) return true;
