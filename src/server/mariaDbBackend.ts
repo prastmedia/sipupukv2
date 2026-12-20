@@ -143,61 +143,81 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
 export async function readSipupukSnapshot(user?: {
   role?: string; assignedKabupaten?: string[]; assignedKecamatan?: string[]; permissions?: Record<string, boolean>;
 }): Promise<Record<string, unknown>> {
-  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
-    'SELECT * FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
-  );
-  if (!rows.length) {
+  // Read metadata and all relational tables from one repeatable-read transaction.
+  // Without this, a concurrent snapshot push could commit between SELECTs and
+  // return metadata from one version with rows from another.
+  const conn = await getMariaDbPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.query<RowDataPacket[]>(
+      'SELECT * FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
+    );
+    if (!rows.length) {
+      const [metaRows] = await conn.query<RowDataPacket[]>(
+        'SELECT db_checksum, updated_at, device_id, is_cleared, compression_stats_json, counts_json FROM sipupuk_app_state WHERE id = 1 LIMIT 1'
+      );
+      const meta = metaRows[0];
+      return {
+        dbChecksum: meta?.db_checksum || 'v4_init_empty',
+        updatedAt: Number(meta?.updated_at || Date.now()),
+        deviceId: meta?.device_id || 'casaos',
+        isCleared: Boolean(meta?.is_cleared),
+        mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+        compressionStats: meta ? JSON.parse(meta.compression_stats_json) : { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
+        counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
+        v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
+        desa: EMPTY_COMPACT, petani: EMPTY_COMPACT, kartuTani: EMPTY_COMPACT, ipubers: EMPTY_COMPACT,
+      };
+    }
+    const row = rows[0];
+    const stored = Number(row.version) >= 5
+      ? {
+          petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
+          desa: packDesaCompact(await readRelationalRows(conn, 'sipupuk_desa_records', 'desa')),
+          kartuTani: packKartuTaniCompact(await readRelationalRows(conn, 'sipupuk_kartu_tani_records', 'kartuTani')),
+          ipubers: packIpubersCompact(await readRelationalRows(conn, 'sipupuk_ipubers_records', 'ipubers')),
+        }
+      : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
+    const globalAccess = user?.role === 'super_admin';
+    const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
+    const allowedKecamatan = new Set((user?.assignedKecamatan || []).filter(k => k !== 'ALL').map(normalizeKec));
+    const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
+    const permitted = (kabupaten: unknown, kecamatan: unknown) => globalAccess || (
+      allowedKabupaten.has(normalizeKab(kabupaten)) &&
+      (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
+    );
+    let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
+    let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
+    let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
+    let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
+    let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
+    if (!globalAccess) {
+      petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
+      desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
+      kartuTani = kartuTani.filter(item => permitted(item.kabupaten, item.kecamatan));
+      ipubers = ipubers.filter(item => permitted(item.kabupaten, item.kecamatan));
+      wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten, item.namaKecamatan || item.kecamatan));
+    }
+    if (user?.permissions?.canViewByNameNik === false) {
+      petani = petani.map(item => ({ ...item, ktp: '' }));
+      kartuTani = kartuTani.map(item => ({ ...item, nik: '' }));
+      ipubers = ipubers.map(item => ({ ...item, nik: '' }));
+    }
     return {
-      ...(await readSipupukMetadata()),
-      v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
-      desa: EMPTY_COMPACT, petani: EMPTY_COMPACT, kartuTani: EMPTY_COMPACT, ipubers: EMPTY_COMPACT,
+      v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
+      deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
+      mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+      compressionStats: JSON.parse(row.compression_stats_json),
+      wilayahList, usersList: [], deletedUsernames: [],
+      desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
+      kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
     };
+  } finally {
+    await conn.rollback().catch(() => undefined);
+    conn.release();
   }
-  const row = rows[0];
-  const stored = Number(row.version) >= 5
-    ? {
-        petani: packPetaniCompact(await readRelationalRows('sipupuk_petani_records', 'petani')),
-        desa: packDesaCompact(await readRelationalRows('sipupuk_desa_records', 'desa')),
-        kartuTani: packKartuTaniCompact(await readRelationalRows('sipupuk_kartu_tani_records', 'kartuTani')),
-        ipubers: packIpubersCompact(await readRelationalRows('sipupuk_ipubers_records', 'ipubers')),
-      }
-    : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
-  const globalAccess = user?.role === 'super_admin';
-  const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
-  const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
-  const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
-  const allowedKecamatan = new Set((user?.assignedKecamatan || []).filter(k => k !== 'ALL').map(normalizeKec));
-  const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
-  const permitted = (kabupaten: unknown, kecamatan: unknown) => globalAccess || (
-    allowedKabupaten.has(normalizeKab(kabupaten)) &&
-    (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
-  );
-  let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
-  let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
-  let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
-  let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
-  let wilayahList = Number(row.version) >= 5 ? await readWilayahRows() : JSON.parse(row.wilayah_json);
-  if (!globalAccess) {
-    petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
-    desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
-    kartuTani = kartuTani.filter(item => permitted(item.kabupaten, item.kecamatan));
-    ipubers = ipubers.filter(item => permitted(item.kabupaten, item.kecamatan));
-    wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten, item.namaKecamatan || item.kecamatan));
-  }
-  if (user?.permissions?.canViewByNameNik === false) {
-    petani = petani.map(item => ({ ...item, ktp: '' }));
-    kartuTani = kartuTani.map(item => ({ ...item, nik: '' }));
-    ipubers = ipubers.map(item => ({ ...item, nik: '' }));
-  }
-  return {
-    v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
-    deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
-    mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
-    compressionStats: JSON.parse(row.compression_stats_json),
-    wilayahList, usersList: [], deletedUsernames: [],
-    desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
-    kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
-  };
 }
 
 type RelationalDataset = 'petani' | 'desa' | 'kartuTani' | 'ipubers';
@@ -240,7 +260,7 @@ async function replaceRelationalRows(
   }
 }
 
-async function readRelationalRows(table: string, dataset: RelationalDataset): Promise<any[]> {
+async function readRelationalRows(executor: any, table: string, dataset: RelationalDataset): Promise<any[]> {
   const allowedTables: Record<RelationalDataset, string> = {
     petani: 'sipupuk_petani_records',
     desa: 'sipupuk_desa_records',
@@ -248,9 +268,9 @@ async function readRelationalRows(table: string, dataset: RelationalDataset): Pr
     ipubers: 'sipupuk_ipubers_records',
   };
   if (allowedTables[dataset] !== table) throw new Error('Tabel dataset tidak valid.');
-  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
+  const [rows] = await executor.query(
     `SELECT record_json FROM ${table} ORDER BY row_order ASC`
-  );
+  ) as [RowDataPacket[], unknown];
   return rows.map(row => JSON.parse(String(row.record_json)));
 }
 
@@ -274,10 +294,10 @@ async function replaceWilayahRows(executor: any, wilayah: unknown[]): Promise<vo
   }
 }
 
-async function readWilayahRows(): Promise<unknown[]> {
-  const [rows] = await getMariaDbPool().query<RowDataPacket[]>(
+async function readWilayahRows(executor: any): Promise<unknown[]> {
+  const [rows] = await executor.query(
     'SELECT record_json FROM sipupuk_wilayah_records ORDER BY row_order ASC'
-  );
+  ) as [RowDataPacket[], unknown];
   return rows.map(row => JSON.parse(String(row.record_json)));
 }
 
