@@ -460,17 +460,21 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
   };
   const expectedBaseChecksum = String(body?.baseDbChecksum || '');
-  if (!expectedBaseChecksum) {
-    throw new Error('Push ditolak: versi dasar MariaDB tidak disertakan. Silakan Pull database terbaru sebelum Push.');
-  }
   const conn = await getMariaDbPool().getConnection();
   try {
     await conn.beginTransaction();
     const [currentRows] = await conn.execute<RowDataPacket[]>(
       'SELECT db_checksum FROM sipupuk_app_state WHERE id = 1 FOR UPDATE'
     );
+    const hasExistingSnapshot = currentRows.length > 0;
+    // A missing baseline is accepted only for the very first initialization of
+    // an empty database. Once a snapshot exists, every Push must carry the
+    // checksum captured by Pull; stale or checksum-less writes are rejected.
+    if (hasExistingSnapshot && !expectedBaseChecksum) {
+      throw new Error('Push ditolak: versi dasar MariaDB tidak disertakan. Silakan Pull database terbaru sebelum Push.');
+    }
     const currentDbChecksum = String(currentRows[0]?.db_checksum || 'v4_init_empty');
-    if (currentDbChecksum !== expectedBaseChecksum) {
+    if (expectedBaseChecksum && currentDbChecksum !== expectedBaseChecksum) {
       throw new Error('KONFLIK_DATABASE: MariaDB sudah diperbarui setelah perangkat ini melakukan Pull. Push dibatalkan agar data terbaru di MariaDB tidak tertimpa. Lakukan Pull terbaru, tinjau perubahan, lalu ulangi penggabungan data.');
     }
     await saveSnapshot(meta, tables, conn);
