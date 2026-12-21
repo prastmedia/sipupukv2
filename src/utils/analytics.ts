@@ -193,8 +193,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
 
     // Anomalies
     const isMultiPoktan = poktanIdentitySet.size > 1;
-    const isMultiKios = kiosMap.size > 1;
-    const isDuplicateEntry = farmerRecords.length > 1;
+    const isMultiKios = (kiosByNik.get(ktpKey)?.size || 0) > 1;
+    const isDuplicateEntry = farmerRecords.some((r) => duplicateRowCounts.get(rowSignature(r, allocationKey))! > 1);
     const isExceedingMaxLand = maxLuasLahanMT > 2.0;
     const isInvalidNik = ktpKey.length !== 16 || !/^\d{16}$/.test(ktpKey);
 
@@ -211,7 +211,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       // Counted once per unique NIK above, not once per kiosk allocation.
     }
     if (isDuplicateEntry) {
-      anomalyReasons.push(`Memiliki ${farmerRecords.length} entri baris data ganda`);
+      anomalyReasons.push('Memiliki baris pendaftaran dengan dimensi dan alokasi yang identik');
       duplicateRecordCount++;
     }
     if (isExceedingMaxLand) {
