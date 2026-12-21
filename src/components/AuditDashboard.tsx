@@ -15,7 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
-import { formatKg, formatHa } from '../utils/analytics';
+import { formatKg, formatHa, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { exportAuditReportToExcel } from '../utils/excelHandler';
 import { exportHtmlReportToPDF } from '../utils/pdfHandler';
@@ -376,7 +376,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         <div className="space-y-3">
           {displayedFarmers.map((farmer) => (
             <div
-              key={farmer.ktp}
+              key={getFarmerAllocationKey(farmer)}
               className="bg-white rounded-xl border border-rose-100 shadow-xs hover:shadow-sm transition overflow-hidden"
             >
               <div className="p-4 sm:p-5">
