@@ -606,9 +606,14 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     const item = map.get(key)!;
     if (r.ktp) item.petaniSet.add(r.ktp);
     if (r.kodeDesa) item.desaSet.add(r.kodeDesa);
-    if (r.namaPoktan && r.namaPoktan.trim()) item.poktanSet.add(r.namaPoktan.trim());
+    if (r.namaPoktan && r.namaPoktan.trim()) {
+      item.poktanSet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);
+    }
     const kName = resolveKiosName(r.kodeKios, r.namaKios);
-    if (kName) item.kiosSet.add(kName);
+    const kCode = cleanKiosCode(r.kodeKios);
+    if (kCode || kName) {
+      item.kiosSet.add(kCode ? `CODE:${kCode}` : `NAME:${normalize(kName)}`);
+    }
 
     const luas = Math.max(
       Number(r.luasLahanMT1) || 0,
