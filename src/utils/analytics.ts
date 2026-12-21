@@ -35,18 +35,37 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     }
   }
 
-  const nikMap = new Map<string, PetaniRecord[]>();
+  // Allocation identity is NIK + source district + kiosk. Official kiosk code
+  // wins; normalized kiosk name is used only when the code is unavailable.
+  const farmerKioskMap = new Map<string, PetaniRecord[]>();
+  const kiosByNik = new Map<string, Set<string>>();
+  const duplicateRowCounts = new Map<string, number>();
+  const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  const rowSignature = (r: PetaniRecord, allocationKey: string) => [
+    allocationKey, normalize(r.kodeDesa), normalize(r.namaPoktan),
+    normalize(r.komoditasMT1), normalize(r.komoditasMT2), normalize(r.komoditasMT3),
+    Number(r.luasLahanMT1) || 0, Number(r.luasLahanMT2) || 0, Number(r.luasLahanMT3) || 0,
+    Number(r.pupukUreaMT1) || 0, Number(r.pupukNpkMT1) || 0, Number(r.pupukNpkFormulaMT1) || 0,
+    Number(r.pupukOrganikMT1) || 0, Number(r.pupukZaMT1) || 0, Number(r.pupukSp36MT1) || 0, Number(r.pupukOrganikCairMT1) || 0,
+    Number(r.pupukUreaMT2) || 0, Number(r.pupukNpkMT2) || 0, Number(r.pupukNpkFormulaMT2) || 0,
+    Number(r.pupukOrganikMT2) || 0, Number(r.pupukZaMT2) || 0, Number(r.pupukSp36MT2) || 0, Number(r.pupukOrganikCairMT2) || 0,
+    Number(r.pupukUreaMT3) || 0, Number(r.pupukNpkMT3) || 0, Number(r.pupukNpkFormulaMT3) || 0,
+    Number(r.pupukOrganikMT3) || 0, Number(r.pupukZaMT3) || 0, Number(r.pupukSp36MT3) || 0, Number(r.pupukOrganikCairMT3) || 0,
+  ].join('|');
 
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i];
-    const rawKtp = (record.ktp || '').toString().trim();
-    const cleanKtp = rawKtp.indexOf(' ') === -1 ? rawKtp : rawKtp.replace(/\s+/g, '');
-    const arr = nikMap.get(cleanKtp);
-    if (arr) {
-      arr.push(record);
-    } else {
-      nikMap.set(cleanKtp, [record]);
-    }
+  for (const record of records) {
+    const cleanKtp = (record.ktp || '').toString().replace(/\\s+/g, '').trim();
+    const code = cleanKiosCode(record.kodeKios);
+    const kioskKey = code ? `CODE:${code}` : normalize(record.namaKios) ? `NAME:${normalize(record.namaKios)}` : 'KIOS:UNKNOWN';
+    const districtKey = [normalize(record.kabupaten), normalize(record.kecamatan)].join('|');
+    const allocationKey = [cleanKtp, districtKey, kioskKey].join('::');
+    const rows = farmerKioskMap.get(allocationKey);
+    if (rows) rows.push(record); else farmerKioskMap.set(allocationKey, [record]);
+    const kios = kiosByNik.get(cleanKtp) || new Set<string>();
+    kios.add(`${districtKey}::${kioskKey}`);
+    kiosByNik.set(cleanKtp, kios);
+    const signature = rowSignature(record, allocationKey);
+    duplicateRowCounts.set(signature, (duplicateRowCounts.get(signature) || 0) + 1);
   }
 
   const aggregatedList: FarmerAggregated[] = [];
@@ -67,7 +86,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   let grandTotalPupuk = 0;
   let totalLuasLahanHa = 0;
 
-  nikMap.forEach((farmerRecords, ktpKey) => {
+  farmerKioskMap.forEach((farmerRecords, allocationKey) => {\n    const ktpKey = (farmerRecords[0].ktp || '').toString().replace(/\\s+/g, '').trim();
     const first = farmerRecords[0];
 
     const kabupatenSet = new Set<string>();
@@ -109,7 +128,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     farmerRecords.forEach((r) => {
       if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
       if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
-      if (r.namaPoktan) poktanSet.add(r.namaPoktan.trim());
+      if (r.namaPoktan) poktanSet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);
       if (r.kodeKios || r.namaKios) {
         const kCode = cleanKiosCode(r.kodeKios);
         const kName = resolveKiosName(kCode, r.namaKios);
@@ -181,7 +200,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
 
     const anomalyReasons: string[] = [];
     if (isMultiPoktan) {
-      anomalyReasons.push(`Terdaftar di ${poktanSet.size} Poktan (${Array.from(poktanSet).join(', ')})`);
+      anomalyReasons.push(`Terdaftar pada ${poktanSet.size} kombinasi Poktan/Desa`);
       multiPoktanCount++;
     }
     if (isMultiKios) {
@@ -274,7 +293,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     };
 
     aggregatedList.push(aggregated);
-    byNikMap.set(ktpKey, aggregated);
+    if (!byNikMap.has(ktpKey)) byNikMap.set(ktpKey, aggregated);
 
     totalUrea += totalUrea1Tahun;
     totalNpk += totalNpk1Tahun;
