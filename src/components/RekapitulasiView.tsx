@@ -66,7 +66,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const safeRecords = useMemo<PetaniRecord[]>(() => {
     const textFields = [
       'id', 'kabupaten', 'kecamatan', 'namaPenyuluh', 'kodeDesa', 'kodeKios',
-      'namaKios', 'gapoktan', 'namaPoktan', 'namaPetani', 'ktp', 'tempatLahir',
+      'namaKios', 'gapoktan', 'namaPoktan', 'namaPetani', 'ktp', 'desa', 'tempatLahir',
       'tanggalLahir', 'namaIbuKandung', 'alamat', 'subsektor',
       'komoditasMT1', 'komoditasMT2', 'komoditasMT3',
     ];
@@ -247,7 +247,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     // (wilayah, petani, musim tanam, dan komoditas) tetap dapat dirender.
     try {
       return computeKecamatanMonitoringData(
-        Array.isArray(farmers) ? farmers : [],
+        safeFarmers,
         Array.isArray(activeRecords) ? activeRecords : [],
         safeKartuTaniRecords,
         safeIpubersRecords,
@@ -258,7 +258,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
       return [];
     }
-  }, [safeFarmers, activeRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan]);
+  }, [safeFarmers, activeRecords, safeKartuTaniRecords, safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
   const kiosSummary = useMemo(() => {
@@ -369,9 +369,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
       if (r.isMultiPoktanInSameKios && r.poktanDetails && r.poktanDetails.length > 0) {
         for (const pd of r.poktanDetails) {
-          const p = pd.namaPoktan.trim();
+          const p = String(pd?.namaPoktan ?? '').trim();
           if (!p || p === '-') continue;
-          const pDesa = pd.namaDesa || r.namaDesa;
+          const pDesa = String(pd?.namaDesa || r.namaDesa || '-');
           const key = `${r.kabupaten}_${r.kecamatan}_${pDesa}_${p}_${r.namaKios}`.toLowerCase();
           let item = map.get(key);
           if (!item) {
@@ -379,12 +379,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               key,
               namaPoktan: p,
               namaDesa: pDesa,
-              kodeDesa: pd.kodeDesa || r.kodeDesa || '',
+              kodeDesa: String(pd?.kodeDesa || r.kodeDesa || ''),
               namaKecamatan: r.kecamatan,
               namaKabupaten: r.kabupaten,
               namaPpts: r.namaKios,
               kodePpts: r.kodeKios,
-              gapoktan: pd.gapoktan || r.gapoktan || '-',
+              gapoktan: String(pd?.gapoktan || r.gapoktan || '-'),
               petani: new Set<string>(),
               luasLahan: 0,
               alokasi: createEmptyBreakdown(),
@@ -398,10 +398,10 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             map.set(key, item);
           }
           item.petani.add(r.ktp);
-          const pdLuas = Math.max(pd.luasLahanMT1, pd.luasLahanMT2, pd.luasLahanMT3);
+          const pdLuas = Math.max(Number(pd?.luasLahanMT1) || 0, Number(pd?.luasLahanMT2) || 0, Number(pd?.luasLahanMT3) || 0);
           item.luasLahan += pdLuas;
 
-          const pdAlok = pd.alokasiTahunan;
+          const pdAlok = pd?.alokasiTahunan || createEmptyBreakdown();
           item.alokasi = sumBreakdowns(item.alokasi, pdAlok);
 
           const allocRatio = r.alokasiTahunan.total > 0 ? Math.min(1, pdAlok.total / r.alokasiTahunan.total) : (1 / r.poktanDetails.length);
