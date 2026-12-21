@@ -94,6 +94,7 @@ import { DashboardOverview } from './components/DashboardOverview';
 import { AuditDashboard } from './components/AuditDashboard';
 import { ByNameByNik } from './components/ByNameByNik';
 import { RekapitulasiView } from './components/RekapitulasiView';
+import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
 import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
@@ -1759,6 +1760,7 @@ export default function App() {
           {/* HIERARCHICAL VIEW: KECAMATAN DATA VIEW                      */}
           {/* ============================================================ */}
           {activeTab === 'wilayah_kecamatan' && (
+            <ModuleErrorBoundary moduleName="Wilayah Kecamatan">
             <KecamatanDataView
               records={scopedRecords}
               farmers={farmers}
@@ -1790,6 +1792,7 @@ export default function App() {
               kartuTaniRecords={scopedKartuTaniRecords}
               ipubersRecords={scopedIpubersRecords}
             />
+            </ModuleErrorBoundary>
           )}
 
           {/* Konsolidasi Seluruh Wilayah (Agregat Total) */}
@@ -1825,6 +1828,7 @@ export default function App() {
 
           {/* Global Rekapitulasi */}
           {activeTab === 'rekapitulasi' && (
+            <ModuleErrorBoundary moduleName="Rekapitulasi Alokasi">
             <RekapitulasiView
               farmers={farmers}
               records={scopedRecords}
@@ -1832,6 +1836,7 @@ export default function App() {
               kartuTaniRecords={kartuTaniRecords}
               ipubersRecords={ipubersRecords}
             />
+            </ModuleErrorBoundary>
           )}
 
           {/* Global Master Data e-RDKK Table */}
