@@ -141,7 +141,11 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
                 {isProcessing ? (
-                  <RefreshCw className="w-6 h-6 text-emerald-300 animate-spin" />
+                  mode === 'pull_confirm' ? (
+                    <span role="img" aria-label="Padi tumbuh" className="text-3xl animate-rice-grow">🌾</span>
+                  ) : (
+                    <RefreshCw className="w-6 h-6 text-emerald-300 animate-spin" />
+                  )
                 ) : mode === 'pull_confirm' ? (
                   <CloudDownload className="w-6 h-6 text-emerald-300" />
                 ) : (
@@ -192,8 +196,8 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
               <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
                 <div className="absolute inset-0 rounded-full border-4 border-emerald-100" />
                 <div className="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs">
-                  <Database className="w-6 h-6 animate-pulse" />
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-end justify-center shadow-xs overflow-hidden">
+                  <span role="img" aria-label="Padi tumbuh" className="text-4xl leading-none animate-rice-grow">🌾</span>
                 </div>
               </div>
 
@@ -202,9 +206,9 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                   {progressStage || 'Sedang memproses database...'}
                 </div>
                 <p className="text-xs text-slate-500">
-                  Sistem sedang menyinkronkan paket data terkompresi antara{' '}
-                  <strong className="text-emerald-700">MariaDB (CasaOS) MariaDB</strong> dan{' '}
-                  <strong className="text-slate-700">Local Storage</strong> perangkat ini.
+                  Sistem otomatis menarik data terbaru dari{' '}
+                  <strong className="text-emerald-700">MariaDB (CasaOS)</strong> dan menyimpannya ke{' '}
+                  <strong className="text-slate-700">penyimpanan lokal perangkat</strong>. Dashboard akan siap setelah sinkronisasi selesai.
                 </p>
               </div>
 
