@@ -120,3 +120,30 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+
+/* Animasi ikon padi tumbuh saat sinkronisasi database otomatis */
+@keyframes riceGrow {
+  0% {
+    transform: scaleY(0.18) translateY(7px);
+    opacity: 0.55;
+  }
+  55% {
+    transform: scaleY(1.08) translateY(-1px);
+    opacity: 1;
+  }
+  75% {
+    transform: scaleY(0.96) translateY(0);
+  }
+  100% {
+    transform: scaleY(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-rice-grow {
+  display: inline-block;
+  transform-origin: bottom center;
+  animation: riceGrow 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite alternate;
+  filter: drop-shadow(0 2px 3px rgba(21, 128, 61, 0.18));
+}
