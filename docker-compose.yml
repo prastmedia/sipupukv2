@@ -1,10 +1,7 @@
 services:
   sipupuk-app:
     container_name: sipupuk-app
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: prastmedia/sipupukv2:casaos
+    image: ghcr.io/prastmedia/sipupukv2:latest
     restart: unless-stopped
     environment:
       NODE_ENV: production
