@@ -110,11 +110,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const q = searchTerm.toLowerCase().trim();
     return activeFarmers.filter(
       (f) =>
-        f.namaPetani.toLowerCase().includes(q) ||
-        f.ktp.toLowerCase().includes(q) ||
-        f.poktanList.some((p) => p.toLowerCase().includes(q)) ||
-        f.kiosList.some((k) => k.nama.toLowerCase().includes(q)) ||
-        f.komoditasList.some((k) => k.toLowerCase().includes(q))
+        (f.namaPetani || '').toString().toLowerCase().includes(q) ||
+        (f.ktp || '').toString().toLowerCase().includes(q) ||
+        (Array.isArray(f.poktanList) ? f.poktanList : []).some((p) => (p || '').toString().toLowerCase().includes(q)) ||
+        (Array.isArray(f.kiosList) ? f.kiosList : []).some((k) => (k?.nama || '').toString().toLowerCase().includes(q)) ||
+        (Array.isArray(f.komoditasList) ? f.komoditasList : []).some((k) => (k || '').toString().toLowerCase().includes(q))
     );
   }, [activeFarmers, searchTerm]);
 
@@ -191,14 +191,22 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   // Master monitoring data aggregated across all e-RDKK records and transaction records (Kartu Tani + i-Pubers)
   const monitoringData = useMemo(() => {
-    return computeKecamatanMonitoringData(
-      farmers,
-      activeRecords,
-      kartuTaniRecords,
-      ipubersRecords,
-      filterKabupaten,
-      filterKecamatan
-    );
+    // Rekap alokasi harus tetap dapat dibuka meskipun ada satu baris transaksi lama
+    // yang tidak lengkap. Isolasi kegagalan kalkulasi monitoring agar tab alokasi
+    // (wilayah, petani, musim tanam, dan komoditas) tetap dapat dirender.
+    try {
+      return computeKecamatanMonitoringData(
+        Array.isArray(farmers) ? farmers : [],
+        Array.isArray(activeRecords) ? activeRecords : [],
+        Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [],
+        Array.isArray(ipubersRecords) ? ipubersRecords : [],
+        filterKabupaten || '',
+        filterKecamatan || ''
+      );
+    } catch (error) {
+      console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
+      return [];
+    }
   }, [farmers, activeRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
