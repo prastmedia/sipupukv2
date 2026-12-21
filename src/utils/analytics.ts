@@ -40,7 +40,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   const farmerKioskMap = new Map<string, PetaniRecord[]>();
   const kiosByNik = new Map<string, Set<string>>();
   const duplicateRowCounts = new Map<string, number>();
-  const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const rowSignature = (r: PetaniRecord, allocationKey: string) => [
     allocationKey, normalize(r.kodeDesa), normalize(r.namaPoktan),
     normalize(r.komoditasMT1), normalize(r.komoditasMT2), normalize(r.komoditasMT3),
@@ -54,7 +54,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   ].join('|');
 
   for (const record of records) {
-    const cleanKtp = (record.ktp || '').toString().replace(/\\s+/g, '').trim();
+    const cleanKtp = (record.ktp || '').toString().replace(/\s+/g, '').trim();
     const code = cleanKiosCode(record.kodeKios);
     const kioskKey = code ? `CODE:${code}` : normalize(record.namaKios) ? `NAME:${normalize(record.namaKios)}` : 'KIOS:UNKNOWN';
     const districtKey = [normalize(record.kabupaten), normalize(record.kecamatan)].join('|');
@@ -86,7 +86,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   let grandTotalPupuk = 0;
   let totalLuasLahanHa = 0;
 
-  farmerKioskMap.forEach((farmerRecords, allocationKey) => {\n    const ktpKey = (farmerRecords[0].ktp || '').toString().replace(/\\s+/g, '').trim();
+  farmerKioskMap.forEach((farmerRecords, allocationKey) => {\n    const ktpKey = (farmerRecords[0].ktp || '').toString().replace(/\s+/g, '').trim();
     const first = farmerRecords[0];
 
     const kabupatenSet = new Set<string>();
@@ -311,7 +311,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     byNikMap,
     stats: {
       totalRecords: records.length,
-      totalPetani: new Set(records.map((r) => (r.ktp || '').replace(/\\s+/g, '').trim()).filter(Boolean)).size,
+      totalPetani: new Set(records.map((r) => (r.ktp || '').replace(/\s+/g, '').trim()).filter(Boolean)).size,
       multiPoktanCount,
       multiKiosCount,
       duplicateRecordCount,
