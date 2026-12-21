@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { formatKg, formatHa, aggregateCommodities, aggregateByWilayah } from '../utils/analytics';
+import { formatKg, formatHa, aggregateCommodities, aggregateByWilayah, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import {
@@ -1048,7 +1048,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {paginatedFarmers.map((f) => (
-                  <tr key={f.ktp} className="hover:bg-slate-50">
+                  <tr key={getFarmerAllocationKey(f)} className="hover:bg-slate-50">
                     <td className="p-2.5 font-mono font-medium text-slate-700">{f.ktp}</td>
                     <td className="p-2.5 font-bold text-slate-900">{f.namaPetani}</td>
                     <td className="p-2.5 font-medium text-slate-700">{f.poktanList.join(', ')}</td>
