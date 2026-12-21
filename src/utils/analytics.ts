@@ -3,7 +3,7 @@ import { resolveKiosName, getKiosIdentityKey, cleanKiosCode } from './kiosUtils'
 
 export interface AggregateFarmersResult {
   farmers: FarmerAggregated[];
-  byNikMap: Map<string, FarmerAggregated>;
+  byNikMap: Map<string, FarmerAggregated[]>;
   stats: {
     totalRecords: number;
     totalPetani: number;
@@ -21,6 +21,19 @@ export interface AggregateFarmersResult {
     grandTotalPupuk: number;
     totalLuasLahanHa: number;
   };
+}
+
+/**
+ * Stable identity for one farmer allocation. A NIK may legitimately have
+ * multiple registrations, so selection keys must also include district and kiosk.
+ */
+export function getFarmerAllocationKey(value: FarmerAggregated | PetaniRecord): string {
+  const record = 'records' in value ? value.records[0] : value;
+  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  const nik = (value.ktp || record?.ktp || '').replace(/\\s+/g, '').trim();
+  const kioskCode = cleanKiosCode(record?.kodeKios);
+  const kioskIdentity = kioskCode ? 'CODE:' + kioskCode : 'NAME:' + normalize(record?.namaKios);
+  return [nik, normalize(record?.kabupaten), normalize(record?.kecamatan), kioskIdentity].join('::');
 }
 
 const aggregateFarmersCache = new WeakMap<PetaniRecord[], AggregateFarmersResult>();
@@ -69,7 +82,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   }
 
   const aggregatedList: FarmerAggregated[] = [];
-  const byNikMap = new Map<string, FarmerAggregated>();
+  const byNikMap = new Map<string, FarmerAggregated[]>();
 
   let multiPoktanCount = 0;
   const multiKiosCount = Array.from(kiosByNik.values()).filter((kios) => kios.size > 1).length;
@@ -295,7 +308,9 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     };
 
     aggregatedList.push(aggregated);
-    if (!byNikMap.has(ktpKey)) byNikMap.set(ktpKey, aggregated);
+    const nikAllocations = byNikMap.get(ktpKey) || [];
+    nikAllocations.push(aggregated);
+    byNikMap.set(ktpKey, nikAllocations);
 
     totalUrea += totalUrea1Tahun;
     totalNpk += totalNpk1Tahun;
