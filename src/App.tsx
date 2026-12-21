@@ -1556,42 +1556,36 @@ export default function App() {
   // Authentication handlers
   const handleLoginSuccess = async (user: UserAccount) => {
     const safeUser = { ...user, password: '' };
-    // Clear legacy browser/IndexedDB snapshots before granting access to the new session.
-    setDatabaseClearedFlag(true);
-    saveStoredMasterRecords([]);
-    setRecords([]);
-    saveStoredWilayahList([]);
-    setRegisteredWilayah([]);
-    saveStoredDesaList([]);
-    setRegisteredDesa([]);
-    saveStoredTransaksiKartuTani([], false);
-    setKartuTaniRecords([]);
-    saveStoredTransaksiIpubers([], false);
-    setIpubersRecords([]);
-    await saveSingleDatabaseToDB({
-      records: [], wilayahList: [], desaList: [], kartuTaniRecords: [],
-      ipubersRecords: [], usersList: [], deletedUsernames: [], isCleared: true,
-    });
+
+    // Keep the existing local snapshot intact until the fresh MariaDB snapshot
+    // has been downloaded and safely committed to IndexedDB/localStorage.
     setCurrentUser(safeUser);
     setStoredSession(safeUser);
+
     fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => response.ok ? response.json() : null)
       .then((payload) => {
-        if (Array.isArray(payload?.users)) setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+        if (Array.isArray(payload?.users)) {
+          setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+        }
       })
       .catch(() => {});
+
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
-    // Refresh MariaDB metadata & immediately prompt user with Confirmation to Load Database Online from MariaDB
+
     fetchMongoMetadata().then((meta) => {
       if (meta) {
         setMongoOnlineMeta(meta);
         if (meta.compressionStats) setCompressionStats(meta.compressionStats);
       }
     });
+
+    // Start the same verified pull workflow automatically; no confirmation dialog.
     setMongoModalMode('pull_confirm');
-    showToast(`Selamat datang, ${user.namaLengkap}! Silakan konfirmasi muat database online dari MariaDB.`);
+    showToast(`Selamat datang, ${user.namaLengkap}! Sinkronisasi database otomatis dimulai.`);
+    await handleConfirmPullFromMongo();
   };
 
   const handleLogout = () => {
