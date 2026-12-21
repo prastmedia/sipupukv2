@@ -72,7 +72,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   const byNikMap = new Map<string, FarmerAggregated>();
 
   let multiPoktanCount = 0;
-  let multiKiosCount = 0;
+  const multiKiosCount = Array.from(kiosByNik.values()).filter((kios) => kios.size > 1).length;
   let duplicateRecordCount = 0;
   let exceedingLandCount = 0;
 
@@ -91,7 +91,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
 
     const kabupatenSet = new Set<string>();
     const kecamatanSet = new Set<string>();
-    const poktanSet = new Set<string>();
+    const poktanSet = new Set<string>();\n    const poktanIdentitySet = new Set<string>();
     const kiosMap = new Map<string, { kode: string; nama: string }>(); // identityKey -> { kode, nama }
     const penyuluhSet = new Set<string>();
     const desaSet = new Set<string>();
@@ -128,7 +128,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     farmerRecords.forEach((r) => {
       if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
       if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
-      if (r.namaPoktan) poktanSet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);
+      if (r.namaPoktan) {\n        poktanSet.add(r.namaPoktan.trim());\n        poktanIdentitySet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);\n      }
       if (r.kodeKios || r.namaKios) {
         const kCode = cleanKiosCode(r.kodeKios);
         const kName = resolveKiosName(kCode, r.namaKios);
@@ -192,7 +192,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const maxLuasLahanMT = Math.max(totalLuasLahanMT1, totalLuasLahanMT2, totalLuasLahanMT3);
 
     // Anomalies
-    const isMultiPoktan = poktanSet.size > 1;
+    const isMultiPoktan = poktanIdentitySet.size > 1;
     const isMultiKios = kiosMap.size > 1;
     const isDuplicateEntry = farmerRecords.length > 1;
     const isExceedingMaxLand = maxLuasLahanMT > 2.0;
@@ -200,7 +200,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
 
     const anomalyReasons: string[] = [];
     if (isMultiPoktan) {
-      anomalyReasons.push(`Terdaftar pada ${poktanSet.size} kombinasi Poktan/Desa`);
+      anomalyReasons.push(`Terdaftar pada ${poktanIdentitySet.size} kombinasi Poktan/Desa`);
       multiPoktanCount++;
     }
     if (isMultiKios) {
@@ -208,7 +208,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
         .map((k) => k.nama)
         .join(', ');
       anomalyReasons.push(`Terdaftar di ${kiosMap.size} Kios Pengecer (${kiosNames})`);
-      multiKiosCount++;
+      // Counted once per unique NIK above, not once per kiosk allocation.
     }
     if (isDuplicateEntry) {
       anomalyReasons.push(`Memiliki ${farmerRecords.length} entri baris data ganda`);
@@ -311,7 +311,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     byNikMap,
     stats: {
       totalRecords: records.length,
-      totalPetani: aggregatedList.length,
+      totalPetani: new Set(records.map((r) => (r.ktp || '').replace(/\\s+/g, '').trim()).filter(Boolean)).size,
       multiPoktanCount,
       multiKiosCount,
       duplicateRecordCount,
