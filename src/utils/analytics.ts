@@ -52,6 +52,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   // wins; normalized kiosk name is used only when the code is unavailable.
   const farmerKioskMap = new Map<string, PetaniRecord[]>();
   const kiosByNik = new Map<string, Set<string>>();
+  const poktansByNik = new Map<string, Set<string>>();
   const duplicateRowCounts = new Map<string, number>();
   const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const rowSignature = (r: PetaniRecord, allocationKey: string) => [
@@ -77,6 +78,11 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const kios = kiosByNik.get(cleanKtp) || new Set<string>();
     kios.add(`${districtKey}::${kioskKey}`);
     kiosByNik.set(cleanKtp, kios);
+    if (cleanKtp && normalize(record.namaPoktan)) {
+      const poktans = poktansByNik.get(cleanKtp) || new Set<string>();
+      poktans.add(`${normalize(record.namaPoktan)}|${normalize(record.kodeDesa)}`);
+      poktansByNik.set(cleanKtp, poktans);
+    }
     const signature = rowSignature(record, allocationKey);
     duplicateRowCounts.set(signature, (duplicateRowCounts.get(signature) || 0) + 1);
   }
@@ -84,7 +90,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   const aggregatedList: FarmerAggregated[] = [];
   const byNikMap = new Map<string, FarmerAggregated[]>();
 
-  let multiPoktanCount = 0;
+  const multiPoktanCount = Array.from(poktansByNik.values()).filter((poktans) => poktans.size > 1).length;
   const multiKiosCount = Array.from(kiosByNik.values()).filter((kios) => kios.size > 1).length;
   let duplicateRecordCount = 0;
   let exceedingLandCount = 0;
@@ -210,7 +216,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const maxLuasLahanMT = Math.max(totalLuasLahanMT1, totalLuasLahanMT2, totalLuasLahanMT3);
 
     // Anomalies
-    const isMultiPoktan = poktanIdentitySet.size > 1;
+    const nikPoktanCount = poktansByNik.get(ktpKey)?.size || poktanIdentitySet.size;
+    const isMultiPoktan = nikPoktanCount > 1;
     const isMultiKios = (kiosByNik.get(ktpKey)?.size || 0) > 1;
     const isDuplicateEntry = farmerRecords.some((r) => duplicateRowCounts.get(rowSignature(r, allocationKey))! > 1);
     const isExceedingMaxLand = maxLuasLahanMT > 2.0;
@@ -218,8 +225,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
 
     const anomalyReasons: string[] = [];
     if (isMultiPoktan) {
-      anomalyReasons.push(`Terdaftar pada ${poktanIdentitySet.size} kombinasi Poktan/Desa`);
-      multiPoktanCount++;
+      anomalyReasons.push(`Terdaftar pada ${nikPoktanCount} kombinasi Poktan/Desa pada seluruh alokasi NIK`);
     }
     if (isMultiKios) {
       anomalyReasons.push(`NIK ini memiliki alokasi pada ${(kiosByNik.get(ktpKey)?.size || 0)} kombinasi Kecamatan/Kios`);
