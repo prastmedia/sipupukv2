@@ -348,6 +348,7 @@ export async function startSnapshotPush(body: any): Promise<void> {
   if (!pushId || pushId.length > 120) throw new Error('pushId tidak valid.');
   const metadata = {
     dbChecksum: String(body.dbChecksum || ''),
+    baseDbChecksum: String(body.baseDbChecksum || ''),
     updatedAt: Number(body.updatedAt) || Date.now(),
     deviceId: String(body.deviceId || 'web-client'),
     isCleared: Boolean(body.isCleared),
@@ -393,6 +394,18 @@ export async function finalizeSnapshotPush(body: any): Promise<Record<string, un
     );
     if (!sessions.length) throw new Error('Sesi upload tidak ditemukan.');
     const session = sessions[0];
+    const sessionMeta = JSON.parse(String(session.metadata_json || '{}'));
+    const expectedBaseChecksum = String(sessionMeta.baseDbChecksum || '');
+    if (!expectedBaseChecksum) {
+      throw new Error('Push ditolak: versi dasar MariaDB tidak disertakan. Silakan Pull database terbaru sebelum Push.');
+    }
+    const [currentRows] = await conn.execute<RowDataPacket[]>(
+      'SELECT db_checksum FROM sipupuk_app_state WHERE id = 1 FOR UPDATE'
+    );
+    const currentDbChecksum = String(currentRows[0]?.db_checksum || 'v4_init_empty');
+    if (currentDbChecksum !== expectedBaseChecksum) {
+      throw new Error('KONFLIK_DATABASE: MariaDB sudah diperbarui setelah perangkat ini melakukan Pull. Push dibatalkan agar data terbaru di MariaDB tidak tertimpa. Lakukan Pull terbaru, tinjau perubahan, lalu ulangi penggabungan data.');
+    }
     const [chunks] = await conn.execute<RowDataPacket[]>(
       'SELECT chunk_index, chunk_data FROM sipupuk_push_chunks WHERE push_id = ? ORDER BY chunk_index', [pushId]
     );
@@ -446,9 +459,20 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     },
     compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
   };
+  const expectedBaseChecksum = String(body?.baseDbChecksum || '');
+  if (!expectedBaseChecksum) {
+    throw new Error('Push ditolak: versi dasar MariaDB tidak disertakan. Silakan Pull database terbaru sebelum Push.');
+  }
   const conn = await getMariaDbPool().getConnection();
   try {
     await conn.beginTransaction();
+    const [currentRows] = await conn.execute<RowDataPacket[]>(
+      'SELECT db_checksum FROM sipupuk_app_state WHERE id = 1 FOR UPDATE'
+    );
+    const currentDbChecksum = String(currentRows[0]?.db_checksum || 'v4_init_empty');
+    if (currentDbChecksum !== expectedBaseChecksum) {
+      throw new Error('KONFLIK_DATABASE: MariaDB sudah diperbarui setelah perangkat ini melakukan Pull. Push dibatalkan agar data terbaru di MariaDB tidak tertimpa. Lakukan Pull terbaru, tinjau perubahan, lalu ulangi penggabungan data.');
+    }
     await saveSnapshot(meta, tables, conn);
     await conn.commit();
   } catch (error) {
