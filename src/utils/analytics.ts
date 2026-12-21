@@ -36,6 +36,25 @@ export function getFarmerAllocationKey(value: FarmerAggregated | PetaniRecord): 
   return [nik, normalize(record?.kabupaten), normalize(record?.kecamatan), kioskIdentity].join('::');
 }
 
+export function getPetaniAllocationRowSignature(r: PetaniRecord): string {
+  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  const nik = (r.ktp || '').replace(/\\s+/g, '').trim();
+  const kioskCode = cleanKiosCode(r.kodeKios);
+  const kioskKey = kioskCode ? 'CODE:' + kioskCode : 'NAME:' + normalize(r.namaKios);
+  const allocationKey = [nik, normalize(r.kabupaten), normalize(r.kecamatan), kioskKey].join('::');
+  return [
+    allocationKey, normalize(r.namaPetani), normalize(r.subsektor), normalize(r.kodeDesa), normalize(r.namaPoktan),
+    normalize(r.komoditasMT1), normalize(r.komoditasMT2), normalize(r.komoditasMT3),
+    Number(r.luasLahanMT1) || 0, Number(r.luasLahanMT2) || 0, Number(r.luasLahanMT3) || 0,
+    Number(r.pupukUreaMT1) || 0, Number(r.pupukNpkMT1) || 0, Number(r.pupukNpkFormulaMT1) || 0,
+    Number(r.pupukOrganikMT1) || 0, Number(r.pupukZaMT1) || 0, Number(r.pupukSp36MT1) || 0, Number(r.pupukOrganikCairMT1) || 0,
+    Number(r.pupukUreaMT2) || 0, Number(r.pupukNpkMT2) || 0, Number(r.pupukNpkFormulaMT2) || 0,
+    Number(r.pupukOrganikMT2) || 0, Number(r.pupukZaMT2) || 0, Number(r.pupukSp36MT2) || 0, Number(r.pupukOrganikCairMT2) || 0,
+    Number(r.pupukUreaMT3) || 0, Number(r.pupukNpkMT3) || 0, Number(r.pupukNpkFormulaMT3) || 0,
+    Number(r.pupukOrganikMT3) || 0, Number(r.pupukZaMT3) || 0, Number(r.pupukSp36MT3) || 0, Number(r.pupukOrganikCairMT3) || 0,
+  ].join('|');
+}
+
 const aggregateFarmersCache = new WeakMap<PetaniRecord[], AggregateFarmersResult>();
 const aggregateCommoditiesCache = new WeakMap<PetaniRecord[], any[]>();
 const aggregateWilayahCache = new WeakMap<PetaniRecord[], WilayahSummary[]>();
@@ -388,7 +407,11 @@ export function aggregateCommodities(records: PetaniRecord[]) {
     petaniCount: Set<string>;
   }>();
 
+  const seenAllocationRows = new Set<string>();
   records.forEach((r) => {
+    const signature = getPetaniAllocationRowSignature(r);
+    if (seenAllocationRows.has(signature)) return;
+    seenAllocationRows.add(signature);
     // MT1
     if (r.komoditasMT1) {
       const k = r.komoditasMT1.trim();
@@ -552,7 +575,11 @@ export function aggregateByWilayah(records: PetaniRecord[]): WilayahSummary[] {
     organikCairKg: number;
   }>();
 
+  const seenAllocationRows = new Set<string>();
   records.forEach((r) => {
+    const signature = getPetaniAllocationRowSignature(r);
+    if (seenAllocationRows.has(signature)) return;
+    seenAllocationRows.add(signature);
     const kab = (r.kabupaten || '').trim() || 'Kabupaten Belum Ditentukan';
     const kec = (r.kecamatan || '').trim() || 'Kecamatan Belum Ditentukan';
     const key = `${kab}___${kec}`;
