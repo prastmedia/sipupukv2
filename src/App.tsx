@@ -779,7 +779,14 @@ export default function App() {
 
   const handleSelectByNik = (ktp: string) => {
     const clean = (ktp || '').replace(/\s+/g, '');
-    const found = byNikMap.get(clean);
+    const matches = byNikMap.get(clean) || [];
+    if (matches.length > 1) {
+      showToast('NIK ditemukan pada beberapa kecamatan/kios. Silakan pilih alokasi yang sesuai pada daftar By Name By NIK.');
+      setSelectedFarmer(null);
+      setActiveTab('by_name_nik');
+      return;
+    }
+    const found = matches[0];
     if (found) {
       setSelectedFarmer(found);
       if (activeTab === 'wilayah_kecamatan') {
