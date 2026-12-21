@@ -137,7 +137,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       if (r.kodeKios || r.namaKios) {
         const kCode = cleanKiosCode(r.kodeKios);
         const kName = resolveKiosName(kCode, r.namaKios);
-        const kKey = getKiosIdentityKey(kCode, kName);
+        const kKey = kCode ? `CODE:${kCode}` : getKiosIdentityKey(kCode, kName);
         const existing = kiosMap.get(kKey);
         if (!existing) {
           kiosMap.set(kKey, { kode: kCode || '-', nama: kName });
