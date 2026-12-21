@@ -120,10 +120,69 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
 
+  // Normalize imported payloads once: Excel/legacy rows may contain nulls or numeric cells
+  // in optional text columns. This component calculates several views before a tab is selected,
+  // so one malformed field must never crash the entire Kecamatan screen.
+  const safeRecords = useMemo<PetaniRecord[]>(() => {
+    const textFields = [
+      'id', 'kabupaten', 'kecamatan', 'namaPenyuluh', 'kodeDesa', 'kodeKios',
+      'namaKios', 'gapoktan', 'namaPoktan', 'namaPetani', 'ktp', 'desa',
+      'tempatLahir', 'tanggalLahir', 'namaIbuKandung', 'alamat', 'subsektor',
+      'komoditasMT1', 'komoditasMT2', 'komoditasMT3',
+    ];
+    const numberFields = [
+      'luasLahanMT1', 'luasLahanMT2', 'luasLahanMT3',
+      ...['Urea', 'Npk', 'NpkFormula', 'Organik', 'Za', 'Sp36', 'OrganikCair']
+        .flatMap((name) => [`pupuk${name}MT1`, `pupuk${name}MT2`, `pupuk${name}MT3`]),
+    ];
+    return (Array.isArray(records) ? records : [])
+      .filter((r): r is PetaniRecord => !!r && typeof r === 'object')
+      .map((r) => {
+        const normalized: Record<string, unknown> = { ...r };
+        for (const key of textFields) {
+          normalized[key] = r[key as keyof PetaniRecord] == null ? '' : String(r[key as keyof PetaniRecord]);
+        }
+        for (const key of numberFields) {
+          const value = Number(r[key as keyof PetaniRecord]);
+          normalized[key] = Number.isFinite(value) ? value : 0;
+        }
+        return normalized as unknown as PetaniRecord;
+      });
+  }, [records]);
+
+  const safeKartuTaniRecords = useMemo(() => (Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [])
+    .filter((r) => !!r && typeof r === 'object')
+    .map((r) => ({
+      ...r,
+      nik: String(r.nik ?? ''), namaPetani: String(r.namaPetani ?? ''),
+      kabupaten: String(r.kabupaten ?? ''), kecamatan: String(r.kecamatan ?? ''),
+      kodeKios: String(r.kodeKios ?? ''), namaKios: String(r.namaKios ?? ''),
+      bulan: String(r.bulan ?? ''), status: String(r.status ?? ''),
+      tglTebus: String(r.tglTebus ?? ''),
+      urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
+      za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
+      organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
+    })), [kartuTaniRecords]);
+
+  const safeIpubersRecords = useMemo(() => (Array.isArray(ipubersRecords) ? ipubersRecords : [])
+    .filter((r) => !!r && typeof r === 'object')
+    .map((r) => ({
+      ...r,
+      nik: String(r.nik ?? ''), namaPetani: String(r.namaPetani ?? ''),
+      kabupaten: String(r.kabupaten ?? ''), kecamatan: String(r.kecamatan ?? ''),
+      kodeKios: String(r.kodeKios ?? ''), namaKios: String(r.namaKios ?? ''),
+      poktan: String(r.poktan ?? ''), komoditas: String(r.komoditas ?? ''),
+      bulan: String(r.bulan ?? ''), status: String(r.status ?? ''),
+      tglTebus: String(r.tglTebus ?? ''),
+      urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
+      za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
+      organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
+    })), [ipubersRecords]);
+
   // Hierarchy of all Wilayah (including registered kecamatan with 0 records)
   const hierarchy = useMemo(
-    () => getWilayahHierarchy(records, farmers, registeredWilayah),
-    [records, farmers, registeredWilayah]
+    () => getWilayahHierarchy(safeRecords, farmers, registeredWilayah),
+    [safeRecords, farmers, registeredWilayah]
   );
 
   // Current active Kabupaten & Kecamatan
@@ -144,12 +203,12 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   const kecamatanRecords = useMemo(() => {
     const targetKab = normalizeKabupaten(activeKabupaten).toLowerCase();
     const targetKec = normalizeKecamatan(activeKecamatan).toLowerCase();
-    return records.filter(
+    return safeRecords.filter(
       (r) =>
         normalizeKabupaten(r.kabupaten).toLowerCase() === targetKab &&
         normalizeKecamatan(r.kecamatan).toLowerCase() === targetKec
     );
-  }, [records, activeKabupaten, activeKecamatan]);
+  }, [safeRecords, activeKabupaten, activeKecamatan]);
 
   // Aggregate stats and farmers specifically for this Kecamatan
   const { farmers: kecamatanFarmers, stats: kecamatanStats } = useMemo(() => {
@@ -168,8 +227,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     const rows = computeKecamatanMonitoringData(
       kecamatanFarmers,
       kecamatanRecords,
-      kartuTaniRecords || [],
-      ipubersRecords || [],
+      safeKartuTaniRecords,
+      safeIpubersRecords,
       activeKabupaten,
       activeKecamatan
     );
@@ -190,8 +249,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   }, [
     kecamatanFarmers,
     kecamatanRecords,
-    kartuTaniRecords,
-    ipubersRecords,
+    safeKartuTaniRecords,
+    safeIpubersRecords,
     activeKabupaten,
     activeKecamatan,
   ]);
@@ -206,12 +265,12 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     return kecamatanRecords.filter((r) => {
       const matchSearch =
         !q ||
-        r.namaPetani.toLowerCase().includes(q) ||
-        r.ktp.includes(q) ||
-        r.namaPoktan.toLowerCase().includes(q) ||
-        r.namaKios.toLowerCase().includes(q) ||
-        r.kodeDesa.toLowerCase().includes(q) ||
-        (r.alamat && r.alamat.toLowerCase().includes(q));
+        String(r.namaPetani ?? '').toLowerCase().includes(q) ||
+        String(r.ktp ?? '').toLowerCase().includes(q) ||
+        String(r.namaPoktan ?? '').toLowerCase().includes(q) ||
+        String(r.namaKios ?? '').toLowerCase().includes(q) ||
+        String(r.kodeDesa ?? '').toLowerCase().includes(q) ||
+        String(r.alamat ?? '').toLowerCase().includes(q);
 
       const matchDesa = !filterDesa || r.kodeDesa === filterDesa;
 
@@ -264,7 +323,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     const set = new Set<string>();
     kecamatanRecords.forEach((r) => {
       if (!filterDesa || r.kodeDesa === filterDesa) {
-        if (r.namaPoktan) set.add(r.namaPoktan.trim());
+        if (r.namaPoktan) set.add(String(r.namaPoktan).trim());
       }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
