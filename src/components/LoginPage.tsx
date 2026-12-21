@@ -17,8 +17,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
-  authenticateUser,
-  getStoredUsers,
   isUserGlobalAdmin,
   getUserAllowedKabupatens,
 } from '../utils/auth';
@@ -26,7 +24,7 @@ import { UserAccount } from '../types/fertilizer';
 import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
 
 interface LoginPageProps {
-  onLoginSuccess: (user: UserAccount) => void;
+  onLoginSuccess: (user: UserAccount) => void | Promise<void>;
   availableKabupatens?: string[];
   users?: UserAccount[];
   isSyncing?: boolean;
@@ -129,7 +127,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? customKabupatenInput.trim()
       : effectiveSelectedKabupaten;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -139,15 +137,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     setIsLoading(true);
-    const res = authenticateUser(username, password, activeKabupatenTarget);
-    setIsLoading(false);
-
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    } else {
-      setErrorMsg(
-        res.error || 'Autentikasi gagal. Periksa kembali kabupaten, username, dan password Anda.'
-      );
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username, password, selectedKabupaten: activeKabupatenTarget }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.user) {
+        throw new Error(result.error || 'Autentikasi gagal. Periksa username dan password.');
+      }
+      setPassword('');
+      await onLoginSuccess({ ...result.user, password: '' });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Layanan login tidak tersedia.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -215,12 +221,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 )}
                 <span className="truncate">
                   {isSyncing
-                    ? 'Sinkronisasi cepat MongoDB Single Database sedang berjalan...'
-                    : `MongoDB Single Database Aktif & Sinkron (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
+                    ? 'Menghubungkan ke database SIPUPUK...'
+                    : `MariaDB SIPUPUK Aktif (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
                 </span>
               </div>
               <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
-                MongoDB v4
+                MariaDB
               </span>
             </div>
 
@@ -436,7 +442,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Sistem Informasi Penyaluran Pupuk Bersubsidi & e-RDKK
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/85 mt-2 leading-relaxed">
-                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MongoDB Atlas (Terkompresi GZIP) &amp; Local Storage</strong>.
+                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MariaDB di CasaOS (Terkompresi GZIP) &amp; Local Storage</strong>.
               </p>
             </div>
 
@@ -449,7 +455,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white tracking-wide">MASTER ERDKK 2026</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Database terintegrasi tahun 2026 dengan konfirmasi muat database online dari MongoDB setelah login.
+                    Database terhubung langsung ke MariaDB pada server SIPUPUK.
                   </p>
                 </div>
               </div>
@@ -459,9 +465,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <Database className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">MongoDB Atlas Kompresi Tinggi &amp; Local Storage</h4>
+                  <h4 className="text-xs font-bold text-white tracking-wide">MariaDB CasaOS &amp; Penyimpanan Terpusat</h4>
                   <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Data dikompresi GZIP Level-9 agar hemat kuota MongoDB, disimpan di Local Storage saat aktif, dan Super Admin dapat melakukan Push Manual ke MongoDB.
+                    Data aplikasi disimpan terpusat di MariaDB. Super Admin mengelola sinkronisasi snapshot dari server.
                   </p>
                 </div>
               </div>
@@ -484,7 +490,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="relative z-10 pt-4 mt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-200/90 font-medium">
             <span className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm" />
-              MongoDB Atlas (GZIP) &amp; Local Storage
+              MariaDB CasaOS
             </span>
             <span>&copy; {new Date().getFullYear()} Admin PUD</span>
           </div>

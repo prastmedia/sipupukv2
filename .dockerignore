@@ -1,0 +1,15 @@
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vscode
+.idea
+.data
+public/database.json
+src/data/compiledDatabase.json
+api/
+src/server/mongoBackend.ts

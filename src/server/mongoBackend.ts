@@ -183,7 +183,7 @@ export function computeUnifiedDbChecksum(params: {
 
 export const MONGODB_URI =
   process.env.MONGODB_URI ||
-  'mongodb+srv://prast15:prast1505@cluster0.pjvjiwl.mongodb.net/?appName=Cluster0';
+  '';
 export const MONGO_DB_NAME = 'sipupuk_single_db';
 export const MONGO_COL_NAME = 'unified_single_db';
 export const MONGO_SESSIONS_COL = 'push_sessions';

@@ -32,6 +32,7 @@ import {
   saveUsersToDB,
   loadUsersFromDB,
   loadSingleDatabaseFromDB,
+  saveSingleDatabaseToDB,
   purgeLegacyLocalCaches,
   getPendingMongoPushCount,
   getLocalDatabaseChecksum,
@@ -109,9 +110,65 @@ import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
 export default function App() {
   // Authentication State - persisted across page refresh via session storage
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredSession());
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [users, setUsers] = useState<UserAccount[]>(() => deduplicateUsers(getStoredUsers()));
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
+  // Restore only after refreshing the region-filtered snapshot from the server.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const authResponse = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (!authResponse.ok) return;
+      const authPayload = await authResponse.json();
+      const user = authPayload?.user;
+      if (!user) return;
+
+      const snapshot = await pullDatabaseFromMongo();
+      if (!active || !snapshot) return;
+      const { unpacked, compressionStats: cStats, mongoConnected } = snapshot;
+      setDatabaseClearedFlag(unpacked.isCleared);
+      saveStoredMasterRecords(unpacked.records);
+      updateGlobalPoktanIndex(unpacked.records);
+      setRecords(unpacked.records);
+      saveStoredWilayahList(unpacked.wilayahList);
+      setRegisteredWilayah(unpacked.wilayahList);
+      saveStoredDesaList(unpacked.desaList);
+      setRegisteredDesa(unpacked.desaList);
+      saveStoredTransaksiKartuTani(unpacked.kartuTaniRecords, false);
+      setKartuTaniRecords(unpacked.kartuTaniRecords);
+      saveStoredTransaksiIpubers(unpacked.ipubersRecords, false);
+      setIpubersRecords(unpacked.ipubersRecords);
+      setCompressionStats(cStats);
+      setIsCloudConnected(mongoConnected);
+      setPendingMongoChanges(0);
+      setHasCloudUpdates(false);
+      setIsDataLoaded(true);
+
+      if (user.role === 'super_admin') {
+        const usersResponse = await fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' });
+        if (usersResponse.ok) {
+          const usersPayload = await usersResponse.json();
+          if (active && Array.isArray(usersPayload.users)) {
+            setUsers(usersPayload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+          }
+        }
+      } else {
+        setUsers([]);
+      }
+
+      if (!active) return;
+      const safeUser = { ...user, password: '' };
+      setStoredSession(safeUser);
+      setCurrentUser(safeUser);
+      fetchMongoMetadata().then((meta) => {
+        if (active && meta) setMongoOnlineMeta(meta);
+      }).catch(() => {});
+    })().catch((error) => {
+      console.warn('[SIPUPUK] Gagal memulihkan sesi dan snapshot server:', error);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
   useEffect(() => {
@@ -221,7 +278,7 @@ export default function App() {
     savedPercent: 88,
   });
 
-  // MongoDB Pull / Push Confirmation & Animated Loading Modal State
+  // MariaDB Pull / Push Confirmation & Animated Loading Modal State
   const [mongoModalMode, setMongoModalMode] = useState<'pull_confirm' | 'push_confirm' | null>(
     null
   );
@@ -235,6 +292,7 @@ export default function App() {
 
   // Hydrate Single Unified Database in 1 fast operation on startup
   useEffect(() => {
+    if (!currentUser) return;
     let active = true;
     (async () => {
       // 1. Fast path: load Single Unified Database snapshot in 1 operation
@@ -317,7 +375,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [currentUser]);
 
   // Pre-warm WeakMap analytics & hierarchy caches in the background while on Login Page so clicking Login is 0ms
   useEffect(() => {
@@ -335,7 +393,7 @@ export default function App() {
     updateGlobalPoktanIndex(records);
   }, [records]);
 
-  // Fetch lightweight MongoDB metadata (counts, compression stats, users & wilayah) on initial mount for Login Page
+  // Fetch lightweight MariaDB metadata (counts, compression stats, users & wilayah) on initial mount for Login Page
   useEffect(() => {
     let active = true;
     fetchMongoMetadata().then((meta) => {
@@ -385,12 +443,12 @@ export default function App() {
     };
   }, []);
 
-  // Handler to Pull Database Online from MongoDB Atlas after Login Confirmation (with Loading Animation)
+  // Handler to Pull Database Online from MariaDB (CasaOS) after Login Confirmation (with Loading Animation)
   const handleConfirmPullFromMongo = async () => {
     setIsMongoProcessing(true);
     setIsSyncing(true);
     setMongoProgressPercent(10);
-    setMongoProgressStage('Menghubungkan ke Cluster0 MongoDB Atlas...');
+    setMongoProgressStage('Menghubungkan ke MariaDB MariaDB (CasaOS)...');
 
     try {
       const result = await pullDatabaseFromMongo((percent, stage) => {
@@ -438,14 +496,14 @@ export default function App() {
           unpacked.desaList.length;
 
         showToast(
-          `Database MongoDB berhasil dimuat ke Local Storage (${totalLoaded.toLocaleString('id-ID')} baris data aktif)!`
+          `Database MariaDB berhasil dimuat ke Local Storage (${totalLoaded.toLocaleString('id-ID')} baris data aktif)!`
         );
       }
     } catch (err) {
       showToast(
         err instanceof Error
           ? err.message
-          : 'Gagal memuat database dari MongoDB, menggunakan data Local Storage.'
+          : 'Gagal memuat database dari MariaDB, menggunakan data Local Storage.'
       );
     } finally {
       setIsMongoProcessing(false);
@@ -454,10 +512,10 @@ export default function App() {
     }
   };
 
-  // Handler for Super Admin to Manually Push Local Database to MongoDB Atlas (with Loading Animation)
+  // Handler for Super Admin to Manually Push Local Database to MariaDB (CasaOS) (with Loading Animation)
   const handleConfirmPushToMongo = async () => {
     if (!currentUser || !isUserGlobalAdmin(currentUser)) {
-      showToast('Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MongoDB.');
+      showToast('Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MariaDB.');
       return;
     }
 
@@ -513,11 +571,11 @@ export default function App() {
         Math.round((res.compressionStats?.compressedBytes || 300000) / 1024)
       );
       showToast(
-        `Sukses Push ke MongoDB Atlas! Ukuran terkompresi: ~${kbCompressed.toLocaleString('id-ID')} KB (Hemat ${res.compressionStats?.savedPercent || 88}%).`
+        `Sukses Push ke MariaDB (CasaOS)! Ukuran terkompresi: ~${kbCompressed.toLocaleString('id-ID')} KB (Hemat ${res.compressionStats?.savedPercent || 88}%).`
       );
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Gagal melakukan Push Database ke MongoDB Atlas.'
+        err instanceof Error ? err.message : 'Gagal melakukan Push Database ke MariaDB (CasaOS).'
       );
     } finally {
       setIsMongoProcessing(false);
@@ -700,7 +758,7 @@ export default function App() {
     showToast(`Wilayah kerja dialihkan ke: ${targetKab}`);
   };
 
-    // Toast notification helper (also refreshes pending MongoDB push counter)
+    // Toast notification helper (also refreshes pending MariaDB push counter)
   const showToast = (msg: string) => {
     refreshPendingPushState();
     setToastMsg(msg);
@@ -787,7 +845,7 @@ export default function App() {
     setActiveTab('wilayah_kecamatan');
     setKecamatanSubTab('dashboard');
     showToast(
-      `Kecamatan ${kec} (${kab}) berhasil ditambahkan ke Local Storage! (Super Admin dapat Push ke MongoDB)`
+      `Kecamatan ${kec} (${kab}) berhasil ditambahkan ke Local Storage! (Super Admin dapat Push ke MariaDB)`
     );
   };
 
@@ -950,7 +1008,7 @@ export default function App() {
     syncPetaniToCloud(nextRecords, updatedWilayah, false).catch(() => {});
 
     showToast(
-      `Data petani ${cleanRecord.namaPetani} (${targetKab}) tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)`
+      `Data petani ${cleanRecord.namaPetani} (${targetKab}) tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
     );
   };
 
@@ -967,7 +1025,7 @@ export default function App() {
       saveMasterRecordsToDB(nextRecords).catch(() => {});
       setRecords(nextRecords);
       syncPetaniToCloud(nextRecords, undefined, nextRecords.length === 0).catch(() => {});
-      showToast('Baris data berhasil dihapus dari Local Storage. (Super Admin dapat Push ke MongoDB)');
+      showToast('Baris data berhasil dihapus dari Local Storage. (Super Admin dapat Push ke MariaDB)');
     }
   };
 
@@ -1057,7 +1115,7 @@ export default function App() {
     try {
       await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
       showToast(
-        `Sukses mengimpor ${processed.length.toLocaleString('id-ID')} data ke Local Storage! Silakan klik "Push ke MongoDB" setelah selesai.`
+        `Sukses mengimpor ${processed.length.toLocaleString('id-ID')} data ke Local Storage! Silakan klik "Push ke MariaDB" setelah selesai.`
       );
     } catch (e) {
       console.error('Direct import sync error:', e);
@@ -1091,7 +1149,7 @@ export default function App() {
 
     try {
       await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
-      showToast('Sukses memulihkan data ke Local Storage! (Super Admin dapat Push ke MongoDB)');
+      showToast('Sukses memulihkan data ke Local Storage! (Super Admin dapat Push ke MariaDB)');
     } catch (e) {
       console.error('Restore sync error:', e);
       showToast('Data pulihan tersimpan di Local Storage.');
@@ -1228,55 +1286,42 @@ export default function App() {
   };
 
   // User Management actions
-  const handleSaveUser = (user: UserAccount) => {
-    const idx = users.findIndex(
-      (u) =>
-        u.id === user.id ||
-        u.username.trim().toLowerCase() === user.username.trim().toLowerCase()
-    );
-    const updated =
-      idx !== -1 ? users.map((u, i) => (i === idx ? user : u)) : [user, ...users];
-    const clean = deduplicateUsers(updated);
-    saveStoredUsers(clean);
-    saveUsersToDB(clean).catch(() => {});
-    setUsers(clean);
-    syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
-
-    if (
-      currentUser?.id === user.id ||
-      currentUser?.username?.toLowerCase() === user.username.toLowerCase()
-    ) {
-      setCurrentUser(user);
-      setStoredSession(user);
+  const handleSaveUser = async (user: UserAccount) => {
+    try {
+      const exists = users.some((u) => u.id === user.id);
+      const response = await fetch(exists ? `/api/users/${encodeURIComponent(user.id)}` : '/api/users', {
+        method: exists ? 'PUT' : 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(user),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.user) throw new Error(payload.error || 'Gagal menyimpan pengguna.');
+      const saved = { ...payload.user, password: '' } as UserAccount;
+      setUsers((prev) => deduplicateUsers(exists ? prev.map((u) => u.id === saved.id ? saved : u) : [saved, ...prev]));
+      if (currentUser?.id === saved.id) {
+        setCurrentUser(saved);
+        setStoredSession(saved);
+      }
+      showToast(`Pengguna @${saved.username} berhasil disimpan di MariaDB.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Gagal menyimpan pengguna ke server.');
     }
   };
 
-  const handleDeleteUser = (userId: string, username?: string) => {
-    const targetUsername = username || users.find((u) => u.id === userId)?.username;
-    if (targetUsername) {
-      recordDeletedUsername(targetUsername);
+  const handleDeleteUser = async (userId: string, username?: string) => {
+    try {
+      const response = await fetch(`/api/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE', credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Gagal menghapus pengguna.');
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      if (username) recordDeletedUsername(username);
+      showToast('Pengguna berhasil dihapus dari MariaDB.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Gagal menghapus pengguna.');
     }
-
-    const foundInPrev = users.find((u) => u.id === userId);
-    if (foundInPrev?.username) {
-      recordDeletedUsername(foundInPrev.username);
-    }
-
-    const cleanTargetUser = targetUsername
-      ? targetUsername.trim().toLowerCase()
-      : foundInPrev?.username
-      ? foundInPrev.username.trim().toLowerCase()
-      : '';
-
-    const updated = users.filter(
-      (u) =>
-        u.id !== userId &&
-        (!cleanTargetUser || u.username.trim().toLowerCase() !== cleanTargetUser)
-    );
-    const clean = deduplicateUsers(updated);
-    saveStoredUsers(clean);
-    setUsers(clean);
-    syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
   };
 
   const handleResetDefaultUsers = () => {
@@ -1352,7 +1397,7 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
     syncKartuTaniToCloud(next, updatedWilayah).catch(() => {});
-    showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)');
+    showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
   const handleDeleteKartuTani = (id: string) => {
@@ -1410,7 +1455,7 @@ export default function App() {
     try {
       await syncKartuTaniToCloud(next, updatedWilayah);
       showToast(
-        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
       );
     } catch {
       showToast(
@@ -1442,7 +1487,7 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
     syncIpubersToCloud(next, updatedWilayah).catch(() => {});
-    showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MongoDB)');
+    showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
   const handleDeleteIpubers = (id: string) => {
@@ -1509,12 +1554,36 @@ export default function App() {
   };
 
   // Authentication handlers
-  const handleLoginSuccess = (user: UserAccount) => {
-    setCurrentUser(user);
+  const handleLoginSuccess = async (user: UserAccount) => {
+    const safeUser = { ...user, password: '' };
+    // Clear legacy browser/IndexedDB snapshots before granting access to the new session.
+    setDatabaseClearedFlag(true);
+    saveStoredMasterRecords([]);
+    setRecords([]);
+    saveStoredWilayahList([]);
+    setRegisteredWilayah([]);
+    saveStoredDesaList([]);
+    setRegisteredDesa([]);
+    saveStoredTransaksiKartuTani([], false);
+    setKartuTaniRecords([]);
+    saveStoredTransaksiIpubers([], false);
+    setIpubersRecords([]);
+    await saveSingleDatabaseToDB({
+      records: [], wilayahList: [], desaList: [], kartuTaniRecords: [],
+      ipubersRecords: [], usersList: [], deletedUsernames: [], isCleared: true,
+    });
+    setCurrentUser(safeUser);
+    setStoredSession(safeUser);
+    fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (Array.isArray(payload?.users)) setUsers(payload.users.map((u: UserAccount) => ({ ...u, password: '' })));
+      })
+      .catch(() => {});
     if (user.activeKabupaten && user.activeKabupaten !== 'ALL') {
       setSelectedKabupaten(user.activeKabupaten);
     }
-    // Refresh MongoDB metadata & immediately prompt user with Confirmation to Load Database Online from MongoDB
+    // Refresh MariaDB metadata & immediately prompt user with Confirmation to Load Database Online from MariaDB
     fetchMongoMetadata().then((meta) => {
       if (meta) {
         setMongoOnlineMeta(meta);
@@ -1522,10 +1591,11 @@ export default function App() {
       }
     });
     setMongoModalMode('pull_confirm');
-    showToast(`Selamat datang, ${user.namaLengkap}! Silakan konfirmasi muat database online dari MongoDB.`);
+    showToast(`Selamat datang, ${user.namaLengkap}! Silakan konfirmasi muat database online dari MariaDB.`);
   };
 
   const handleLogout = () => {
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     setStoredSession(null);
     setCurrentUser(null);
     setIsLogoutModalOpen(false);
@@ -1904,13 +1974,13 @@ export default function App() {
               <span>Sistem Manajemen e-RDKK & Validasi Pupuk Bersubsidi</span>
             </div>
             <div>
-              Monitoring Pupuk (Admin PUD) &bull; Pengguna Aktif: @{currentUser.username} &bull; Penyimpanan Utama: MongoDB Atlas (Terkompresi GZIP) + Local Storage
+              Monitoring Pupuk (Admin PUD) &bull; Pengguna Aktif: @{currentUser.username} &bull; Penyimpanan Utama: MariaDB (CasaOS) (Terkompresi GZIP) + Local Storage
             </div>
           </div>
         </footer>
       </div>
 
-      {/* Modal Konfirmasi Muat Database Online MongoDB / Push Database Manual Super Admin */}
+      {/* Modal Konfirmasi Muat Database Online MariaDB / Push Database Manual Super Admin */}
       <ModalMongoSync
         isOpen={mongoModalMode !== null}
         mode={mongoModalMode || 'pull_confirm'}

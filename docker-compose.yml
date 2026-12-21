@@ -1,0 +1,41 @@
+services:
+  sipupuk-app:
+    container_name: sipupuk-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: prastmedia/sipupukv2:casaos
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_NAME: sipupukv2
+      DB_USER: ${DB_USER:?Set DB_USER in Portainer stack environment}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in Portainer stack environment}
+      DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:?Set BOOTSTRAP_ADMIN_USERNAME in Portainer stack environment}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in Portainer stack environment}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrator SIPUPUK}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      - "3000:3000"
+    networks:
+      - sipupuk-db
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+networks:
+  sipupuk-db:
+    external: true
+    name: prastmedia_db_network

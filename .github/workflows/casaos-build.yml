@@ -1,0 +1,195 @@
+name: CasaOS MariaDB build
+
+on:
+  push:
+    branches:
+      - migration/casaos-mariadb
+  pull_request:
+    branches:
+      - migration/casaos-mariadb
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: ciRootPassword
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: sipupukv2
+      DB_USER: sipupuk_app
+      DB_PASSWORD: ciSipupukPassword
+      DB_CONNECTION_LIMIT: 5
+      NODE_ENV: production
+      PORT: 3000
+      COOKIE_SECURE: "false"
+      BOOTSTRAP_ADMIN_USERNAME: ciadmin
+      BOOTSTRAP_ADMIN_PASSWORD: CiAdmin123
+      BOOTSTRAP_ADMIN_NAME: CI Administrator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build frontend
+        run: npm run build
+      - name: Validate server TypeScript bundle
+        run: npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sipupuk-server.js
+      - name: Validate Portainer Compose configuration
+        env:
+          DB_USER: sipupuk_app
+          DB_PASSWORD: ciSipupukPassword
+          BOOTSTRAP_ADMIN_USERNAME: ciadmin
+          BOOTSTRAP_ADMIN_PASSWORD: CiAdmin123
+        run: docker compose config --quiet
+      - name: Prepare isolated MariaDB test database
+        run: |
+          node --input-type=module <<'NODE'
+          import mysql from 'mysql2/promise';
+          const db = await mysql.createConnection({
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: 'root',
+            password: 'ciRootPassword'
+          });
+          await db.query("CREATE DATABASE sipupukv2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE USER 'sipupuk_app'@'%' IDENTIFIED BY 'ciSipupukPassword'");
+          await db.query("GRANT CREATE, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupukv2.* TO 'sipupuk_app'@'%'");
+          await db.end();
+          NODE
+      - name: MariaDB authentication, snapshot, and regional access integration tests
+        run: |
+          npm start > /tmp/sipupuk-server.log 2>&1 &
+          echo $! > /tmp/sipupuk-server.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          cat /tmp/sipupuk-server.log
+          node --input-type=module <<'NODE'
+          import mysql from 'mysql2/promise';
+          const base = 'http://127.0.0.1:3000';
+          const assert = (condition, message) => { if (!condition) throw new Error(message); };
+          const jsonRequest = (url, method, body, cookie) => fetch(base + url, {
+            method,
+            headers: {
+              'content-type': 'application/json',
+              ...(cookie ? { cookie } : {})
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) })
+          });
+
+          const health = await fetch(base + '/api/health');
+          assert(health.ok, 'Health check failed');
+          const healthBody = await health.json();
+          assert(healthBody.databaseName === 'sipupukv2', 'Unexpected database target');
+
+          const login = await jsonRequest('/api/auth/login', 'POST', {
+            username: process.env.BOOTSTRAP_ADMIN_USERNAME,
+            password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
+            selectedKabupaten: 'CI Test'
+          });
+          assert(login.ok, 'Bootstrap Super Admin login failed');
+          const adminCookie = (login.headers.get('set-cookie') || '').split(';')[0];
+          assert(adminCookie, 'Session cookie was not issued');
+          const me = await jsonRequest('/api/auth/me', 'GET', undefined, adminCookie);
+          assert(me.ok, 'Authenticated session check failed');
+          assert((await me.json()).user?.role === 'super_admin', 'Bootstrap account is not Super Admin');
+          const users = await jsonRequest('/api/users', 'GET', undefined, adminCookie);
+          assert(users.ok, 'Super Admin user-management access failed');
+
+          const snapshot = {
+            dbChecksum: 'ci-regional-filter-test',
+            updatedAt: Date.now(),
+            deviceId: 'github-actions',
+            wilayahList: [],
+            desa: { v: 3, dict: [], rows: [] },
+            kartuTani: { v: 3, dict: [], rows: [] },
+            ipubers: { v: 3, dict: [], rows: [] },
+            petani: {
+              v: 3,
+              dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
+              rows: [
+                ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\t'),
+                ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\t')
+              ]
+            }
+          };
+          const saved = await jsonRequest('/api/single-db/commit', 'POST', snapshot, adminCookie);
+          assert(saved.ok, 'Admin snapshot commit failed');
+          const adminSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, adminCookie);
+          assert(adminSnapshotResponse.ok, 'Super Admin snapshot read failed');
+          const adminSnapshot = await adminSnapshotResponse.json();
+          assert(adminSnapshot.petani?.rows?.length === 2, 'Super Admin should receive both regional records');
+
+          const sql = await mysql.createConnection({
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
+            database: process.env.DB_NAME
+          });
+          const [stateRows] = await sql.query('SELECT version FROM sipupuk_app_state WHERE id = 1');
+          assert(Number(stateRows[0]?.version) === 5, 'Snapshot metadata must use relational schema v5');
+          const [petaniRows] = await sql.query('SELECT row_order, record_id, kabupaten, kecamatan, record_json FROM sipupuk_petani_records ORDER BY row_order');
+          assert(petaniRows.length === 2, 'Relational petani table must persist both rows');
+          assert(petaniRows[0].record_id === 'petani-a', 'Relational record ID/order was not preserved');
+          assert(JSON.parse(petaniRows[0].record_json).namaPetani === 'Petani Alpha', 'Relational JSON payload was not preserved');
+          const [regionIndexes] = await sql.query("SHOW INDEX FROM sipupuk_petani_records WHERE Key_name = 'idx_region'");
+          assert(regionIndexes.length === 2, 'Regional composite index must be installed');
+          await sql.end();
+
+          const created = await jsonRequest('/api/users', 'POST', {
+            username: 'regional-ci',
+            namaLengkap: 'Regional CI',
+            role: 'penyuluh',
+            assignedKabupaten: ['Kabupaten Alpha'],
+            assignedKecamatan: ['Kecamatan Satu'],
+            permissions: { canViewByNameNik: false }
+          }, adminCookie);
+          assert(created.ok, 'Regional test user creation failed');
+
+          const regionalLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: 'regional-ci',
+            password: 'Klt1234',
+            selectedKabupaten: 'Kabupaten Alpha'
+          });
+          assert(regionalLogin.ok, 'Default-password regional login failed');
+          const regionalCookie = (regionalLogin.headers.get('set-cookie') || '').split(';')[0];
+          assert(regionalCookie, 'Regional session cookie was not issued');
+
+          const regionalSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, regionalCookie);
+          assert(regionalSnapshotResponse.ok, 'Regional snapshot read failed');
+          const regionalSnapshot = await regionalSnapshotResponse.json();
+          assert(regionalSnapshot.petani?.rows?.length === 1, 'Regional user received records outside assigned region');
+          const regionalPetani = regionalSnapshot.petani.rows[0].split('\t');
+          assert(regionalPetani[9] === 'Petani Alpha', 'Regional filter returned the wrong record');
+          assert(regionalPetani[10] === '', 'NIK was not removed for a user without canViewByNameNik permission');
+
+          const regionalUsers = await jsonRequest('/api/users', 'GET', undefined, regionalCookie);
+          assert(regionalUsers.status === 403, 'Non-admin user must be denied user-management API');
+          const regionalPush = await jsonRequest('/api/single-db/commit', 'POST', snapshot, regionalCookie);
+          assert(regionalPush.status === 403, 'Non-admin user must be denied snapshot write API');
+          const anonymousRead = await jsonRequest('/api/single-db', 'GET');
+          assert(anonymousRead.status === 401, 'Anonymous snapshot read must require login');
+
+          console.log('MariaDB health, bootstrap/admin login, default user password, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
+          NODE
+      - name: Build container image
+        run: docker build -t sipupuk-casaos:test .

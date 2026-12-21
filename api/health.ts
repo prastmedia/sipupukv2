@@ -14,7 +14,7 @@ export default async function handler(req: any, res: any) {
   const startTime = Date.now();
   const uri =
     process.env.MONGODB_URI ||
-    'mongodb+srv://prast15:prast1505@cluster0.pjvjiwl.mongodb.net/?appName=Cluster0';
+    '';
 
   const maskedUri = uri.replace(/:([^@]+)@/, ':****@');
   const diagnostics: Record<string, any> = {
