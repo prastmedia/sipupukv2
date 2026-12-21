@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { formatKg, formatHa } from '../utils/analytics';
+import { formatKg, formatHa, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { exportRekap1TahunToExcel } from '../utils/excelHandler';
 import { exportHtmlReportToPDF } from '../utils/pdfHandler';
@@ -256,7 +256,8 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
             </div>
           ) : (
             filteredList.map((farmer) => {
-              const isSelected = activeFarmer?.ktp === farmer.ktp;
+              const farmerKey = getFarmerAllocationKey(farmer);
+              const isSelected = !!activeFarmer && getFarmerAllocationKey(activeFarmer) === farmerKey;
               const hasAnomaly =
                 farmer.isMultiPoktan ||
                 farmer.isMultiKios ||
@@ -265,7 +266,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
 
               return (
                 <div
-                  key={farmer.ktp}
+                  key={farmerKey}
                   onClick={() => onSelectFarmer(farmer)}
                   className={`p-3 rounded-xl border cursor-pointer transition flex items-start justify-between gap-2.5 ${
                     isSelected
