@@ -3,10 +3,16 @@ name: CasaOS MariaDB build
 on:
   push:
     branches:
+      - main
       - migration/casaos-mariadb
   pull_request:
     branches:
+      - main
       - migration/casaos-mariadb
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   build:
@@ -126,8 +132,8 @@ jobs:
               v: 3,
               dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
               rows: [
-                ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\t'),
-                ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\t')
+                ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\\t'),
+                ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\\t')
               ]
             }
           };
@@ -178,7 +184,7 @@ jobs:
           assert(regionalSnapshotResponse.ok, 'Regional snapshot read failed');
           const regionalSnapshot = await regionalSnapshotResponse.json();
           assert(regionalSnapshot.petani?.rows?.length === 1, 'Regional user received records outside assigned region');
-          const regionalPetani = regionalSnapshot.petani.rows[0].split('\t');
+          const regionalPetani = regionalSnapshot.petani.rows[0].split('\\t');
           assert(regionalPetani[9] === 'Petani Alpha', 'Regional filter returned the wrong record');
           assert(regionalPetani[10] === '', 'NIK was not removed for a user without canViewByNameNik permission');
 
@@ -193,3 +199,22 @@ jobs:
           NODE
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
+      - name: Set up Docker Buildx
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/prastmedia/sipupukv2:latest
+            ghcr.io/prastmedia/sipupukv2:sha-${{ github.sha }}
