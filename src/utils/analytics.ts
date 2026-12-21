@@ -56,7 +56,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   const duplicateRowCounts = new Map<string, number>();
   const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const rowSignature = (r: PetaniRecord, allocationKey: string) => [
-    allocationKey, normalize(r.kodeDesa), normalize(r.namaPoktan),
+    allocationKey, normalize(r.namaPetani), normalize(r.subsektor), normalize(r.kodeDesa), normalize(r.namaPoktan),
     normalize(r.komoditasMT1), normalize(r.komoditasMT2), normalize(r.komoditasMT3),
     Number(r.luasLahanMT1) || 0, Number(r.luasLahanMT2) || 0, Number(r.luasLahanMT3) || 0,
     Number(r.pupukUreaMT1) || 0, Number(r.pupukNpkMT1) || 0, Number(r.pupukNpkFormulaMT1) || 0,
@@ -117,6 +117,16 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const penyuluhSet = new Set<string>();
     const desaSet = new Set<string>();
     const komoditasSet = new Set<string>();
+    // Keep every source row for audit, but only count an identical allocation row once.
+    const uniqueFarmerRecords: PetaniRecord[] = [];
+    const seenAllocationRows = new Set<string>();
+    farmerRecords.forEach((record) => {
+      const signature = rowSignature(record, allocationKey);
+      if (!seenAllocationRows.has(signature)) {
+        seenAllocationRows.add(signature);
+        uniqueFarmerRecords.push(record);
+      }
+    });
 
     let totalLuasLahanMT1 = 0;
     let totalLuasLahanMT2 = 0;
@@ -146,7 +156,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     let sp36MT3 = 0;
     let organikCairMT3 = 0;
 
-    farmerRecords.forEach((r) => {
+    uniqueFarmerRecords.forEach((r) => {
       if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
       if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
       if (r.namaPoktan) {
