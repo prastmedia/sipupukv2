@@ -43,6 +43,8 @@ interface RekapitulasiViewProps {
   onSelectFarmer: (farmer: FarmerAggregated) => void;
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
+  initialKabupaten?: string;
+  initialKecamatan?: string;
 }
 
 type SubTab =
@@ -59,6 +61,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   onSelectFarmer,
   kartuTaniRecords = [],
   ipubersRecords = [],
+  initialKabupaten = '',
+  initialKecamatan = '',
 }) => {
   // Normalisasi defensif atas payload impor. File e-RDKK dari sumber berbeda
   // dapat berisi null/string kosong pada kolom opsional; seluruh kalkulasi rekap
@@ -112,8 +116,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const safeIpubersRecords = Array.isArray(ipubersRecords) ? ipubersRecords.filter(Boolean) : [];
 
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
-  const [filterKabupaten, setFilterKabupaten] = useState('');
-  const [filterKecamatan, setFilterKecamatan] = useState('');
+  const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
+  const [filterKecamatan, setFilterKecamatan] = useState(initialKecamatan);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchPoktan, setSearchPoktan] = useState('');
   const [searchKios, setSearchKios] = useState('');
@@ -487,12 +491,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const q = searchPoktan.toLowerCase().trim();
     return poktanSummary.filter(
       (p) =>
-        p.namaPoktan.toLowerCase().includes(q) ||
-        p.gapoktan.toLowerCase().includes(q) ||
-        p.namaDesa.toLowerCase().includes(q) ||
-        p.namaKecamatan.toLowerCase().includes(q) ||
-        p.namaKabupaten.toLowerCase().includes(q) ||
-        p.namaPpts.toLowerCase().includes(q)
+        String(p.namaPoktan ?? '').toLowerCase().includes(q) ||
+        String(p.gapoktan ?? '').toLowerCase().includes(q) ||
+        String(p.namaDesa ?? '').toLowerCase().includes(q) ||
+        String(p.namaKecamatan ?? '').toLowerCase().includes(q) ||
+        String(p.namaKabupaten ?? '').toLowerCase().includes(q) ||
+        String(p.namaPpts ?? '').toLowerCase().includes(q)
     );
   }, [poktanSummary, searchPoktan]);
 
@@ -502,10 +506,10 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const q = searchKios.toLowerCase().trim();
     return kiosSummary.filter(
       (k) =>
-        k.kode.toLowerCase().includes(q) ||
-        k.nama.toLowerCase().includes(q) ||
-        k.statusKiosErdkk.toLowerCase().includes(q) ||
-        Array.from(k.desa).some((d) => d.toLowerCase().includes(q))
+        String(k.kode ?? '').toLowerCase().includes(q) ||
+        String(k.nama ?? '').toLowerCase().includes(q) ||
+        String(k.statusKiosErdkk ?? '').toLowerCase().includes(q) ||
+        Array.from(k.desa || []).some((d) => String(d ?? '').toLowerCase().includes(q))
     );
   }, [kiosSummary, searchKios]);
 
