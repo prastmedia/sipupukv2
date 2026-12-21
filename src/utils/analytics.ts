@@ -37,8 +37,8 @@ export function getFarmerAllocationKey(value: FarmerAggregated | PetaniRecord): 
 }
 
 export function getPetaniAllocationRowSignature(r: PetaniRecord): string {
-  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
-  const nik = (r.ktp || '').replace(/\\s+/g, '').trim();
+  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
+  const nik = (r.ktp || '').replace(/\s+/g, '').trim();
   const kioskCode = cleanKiosCode(r.kodeKios);
   const kioskKey = kioskCode ? 'CODE:' + kioskCode : 'NAME:' + normalize(r.namaKios);
   const allocationKey = [nik, normalize(r.kabupaten), normalize(r.kecamatan), kioskKey].join('::');
