@@ -86,12 +86,14 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   let grandTotalPupuk = 0;
   let totalLuasLahanHa = 0;
 
-  farmerKioskMap.forEach((farmerRecords, allocationKey) => {\n    const ktpKey = (farmerRecords[0].ktp || '').toString().replace(/\s+/g, '').trim();
+  farmerKioskMap.forEach((farmerRecords, allocationKey) => {
+    const ktpKey = (farmerRecords[0].ktp || '').toString().replace(/\s+/g, '').trim();
     const first = farmerRecords[0];
 
     const kabupatenSet = new Set<string>();
     const kecamatanSet = new Set<string>();
-    const poktanSet = new Set<string>();\n    const poktanIdentitySet = new Set<string>();
+    const poktanSet = new Set<string>();
+    const poktanIdentitySet = new Set<string>();
     const kiosMap = new Map<string, { kode: string; nama: string }>(); // identityKey -> { kode, nama }
     const penyuluhSet = new Set<string>();
     const desaSet = new Set<string>();
@@ -128,7 +130,10 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     farmerRecords.forEach((r) => {
       if (r.kabupaten) kabupatenSet.add(r.kabupaten.trim());
       if (r.kecamatan) kecamatanSet.add(r.kecamatan.trim());
-      if (r.namaPoktan) {\n        poktanSet.add(r.namaPoktan.trim());\n        poktanIdentitySet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);\n      }
+      if (r.namaPoktan) {
+        poktanSet.add(r.namaPoktan.trim());
+        poktanIdentitySet.add(`${normalize(r.namaPoktan)}|${normalize(r.kodeDesa)}`);
+      }
       if (r.kodeKios || r.namaKios) {
         const kCode = cleanKiosCode(r.kodeKios);
         const kName = resolveKiosName(kCode, r.namaKios);
@@ -204,10 +209,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       multiPoktanCount++;
     }
     if (isMultiKios) {
-      const kiosNames = Array.from(kiosMap.values())
-        .map((k) => k.nama)
-        .join(', ');
-      anomalyReasons.push(`Terdaftar di ${kiosMap.size} Kios Pengecer (${kiosNames})`);
+      anomalyReasons.push(`NIK ini memiliki alokasi pada ${(kiosByNik.get(ktpKey)?.size || 0)} kombinasi Kecamatan/Kios`);
       // Counted once per unique NIK above, not once per kiosk allocation.
     }
     if (isDuplicateEntry) {
