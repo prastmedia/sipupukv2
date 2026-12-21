@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { PetaniRecord, FarmerAggregated, ActiveTab } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { formatKg, formatHa, aggregateFarmers } from '../utils/analytics';
+import { formatKg, formatHa, aggregateFarmers, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
@@ -685,7 +685,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
                         (Number(r.pupukZaMT3) || 0));
 
                     const cleanNik = (r.ktp || '').replace(/\s+/g, '');
-                    const agg = farmers.find((f) => f.ktp === cleanNik);
+                    const agg = farmers.find((f) => getFarmerAllocationKey(f) === getFarmerAllocationKey(r));
 
                     return (
                       <tr key={r.id || idx} className="hover:bg-slate-50 transition">
