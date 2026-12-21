@@ -29,8 +29,8 @@ export interface AggregateFarmersResult {
  */
 export function getFarmerAllocationKey(value: FarmerAggregated | PetaniRecord): string {
   const record = 'records' in value ? value.records[0] : value;
-  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
-  const nik = (value.ktp || record?.ktp || '').replace(/\\s+/g, '').trim();
+  const normalize = (input?: string) => (input || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
+  const nik = (value.ktp || record?.ktp || '').replace(/\s+/g, '').trim();
   const kioskCode = cleanKiosCode(record?.kodeKios);
   const kioskIdentity = kioskCode ? 'CODE:' + kioskCode : 'NAME:' + normalize(record?.namaKios);
   return [nik, normalize(record?.kabupaten), normalize(record?.kecamatan), kioskIdentity].join('::');
