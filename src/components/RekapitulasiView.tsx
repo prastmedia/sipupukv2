@@ -60,6 +60,57 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   kartuTaniRecords = [],
   ipubersRecords = [],
 }) => {
+  // Normalisasi defensif atas payload impor. File e-RDKK dari sumber berbeda
+  // dapat berisi null/string kosong pada kolom opsional; seluruh kalkulasi rekap
+  // harus menerima bentuk data yang konsisten tanpa mengubah data sumber.
+  const safeRecords = useMemo<PetaniRecord[]>(() => {
+    const textFields = [
+      'id', 'kabupaten', 'kecamatan', 'namaPenyuluh', 'kodeDesa', 'kodeKios',
+      'namaKios', 'gapoktan', 'namaPoktan', 'namaPetani', 'ktp', 'tempatLahir',
+      'tanggalLahir', 'namaIbuKandung', 'alamat', 'subsektor',
+      'komoditasMT1', 'komoditasMT2', 'komoditasMT3',
+    ];
+    const numberFields = [
+      'luasLahanMT1', 'luasLahanMT2', 'luasLahanMT3',
+      ...['Urea', 'Npk', 'NpkFormula', 'Organik', 'Za', 'Sp36', 'OrganikCair']
+        .flatMap((name) => [`pupuk${name}MT1`, `pupuk${name}MT2`, `pupuk${name}MT3`]),
+    ];
+    return (Array.isArray(records) ? records : [])
+      .filter((r): r is PetaniRecord => !!r && typeof r === 'object')
+      .map((r) => {
+        const normalized: Record<string, unknown> = { ...r };
+        for (const key of textFields) {
+          normalized[key] = r[key as keyof PetaniRecord] == null ? '' : String(r[key as keyof PetaniRecord]);
+        }
+        for (const key of numberFields) {
+          const value = Number(r[key as keyof PetaniRecord]);
+          normalized[key] = Number.isFinite(value) ? value : 0;
+        }
+        return normalized as unknown as PetaniRecord;
+      });
+  }, [records]);
+
+  const safeFarmers = useMemo<FarmerAggregated[]>(() =>
+    (Array.isArray(farmers) ? farmers : [])
+      .filter((f): f is FarmerAggregated => !!f && typeof f === 'object')
+      .map((f) => ({
+        ...f,
+        ktp: f.ktp == null ? '' : String(f.ktp),
+        namaPetani: f.namaPetani == null ? '' : String(f.namaPetani),
+        kabupatenList: Array.isArray(f.kabupatenList) ? f.kabupatenList.filter(Boolean).map(String) : [],
+        kecamatanList: Array.isArray(f.kecamatanList) ? f.kecamatanList.filter(Boolean).map(String) : [],
+        poktanList: Array.isArray(f.poktanList) ? f.poktanList.filter(Boolean).map(String) : [],
+        kiosList: Array.isArray(f.kiosList) ? f.kiosList.filter(Boolean).map((k) => ({
+          kode: String(k?.kode ?? ''), nama: String(k?.nama ?? ''),
+        })) : [],
+        komoditasList: Array.isArray(f.komoditasList) ? f.komoditasList.filter(Boolean).map(String) : [],
+        records: Array.isArray(f.records) ? f.records : [],
+      }))
+  , [farmers]);
+
+  const safeKartuTaniRecords = Array.isArray(kartuTaniRecords) ? kartuTaniRecords.filter(Boolean) : [];
+  const safeIpubersRecords = Array.isArray(ipubersRecords) ? ipubersRecords.filter(Boolean) : [];
+
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState('');
   const [filterKecamatan, setFilterKecamatan] = useState('');
@@ -71,40 +122,40 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   // Unique options for Kabupaten & Kecamatan filters
   const kabupatenOptions = useMemo(() => {
-    return Array.from(new Set(records.map((r) => r.kabupaten).filter(Boolean))) as string[];
-  }, [records]);
+    return Array.from(new Set(safeRecords.map((r) => r.kabupaten).filter(Boolean))) as string[];
+  }, [safeRecords]);
 
   const kecamatanOptions = useMemo(() => {
-    let source = records;
+    let source = safeRecords;
     if (filterKabupaten) {
       source = source.filter((r) => r.kabupaten === filterKabupaten);
     }
     return Array.from(new Set(source.map((r) => r.kecamatan).filter(Boolean))) as string[];
-  }, [records, filterKabupaten]);
+  }, [safeRecords, filterKabupaten]);
 
-  // Filter records & farmers by active Kabupaten and Kecamatan
+  // Filter safeRecords & safeFarmers by active Kabupaten and Kecamatan
   const activeRecords = useMemo(() => {
-    return records.filter((r) => {
+    return safeRecords.filter((r) => {
       const matchKab = !filterKabupaten || r.kabupaten === filterKabupaten;
       const matchKec = !filterKecamatan || r.kecamatan === filterKecamatan;
       return matchKab && matchKec;
     });
-  }, [records, filterKabupaten, filterKecamatan]);
+  }, [safeRecords, filterKabupaten, filterKecamatan]);
 
   const activeFarmers = useMemo(() => {
-    return farmers.filter((f) => {
+    return safeFarmers.filter((f) => {
       const matchKab = !filterKabupaten || f.kabupatenList.includes(filterKabupaten);
       const matchKec = !filterKecamatan || f.kecamatanList.includes(filterKecamatan);
       return matchKab && matchKec;
     });
-  }, [farmers, filterKabupaten, filterKecamatan]);
+  }, [safeFarmers, filterKabupaten, filterKecamatan]);
 
   // Wilayah summary data
   const wilayahSummary = useMemo(() => {
     return aggregateByWilayah(activeRecords);
   }, [activeRecords]);
 
-  // Filtered farmers for 'per_petani'
+  // Filtered safeFarmers for 'per_petani'
   const filteredFarmers = useMemo(() => {
     if (!searchTerm.trim()) return activeFarmers;
     const q = searchTerm.toLowerCase().trim();
@@ -189,7 +240,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [poktanViewMode, setPoktanViewMode] = useState<'all' | 'alokasi' | 'tebus' | 'sisa'>('all');
   const [kiosViewMode, setKiosViewMode] = useState<'all' | 'alokasi' | 'tebus' | 'sisa'>('all');
 
-  // Master monitoring data aggregated across all e-RDKK records and transaction records (Kartu Tani + i-Pubers)
+  // Master monitoring data aggregated across all e-RDKK safeRecords and transaction safeRecords (Kartu Tani + i-Pubers)
   const monitoringData = useMemo(() => {
     // Rekap alokasi harus tetap dapat dibuka meskipun ada satu baris transaksi lama
     // yang tidak lengkap. Isolasi kegagalan kalkulasi monitoring agar tab alokasi
@@ -198,8 +249,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       return computeKecamatanMonitoringData(
         Array.isArray(farmers) ? farmers : [],
         Array.isArray(activeRecords) ? activeRecords : [],
-        Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [],
-        Array.isArray(ipubersRecords) ? ipubersRecords : [],
+        safeKartuTaniRecords,
+        safeIpubersRecords,
         filterKabupaten || '',
         filterKecamatan || ''
       );
@@ -207,7 +258,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
       return [];
     }
-  }, [farmers, activeRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan]);
+  }, [safeFarmers, activeRecords, kartuTaniRecords, ipubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
   const kiosSummary = useMemo(() => {
