@@ -320,6 +320,12 @@ export async function pullDatabaseFromMongo(
     deletedUsernames: delUsers,
   });
 
+  // Record the exact MariaDB version this local working copy was based on.
+  // Keep this separate from the locally-mutating snapshot checksum.
+  try {
+    localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', snapChecksum);
+    localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(rawSnapshot.updatedAt));
+  } catch {}
   clearPendingMongoPush();
   onProgress?.(100, 'Database berhasil dimuat & siap digunakan!');
 
@@ -459,6 +465,14 @@ export async function pushDatabaseToMongo(
     chunks.push('');
   }
 
+  const baseDbChecksum =
+    typeof window !== 'undefined'
+      ? localStorage.getItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1') || ''
+      : '';
+  if (!baseDbChecksum) {
+    throw new Error('Versi dasar MariaDB tidak ditemukan. Lakukan Pull database terbaru sebelum Push agar perubahan tidak menimpa data versi lain.');
+  }
+
   const pushId = `push_${now}_${Math.random().toString(36).substring(2, 8)}`;
 
   // 0. Pre-flight Warmup GET to refresh Nginx auth_token_cache so subsequent POST requests are never 302-redirected
@@ -479,6 +493,7 @@ export async function pushDatabaseToMongo(
         pushId,
         userRole: payload.userRole,
         dbChecksum,
+        baseDbChecksum,
         updatedAt: now,
         deviceId: CLIENT_DEVICE_ID,
         isCleared,
@@ -523,6 +538,7 @@ export async function pushDatabaseToMongo(
         v: 4,
         userRole: payload.userRole,
         dbChecksum,
+        baseDbChecksum,
         updatedAt: now,
         deviceId: CLIENT_DEVICE_ID,
         isCleared,
@@ -545,6 +561,10 @@ export async function pushDatabaseToMongo(
 
     const commitRes = await commitResp.json();
     clearPendingMongoPush();
+    try {
+      localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', commitRes.dbChecksum || dbChecksum);
+      localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(commitRes.updatedAt || now));
+    } catch {}
     onProgress?.(100, 'Push Database ke MariaDB (CasaOS) berhasil & terverifikasi!');
 
     return {
@@ -644,6 +664,10 @@ export async function pushDatabaseToMongo(
 
   const result = finResult || {};
   clearPendingMongoPush();
+  try {
+    localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', result.dbChecksum || dbChecksum);
+    localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(result.updatedAt || now));
+  } catch {}
   onProgress?.(100, 'Push Database ke MariaDB (CasaOS) berhasil & terverifikasi!');
 
   return {
