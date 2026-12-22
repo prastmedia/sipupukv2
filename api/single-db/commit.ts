@@ -77,6 +77,7 @@ export default async function handler(req: any, res: any) {
       petani: body.petani || { v: 3, dict: [], rows: [] },
       kartuTani: body.kartuTani || { v: 3, dict: [], rows: [] },
       ipubers: body.ipubers || { v: 3, dict: [], rows: [] },
+      ...(body.skDinas !== undefined ? { skDinas: body.skDinas } : {}),
     };
 
     const rawStr = JSON.stringify(tablesPayload);

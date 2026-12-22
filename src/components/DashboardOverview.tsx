@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   ShieldAlert,
@@ -39,6 +39,7 @@ import {
 } from '../utils/skDinasStorage';
 import { isSameKabupaten, normalizeKecamatan } from '../utils/wilayahUtils';
 import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
+import { incrementPendingMongoPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 
 interface DashboardOverviewProps {
   records: PetaniRecord[];
@@ -86,6 +87,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     getStoredAlokasiSKDinasList()
   );
 
+  useEffect(() => {
+    const syncStoredSkDinas = (event: Event) => {
+      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
+      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+    };
+    window.addEventListener('sipupuk:sk-dinas-updated', syncStoredSkDinas);
+    return () => window.removeEventListener('sipupuk:sk-dinas-updated', syncStoredSkDinas);
+  }, []);
+
   // Active SK Dinas for current Kecamatan (or aggregated for all)
   const currentSKDinas = useMemo(() => {
     if (!kecamatan) {
@@ -127,11 +137,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const handleSaveSKDinas = (data: AlokasiSKDinas) => {
     const updated = upsertAlokasiSKDinasInList(skDinasList, data);
     setSkDinasList(updated);
+    saveSingleDatabaseToDB({ skDinas: updated }).catch(() => {});
+    incrementPendingMongoPush();
   };
 
   const handleDeleteSKDinas = (kab: string, kec: string) => {
     const updated = removeAlokasiSKDinasFromList(skDinasList, kab, kec);
     setSkDinasList(updated);
+    saveSingleDatabaseToDB({ skDinas: updated }).catch(() => {});
+    incrementPendingMongoPush();
   };
 
   const commodities = useMemo(() => aggregateCommodities(records), [records]);

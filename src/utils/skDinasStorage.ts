@@ -38,6 +38,7 @@ export function saveStoredAlokasiSKDinasList(list: AlokasiSKDinas[]): void {
   try {
     if (typeof window === 'undefined') return;
     localStorage.setItem(SK_DINAS_STORAGE_KEY, JSON.stringify(list));
+    window.dispatchEvent(new CustomEvent('sipupuk:sk-dinas-updated', { detail: list }));
   } catch {}
 }
 

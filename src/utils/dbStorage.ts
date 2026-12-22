@@ -3,6 +3,7 @@ import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { RegisteredWilayah } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
 import type { KiosCoverageState } from './kiosCoverage';
+import { AlokasiSKDinas, getStoredAlokasiSKDinasList, saveStoredAlokasiSKDinasList } from './skDinasStorage';
 import {
   CompactTablePayload,
   fnv1aHash,
@@ -49,6 +50,7 @@ export interface SingleDatabaseSnapshot {
   kartuTani: CompactTablePayload;
   ipubers: CompactTablePayload;
   kiosCoverage?: KiosCoverageState;
+  skDinas?: AlokasiSKDinas[];
 }
 
 export interface UnpackedSingleDatabase {
@@ -63,6 +65,7 @@ export interface UnpackedSingleDatabase {
   usersList: UserAccount[];
   deletedUsernames: string[];
   kiosCoverage?: KiosCoverageState;
+  skDinas?: AlokasiSKDinas[];
 }
 
 export interface CachedCloudPartitionDoc {
@@ -84,6 +87,7 @@ let memoryDeletedUsernames: string[] = [];
 let memoryIsCleared = false;
 let memoryDbChecksum = '';
 let memoryKiosCoverage: KiosCoverageState | undefined;
+let memorySkDinas: AlokasiSKDinas[] = getStoredAlokasiSKDinasList();
 
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -178,6 +182,7 @@ export function computeUnifiedDbChecksum(params: {
   kartuTaniChecksum: string;
   ipubersChecksum: string;
   coverageChecksum?: string;
+  skDinasChecksum?: string;
 }): string {
   let h = fnv1aHash(params.isCleared ? 'CLR1' : 'CLR0');
   for (let i = 0; i < params.wilayahList.length; i++) {
@@ -196,6 +201,7 @@ export function computeUnifiedDbChecksum(params: {
   h = fnv1aHash(params.kartuTaniChecksum, h);
   h = fnv1aHash(params.ipubersChecksum, h);
   if (params.coverageChecksum) h = fnv1aHash(params.coverageChecksum, h);
+  if (params.skDinasChecksum) h = fnv1aHash(params.skDinasChecksum, h);
   return `v4_${h.toString(16)}_${params.petaniChecksum}_${params.kartuTaniChecksum}_${params.ipubersChecksum}`;
 }
 
@@ -360,6 +366,7 @@ export async function saveSingleDatabaseToDB(payload: {
   deletedUsernames?: string[];
   isCleared?: boolean;
   kiosCoverage?: KiosCoverageState;
+  skDinas?: AlokasiSKDinas[];
 }): Promise<string> {
   if (payload.records !== undefined) {
     memoryMasterRecords = Array.isArray(payload.records) ? payload.records : [];
@@ -390,6 +397,7 @@ export async function saveSingleDatabaseToDB(payload: {
     memoryIsCleared = Boolean(payload.isCleared);
   }
   if (payload.kiosCoverage !== undefined) memoryKiosCoverage = payload.kiosCoverage;
+  if (payload.skDinas !== undefined) memorySkDinas = Array.isArray(payload.skDinas) ? payload.skDinas : [];
 
   // Enrich wilayahList so any Kabupaten/Kecamatan in records/desa is always registered
   if (!memoryIsCleared) {
@@ -417,6 +425,7 @@ export async function saveSingleDatabaseToDB(payload: {
     kartuTaniChecksum: computeCompactTableChecksum(compactKt),
     ipubersChecksum: computeCompactTableChecksum(compactIp),
     coverageChecksum: memoryKiosCoverage ? fnv1aHash(JSON.stringify(memoryKiosCoverage)).toString(16) : undefined,
+    skDinasChecksum: fnv1aHash(JSON.stringify(memorySkDinas)).toString(16),
   });
   memoryDbChecksum = dbChecksum;
 
@@ -431,6 +440,7 @@ export async function saveSingleDatabaseToDB(payload: {
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(memoryWilayahList));
+      saveStoredAlokasiSKDinasList(memorySkDinas);
       if (memoryUsersList.length > 0) {
         localStorage.setItem(LS_CORE_USERS, JSON.stringify(memoryUsersList));
       }
@@ -468,6 +478,7 @@ export async function saveSingleDatabaseToDB(payload: {
     kartuTani: compactKt,
     ipubers: compactIp,
     ...(memoryKiosCoverage ? { kiosCoverage: memoryKiosCoverage } : {}),
+    skDinas: memorySkDinas,
   };
 
   await idbSet(SINGLE_DB_IDB_KEY, snapshot);
@@ -499,11 +510,13 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     usersList: UserAccount[];
     deletedUsernames: string[];
     kiosCoverage?: KiosCoverageState;
+    skDinas?: AlokasiSKDinas[];
   }
 ): Promise<string> {
   memoryIsCleared = Boolean(snapshot.isCleared);
   memoryDbChecksum = snapshot.dbChecksum || '';
   memoryKiosCoverage = snapshot.kiosCoverage;
+  memorySkDinas = Array.isArray(unpacked?.skDinas) ? unpacked.skDinas : (Array.isArray(snapshot.skDinas) ? snapshot.skDinas : memorySkDinas);
   if (unpacked) {
     memoryMasterRecords = unpacked.records;
     memoryKiosCoverage = unpacked.kiosCoverage || snapshot.kiosCoverage;
@@ -523,6 +536,7 @@ export async function saveRawSingleDatabaseSnapshotToDB(
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(snapshot.wilayahList || []));
+      saveStoredAlokasiSKDinasList(memorySkDinas);
       if (Array.isArray(snapshot.usersList) && snapshot.usersList.length > 0) {
         localStorage.setItem(LS_CORE_USERS, JSON.stringify(snapshot.usersList));
       }
@@ -586,6 +600,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     memoryUsersList = usersList;
     memoryDeletedUsernames = deletedUsernames;
     memoryKiosCoverage = singleSnap.kiosCoverage;
+    memorySkDinas = Array.isArray(singleSnap.skDinas) ? singleSnap.skDinas : getStoredAlokasiSKDinasList();
     memoryIsCleared = Boolean(singleSnap.isCleared);
     memoryDbChecksum =
       singleSnap.dbChecksum ||
@@ -598,12 +613,15 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         petaniChecksum: computeCompactTableChecksum(singleSnap.petani),
         kartuTaniChecksum: computeCompactTableChecksum(singleSnap.kartuTani),
         ipubersChecksum: computeCompactTableChecksum(singleSnap.ipubers),
+        coverageChecksum: singleSnap.kiosCoverage ? fnv1aHash(JSON.stringify(singleSnap.kiosCoverage)).toString(16) : undefined,
+        skDinasChecksum: fnv1aHash(JSON.stringify(memorySkDinas)).toString(16),
       });
 
     // Ensure LocalStorage mirrors stay populated for synchronous 0ms boot
     try {
-      if (typeof window !== 'undefined' && wilayahList.length > 0) {
-        localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(wilayahList));
+      if (typeof window !== 'undefined') {
+        if (wilayahList.length > 0) localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(wilayahList));
+        saveStoredAlokasiSKDinasList(memorySkDinas);
       }
     } catch {}
 
@@ -629,6 +647,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         usersList,
         deletedUsernames,
         kiosCoverage: singleSnap.kiosCoverage,
+        skDinas: memorySkDinas,
       };
     }
   }
@@ -673,6 +692,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
       ipubersRecords,
       usersList,
       deletedUsernames,
+      skDinas: memorySkDinas,
     };
   }
 
