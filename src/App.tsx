@@ -63,7 +63,8 @@ import {
   removeRegisteredDesa,
 } from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
-import { applyCoverageTransaction, buildInitialKiosCoverage, KiosCoverageState } from './utils/kiosCoverage';
+import { applyCoverageTransaction, buildInitialKiosCoverage } from './utils/kiosCoverage';
+import type { KiosCoverageState } from './utils/kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
   saveStoredTransaksiKartuTani,
@@ -100,6 +101,7 @@ import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
 import { MonitoringTransaksiPetaniView } from './components/MonitoringTransaksiPetaniView';
+import { KiosCoverageView } from './components/KiosCoverageView';
 import { UsersManagementView } from './components/UsersManagementView';
 import { DatabaseManagementView } from './components/DatabaseManagementView';
 import { MasterWilayahView } from './components/MasterWilayahView';
@@ -1956,6 +1958,16 @@ export default function App() {
               selectedKabupaten={selectedKabupaten}
               selectedKecamatan="ALL"
             />
+          )}
+
+          {activeTab === 'kios_coverage' && isGlobalAdmin && (
+            <ModuleErrorBoundary moduleName="Manajemen Cakupan Kios">
+              <KiosCoverageView
+                state={kiosCoverage}
+                records={records}
+                onChange={setKiosCoverage}
+              />
+            </ModuleErrorBoundary>
           )}
 
           {/* Manajemen Database */}
