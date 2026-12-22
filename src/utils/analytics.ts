@@ -1,6 +1,9 @@
 import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { resolveKiosName, getKiosIdentityKey, cleanKiosCode } from './kiosUtils';
 
+// Shared text normalization for aggregation and regional summaries.
+const normalize = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
+
 export interface AggregateFarmersResult {
   farmers: FarmerAggregated[];
   byNikMap: Map<string, FarmerAggregated[]>;
