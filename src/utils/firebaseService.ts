@@ -31,6 +31,7 @@ import {
 import {
   computeCompactTableChecksum,
   computeUnifiedDbChecksum,
+  fnv1aHash,
   enrichWilayahFromDatasets,
   saveSingleDatabaseToDB,
   saveRawSingleDatabaseSnapshotToDB,
