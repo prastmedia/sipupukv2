@@ -35,6 +35,7 @@ export interface KiosCoverageMigration {
   transactionId: string;
   transactionType: 'kartu_tani' | 'ipubers' | 'manual';
   transactionStatus: string;
+  transactionDate: string;
   triggerNik: string;
   migratedAt: number;
 }
@@ -192,6 +193,12 @@ export const applyCoverageTransaction = (
   const target = { kodeKios: String(tx.kodeKios || '').trim(), namaKios: String(tx.namaKios || '').trim() };
   if (!target.kodeKios && !target.namaKios) return { state, migrated: false, reason: 'Identitas kios transaksi kosong.' };
   const existing = state.assignments.find(item => item.scopeKey === scopeKey);
+  const transactionDate = String(tx.tglInput || tx.tglTebus || '').slice(0, 10);
+  const latestMigration = state.migrations.filter(item => item.scopeKey === scopeKey)
+    .sort((left, right) => String(right.transactionDate || '').localeCompare(String(left.transactionDate || '')))[0];
+  if (latestMigration?.transactionDate && transactionDate && transactionDate < latestMigration.transactionDate) {
+    return { state, migrated: false, reason: 'Transaksi lebih lama dari perpindahan cakupan terakhir; riwayat tidak boleh membalik migrasi.' };
+  }
   const idempotencyKey = [type, tx.id, scopeKey, cleanCode(target.kodeKios) || norm(target.namaKios)].join('|');
   if (state.migrations.some(item => item.idempotencyKey === idempotencyKey)) return { state, migrated: false, reason: 'Transaksi ini sudah diproses.' };
 
@@ -214,7 +221,7 @@ export const applyCoverageTransaction = (
     sourceKodeKios, sourceNamaKios,
     destinationKodeKios: target.kodeKios, destinationNamaKios: target.namaKios,
     transactionId: tx.id, transactionType: type, transactionStatus: tx.status || '',
-    triggerNik: tx.nik, migratedAt: now,
+    transactionDate, triggerNik: tx.nik, migratedAt: now,
   });
   state.unmappedTransactions = state.unmappedTransactions.filter(item => item.transactionId !== tx.id);
   const cleanNik = String(tx.nik || '').replace(/[^0-9]/g, '');
@@ -260,7 +267,7 @@ export const manuallyMoveKiosCoverage = (
     sourceKodeKios: existing.kodeKios, sourceNamaKios: existing.namaKios,
     destinationKodeKios: destination.kodeKios.trim(), destinationNamaKios: destination.namaKios.trim(),
     transactionId: id, transactionType: 'manual', transactionStatus: 'PERPINDAHAN MANUAL',
-    triggerNik: '', migratedAt: now,
+    transactionDate: new Date(now).toISOString().slice(0, 10), triggerNik: '', migratedAt: now,
   });
   return state;
 };
@@ -282,4 +289,21 @@ export const mergeInitialKiosCoverage = (
     officialKiosks: [...kioskMap.values()],
     assignments: [...current.assignments, ...addedAssignments],
   };
+};
+
+export const applyCoverageTransactions = (
+  current: KiosCoverageState,
+  transactions: Array<{ record: CoverageTransaction; type: 'kartu_tani' | 'ipubers' }>,
+  records: PetaniRecord[],
+  now = Date.now(),
+): KiosCoverageState => {
+  const ordered = [...transactions].sort((a, b) => {
+    const dateA = String(a.record.tglInput || a.record.tglTebus || '').slice(0, 10);
+    const dateB = String(b.record.tglInput || b.record.tglTebus || '').slice(0, 10);
+    return dateA.localeCompare(dateB) || String(a.record.id).localeCompare(String(b.record.id));
+  });
+  return ordered.reduce(
+    (state, item) => applyCoverageTransaction(state, item.record, item.type, records, now).state,
+    current,
+  );
 };
