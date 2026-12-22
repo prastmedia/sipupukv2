@@ -216,7 +216,7 @@ export async function readSipupukSnapshot(user?: {
     let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
     let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
     if (!globalAccess) {
-      skDinas = Array.isArray(skDinas) ? skDinas.filter((item: any) => permitted(item.kabupaten, item.kecamatan)) : [];
+      if (Array.isArray(skDinas)) skDinas = skDinas.filter((item: any) => permitted(item.kabupaten, item.kecamatan));
       petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
       desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
       kartuTani = kartuTani.filter(item => permitted(item.kabupaten, item.kecamatan));
