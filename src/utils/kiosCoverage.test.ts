@@ -144,3 +144,23 @@ test('non-canceled unverified status is also a migration trigger', () => {
   );
   assert.equal(result.migrated, true);
 });
+
+test('older historical transaction cannot reverse a newer migration', () => {
+  const initial = buildInitialKiosCoverage([farmer()]);
+  const newer = applyCoverageTransaction(
+    initial,
+    tx({ id: 'tx-new', tglInput: '2026-02-10', tglTebus: '2026-02-10' }),
+    'kartu_tani',
+    [farmer()],
+    200,
+  );
+  const older = applyCoverageTransaction(
+    newer.state,
+    tx({ id: 'tx-old', kodeKios: 'RT0000012345', namaKios: 'Kios Lama', tglInput: '2026-01-10', tglTebus: '2026-01-10' }),
+    'kartu_tani',
+    [farmer()],
+    300,
+  );
+  assert.equal(older.migrated, false);
+  assert.equal(older.state.assignments[0].namaKios, 'Kios Baru');
+});
