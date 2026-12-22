@@ -51,6 +51,8 @@ jobs:
         run: npm install
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+      - name: Run kiosk coverage migration rule tests
+        run: npm test
       - name: Build frontend
         run: npm run build
       - name: Validate server TypeScript bundle
