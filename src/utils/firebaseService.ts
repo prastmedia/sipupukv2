@@ -27,11 +27,11 @@ import {
   unpackKartuTaniCompact,
   packIpubersCompact,
   unpackIpubersCompact,
+  fnv1aHash,
 } from './compactCodec';
 import {
   computeCompactTableChecksum,
   computeUnifiedDbChecksum,
-  fnv1aHash,
   enrichWilayahFromDatasets,
   saveSingleDatabaseToDB,
   saveRawSingleDatabaseSnapshotToDB,
