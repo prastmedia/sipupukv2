@@ -63,7 +63,7 @@ import {
   removeRegisteredDesa,
 } from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
-import { applyCoverageTransaction, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
+import { applyCoverageTransaction, applyCoverageTransactions, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
 import type { KiosCoverageState } from './utils/kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
@@ -1487,7 +1487,7 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setRegisteredWilayah(updatedWilayah);
     setKartuTaniRecords(next);
-    setKiosCoverage(prev => processed.reduce((state, tx) => applyCoverageTransaction(state, tx, 'kartu_tani', records).state, prev));
+    setKiosCoverage(prev => applyCoverageTransactions(prev, processed.map(record => ({ record, type: 'kartu_tani' as const })), records));
 
     try {
       await syncKartuTaniToCloud(next, updatedWilayah);
@@ -1578,7 +1578,7 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setRegisteredWilayah(updatedWilayah);
     setIpubersRecords(next);
-    setKiosCoverage(prev => processed.reduce((state, tx) => applyCoverageTransaction(state, tx, 'ipubers', records).state, prev));
+    setKiosCoverage(prev => applyCoverageTransactions(prev, processed.map(record => ({ record, type: 'ipubers' as const })), records));
 
     try {
       await syncIpubersToCloud(next, updatedWilayah);
