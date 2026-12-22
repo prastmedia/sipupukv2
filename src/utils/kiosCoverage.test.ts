@@ -5,6 +5,7 @@ import {
   buildInitialKiosCoverage,
   createEmptyKiosCoverageState,
   makeCoverageScopeKey,
+  manuallyMoveKiosCoverage,
 } from './kiosCoverage';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani } from '../types/transaksi';
@@ -102,5 +103,30 @@ test('new farmer without explicit Poktan and village remains unmapped', () => {
     [],
   );
   assert.equal(result.migrated, false);
+  assert.equal(result.state.unmappedTransactions.length, 1);
+});
+
+test('manual coverage reassignment is audited and leaves one active assignment', () => {
+  const initial = buildInitialKiosCoverage([farmer()]);
+  const scopeKey = initial.assignments[0].scopeKey;
+  const moved = manuallyMoveKiosCoverage(initial, scopeKey, {
+    kodeKios: 'RT0000088888', namaKios: 'Kios Manual',
+  }, 99);
+  assert.equal(moved.assignments.length, 1);
+  assert.equal(moved.assignments[0].namaKios, 'Kios Manual');
+  assert.equal(moved.migrations.length, 1);
+  assert.equal(moved.migrations[0].transactionType, 'manual');
+});
+
+test('NIK registered in another region is not silently classified as a new farmer', () => {
+  const registeredElsewhere = farmer({ kabupaten: 'Kabupaten Lain', kecamatan: 'Kecamatan B' });
+  const result = applyCoverageTransaction(
+    createEmptyKiosCoverageState(),
+    tx(),
+    'kartu_tani',
+    [registeredElsewhere],
+  );
+  assert.equal(result.migrated, false);
+  assert.equal(result.state.newFarmers.length, 0);
   assert.equal(result.state.unmappedTransactions.length, 1);
 });
