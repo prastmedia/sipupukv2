@@ -78,7 +78,7 @@ const resolvedScope = (record: PetaniRecord): KiosCoverageScope => ({
   kabupaten: record.kabupaten || '',
   kecamatan: record.kecamatan || '',
   kodeDesa: record.kodeDesa || '',
-  desa: record.kodeDesa || '',
+  desa: getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan),
   poktan: record.namaPoktan || '',
 });
 
