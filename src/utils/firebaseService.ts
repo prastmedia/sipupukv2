@@ -8,7 +8,7 @@ import {
 import { RegisteredDesa, getStoredDesaList } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import type { KiosCoverageState } from './kiosCoverage';
-import { AlokasiSKDinas, getStoredAlokasiSKDinasList, saveStoredAlokasiSKDinasList } from './skDinasStorage';
+import { AlokasiSKDinas, getStoredAlokasiSKDinasList } from './skDinasStorage';
 import {
   getStoredTransaksiKartuTani,
   getStoredTransaksiIpubers,
@@ -448,7 +448,6 @@ export async function pushDatabaseToMongo(
       kartuTani: ktCompact,
       ipubers: ipCompact,
       ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
-      skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
       skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
     },
     {
