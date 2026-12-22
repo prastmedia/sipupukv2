@@ -243,3 +243,22 @@ export const manuallyMoveKiosCoverage = (
   });
   return state;
 };
+
+export const mergeInitialKiosCoverage = (
+  current: KiosCoverageState,
+  records: PetaniRecord[],
+): KiosCoverageState => {
+  const initial = buildInitialKiosCoverage(records);
+  const existingScopes = new Set(current.assignments.map(item => item.scopeKey));
+  const addedAssignments = initial.assignments.filter(item => !existingScopes.has(item.scopeKey));
+  const kioskMap = new Map<string, { kodeKios: string; namaKios: string }>();
+  [...current.officialKiosks, ...initial.officialKiosks].forEach(item => {
+    const key = cleanCode(item.kodeKios) || norm(item.namaKios);
+    if (key && !kioskMap.has(key)) kioskMap.set(key, item);
+  });
+  return {
+    ...current,
+    officialKiosks: [...kioskMap.values()],
+    assignments: [...current.assignments, ...addedAssignments],
+  };
+};
