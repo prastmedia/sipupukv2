@@ -560,6 +560,7 @@ export async function pushDatabaseToMongo(
         petani: petaniCompact,
         kartuTani: ktCompact,
         ipubers: ipCompact,
+        ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
       }),
     });
 
