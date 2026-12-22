@@ -6,6 +6,7 @@ import {
   createEmptyKiosCoverageState,
   makeCoverageScopeKey,
   manuallyMoveKiosCoverage,
+  mergeInitialKiosCoverage,
 } from './kiosCoverage';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani } from '../types/transaksi';
@@ -163,4 +164,32 @@ test('older historical transaction cannot reverse a newer migration', () => {
   );
   assert.equal(older.migrated, false);
   assert.equal(older.state.assignments[0].namaKios, 'Kios Baru');
+});
+
+test('e-RDKK reimport adds new scopes but preserves manual moves and migration audit', () => {
+  const initial = buildInitialKiosCoverage([farmer()]);
+  const moved = manuallyMoveKiosCoverage(initial, initial.assignments[0].scopeKey, {
+    kodeKios: 'RT0000088888', namaKios: 'Kios Manual',
+  }, 99);
+  const merged = mergeInitialKiosCoverage(moved, [
+    farmer(),
+    farmer({ id: 'farmer-new-scope', kodeDesa: '3301010002', kodeKios: 'RT0000077777', namaKios: 'Kios Tiga' }),
+  ]);
+  assert.equal(merged.assignments.find(item => item.scopeKey === initial.assignments[0].scopeKey)?.namaKios, 'Kios Manual');
+  assert.equal(merged.assignments.length, 2);
+  assert.equal(merged.migrations.length, 1);
+});
+
+test('new farmer is removed from special group after NIK appears in e-RDKK', () => {
+  const newFarmer = applyCoverageTransaction(
+    createEmptyKiosCoverageState(),
+    tx({ nik: '3301010101019999' }),
+    'kartu_tani',
+    [],
+    77,
+  );
+  const registered = mergeInitialKiosCoverage(newFarmer.state, [
+    farmer({ ktp: '3301010101019999', namaPetani: 'Petani Baru Terdaftar' }),
+  ]);
+  assert.equal(registered.newFarmers.length, 0);
 });
