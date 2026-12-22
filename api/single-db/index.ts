@@ -124,6 +124,7 @@ export default async function handler(req: any, res: any) {
       petani: parsedTables?.petani || emptyCompact,
       kartuTani: parsedTables?.kartuTani || emptyCompact,
       ipubers: parsedTables?.ipubers || emptyCompact,
+      ...(Array.isArray(parsedTables?.skDinas) ? { skDinas: parsedTables.skDinas } : {}),
     };
 
     const payloadStr = JSON.stringify(fullSnapshot);
