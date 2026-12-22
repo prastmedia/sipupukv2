@@ -45,6 +45,11 @@ export interface KiosCoverageState {
   assignments: KiosCoverageAssignment[];
   migrations: KiosCoverageMigration[];
   unmappedTransactions: Array<{ transactionId: string; reason: string; nik: string }>;
+  newFarmers: Array<{
+    nik: string; namaPetani: string; kabupaten: string; kecamatan: string;
+    kodeDesa: string; desa: string; poktan: string; kodeKios: string; namaKios: string;
+    groupLabel: string; allocationStatus: 'unknown'; transactionId: string;
+  }>;
 }
 
 export interface CoverageMigrationResult {
@@ -83,6 +88,7 @@ export const createEmptyKiosCoverageState = (): KiosCoverageState => ({
   assignments: [],
   migrations: [],
   unmappedTransactions: [],
+  newFarmers: [],
 });
 
 export const buildInitialKiosCoverage = (records: PetaniRecord[]): KiosCoverageState => {
@@ -167,6 +173,7 @@ export const applyCoverageTransaction = (
     assignments: [...(current.assignments || [])],
     migrations: [...(current.migrations || [])],
     unmappedTransactions: [...(current.unmappedTransactions || [])],
+    newFarmers: [...(current.newFarmers || [])],
   } : buildInitialKiosCoverage(records);
 
   if (norm(tx.status) === 'DIBATALKAN') return { state, migrated: false, reason: 'Transaksi dibatalkan tidak memicu migrasi.' };
@@ -207,6 +214,16 @@ export const applyCoverageTransaction = (
     triggerNik: tx.nik, migratedAt: now,
   });
   state.unmappedTransactions = state.unmappedTransactions.filter(item => item.transactionId !== tx.id);
+  const cleanNik = String(tx.nik || '').replace(/[^0-9]/g, '');
+  const isRegistered = records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === cleanNik);
+  if (!isRegistered && cleanNik && !state.newFarmers.some(item => item.nik === cleanNik)) {
+    state.newFarmers.push({
+      nik: cleanNik, namaPetani: tx.namaPetani || '', kabupaten: scope.kabupaten,
+      kecamatan: scope.kecamatan, kodeDesa: scope.kodeDesa, desa: scope.desa,
+      poktan: scope.poktan, kodeKios: target.kodeKios, namaKios: target.namaKios,
+      groupLabel: NEW_FARMER_GROUP, allocationStatus: 'unknown', transactionId: tx.id,
+    });
+  }
   return { state, migrated: true };
 };
 
@@ -222,6 +239,7 @@ export const manuallyMoveKiosCoverage = (
     assignments: [...current.assignments],
     migrations: [...current.migrations],
     unmappedTransactions: [...current.unmappedTransactions],
+    newFarmers: [...(current.newFarmers || [])],
   };
   const existing = state.assignments.find(item => item.scopeKey === scopeKey);
   if (!existing || sameKios(existing, destination) || (!destination.kodeKios && !destination.namaKios)) return state;
