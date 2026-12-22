@@ -63,7 +63,7 @@ import {
   removeRegisteredDesa,
 } from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
-import { applyCoverageTransaction, buildInitialKiosCoverage } from './utils/kiosCoverage';
+import { applyCoverageTransaction, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
 import type { KiosCoverageState } from './utils/kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
@@ -323,6 +323,7 @@ export default function App() {
       if (!active) return;
 
       if (unified) {
+        if (unified.kiosCoverage) setKiosCoverage(unified.kiosCoverage);
         if (unified.records.length > 0) {
           saveStoredMasterRecords(unified.records);
           updateGlobalPoktanIndex(unified.records);
@@ -488,6 +489,7 @@ export default function App() {
         saveStoredMasterRecords(unpacked.records);
         updateGlobalPoktanIndex(unpacked.records);
         setRecords(unpacked.records);
+        setKiosCoverage(unpacked.kiosCoverage || buildInitialKiosCoverage(unpacked.records));
 
         saveStoredWilayahList(unpacked.wilayahList);
         setRegisteredWilayah(unpacked.wilayahList);
@@ -1036,6 +1038,7 @@ export default function App() {
     saveStoredMasterRecords(nextRecords);
     saveMasterRecordsToDB(nextRecords).catch(() => {});
     setRecords(nextRecords);
+    setKiosCoverage(prev => mergeInitialKiosCoverage(prev, nextRecords));
     syncPetaniToCloud(nextRecords, updatedWilayah, false).catch(() => {});
 
     showToast(
@@ -1139,6 +1142,7 @@ export default function App() {
     // Update state immediately
     setRegisteredWilayah(updatedWilayah);
     setRecords(finalRecordsList);
+    setKiosCoverage(prev => mergeInitialKiosCoverage(prev, finalRecordsList));
     saveStoredWilayahList(updatedWilayah);
     saveStoredMasterRecords(finalRecordsList);
     saveMasterRecordsToDB(finalRecordsList).catch(() => {});
