@@ -613,12 +613,15 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         petaniChecksum: computeCompactTableChecksum(singleSnap.petani),
         kartuTaniChecksum: computeCompactTableChecksum(singleSnap.kartuTani),
         ipubersChecksum: computeCompactTableChecksum(singleSnap.ipubers),
+        coverageChecksum: singleSnap.kiosCoverage ? fnv1aHash(JSON.stringify(singleSnap.kiosCoverage)).toString(16) : undefined,
+        skDinasChecksum: fnv1aHash(JSON.stringify(memorySkDinas)).toString(16),
       });
 
     // Ensure LocalStorage mirrors stay populated for synchronous 0ms boot
     try {
-      if (typeof window !== 'undefined' && wilayahList.length > 0) {
-        localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(wilayahList));
+      if (typeof window !== 'undefined') {
+        if (wilayahList.length > 0) localStorage.setItem(LS_CORE_WILAYAH, JSON.stringify(wilayahList));
+        saveStoredAlokasiSKDinasList(memorySkDinas);
       }
     } catch {}
 
@@ -689,6 +692,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
       ipubersRecords,
       usersList,
       deletedUsernames,
+      skDinas: memorySkDinas,
     };
   }
 
