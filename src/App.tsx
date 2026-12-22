@@ -133,7 +133,7 @@ export default function App() {
       const { unpacked, compressionStats: cStats, mongoConnected } = snapshot;
       setDatabaseClearedFlag(unpacked.isCleared);
       saveStoredMasterRecords(unpacked.records);
-      setKiosCoverage(unpacked.kiosCoverage || buildInitialKiosCoverage(unpacked.records));
+      setKiosCoverage(prev => unpacked.kiosCoverage || mergeInitialKiosCoverage(prev, unpacked.records));
       updateGlobalPoktanIndex(unpacked.records);
       setRecords(unpacked.records);
       saveStoredWilayahList(unpacked.wilayahList);
