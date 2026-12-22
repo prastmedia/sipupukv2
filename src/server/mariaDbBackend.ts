@@ -87,6 +87,13 @@ export async function initializeSipupukSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_sk_dinas_state (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      state_json LONGTEXT NOT NULL,
+      updated_at BIGINT UNSIGNED NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
     CREATE TABLE IF NOT EXISTS sipupuk_push_sessions (
       push_id VARCHAR(120) NOT NULL PRIMARY KEY,
       metadata_json LONGTEXT NOT NULL,
@@ -181,6 +188,10 @@ export async function readSipupukSnapshot(user?: {
       'SELECT state_json FROM sipupuk_kios_coverage_state WHERE id = 1 LIMIT 1'
     );
     const kiosCoverage = coverageRows.length ? JSON.parse(String(coverageRows[0].state_json || '{}')) : undefined;
+    const [skDinasRows] = await conn.query<RowDataPacket[]>(
+      'SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1 LIMIT 1'
+    );
+    let skDinas = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : [];
     const stored = Number(row.version) >= 5
       ? {
           petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
@@ -205,6 +216,7 @@ export async function readSipupukSnapshot(user?: {
     let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
     let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
     if (!globalAccess) {
+      skDinas = Array.isArray(skDinas) ? skDinas.filter((item: any) => permitted(item.kabupaten, item.kecamatan)) : [];
       petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
       desa = desa.filter(item => permitted(item.namaKabupaten, item.namaKecamatan));
       kartuTani = kartuTani.filter(item => permitted(item.kabupaten, item.kecamatan));
@@ -244,6 +256,7 @@ export async function readSipupukSnapshot(user?: {
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
       kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
       ...(safeCoverage ? { kiosCoverage: safeCoverage } : {}),
+      skDinas: Array.isArray(skDinas) ? skDinas : [],
     };
   } finally {
     await conn.rollback().catch(() => undefined);
@@ -372,7 +385,13 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, exe
   await replaceRelationalRows(executor, 'sipupuk_kartu_tani_records', 'kartuTani', datasets.kartuTani);
   await replaceRelationalRows(executor, 'sipupuk_ipubers_records', 'ipubers', datasets.ipubers);
   await replaceWilayahRows(executor, meta.wilayahList);
-  // Older clients omit this field; preserve existing coverage rather than wiping it.
+  // Older clients omit these optional domains; preserve existing MariaDB state rather than wiping it.
+  if (tables.skDinas !== undefined) {
+    await executor.execute(
+      'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
+      [JSON.stringify(Array.isArray(tables.skDinas) ? tables.skDinas : []), meta.updatedAt]
+    );
+  }
   if (tables.kiosCoverage !== undefined) {
     await executor.execute(
       'INSERT INTO sipupuk_kios_coverage_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
@@ -482,6 +501,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     desa: body?.desa || EMPTY_COMPACT, petani: body?.petani || EMPTY_COMPACT,
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
     ...(body?.kiosCoverage !== undefined ? { kiosCoverage: body.kiosCoverage } : {}),
+    ...(body?.skDinas !== undefined ? { skDinas: body.skDinas } : {}),
   };
   const meta: SnapshotMeta = {
     dbChecksum: String(body?.dbChecksum || `v5_${Date.now()}`),
