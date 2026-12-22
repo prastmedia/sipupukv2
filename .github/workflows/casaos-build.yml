@@ -133,6 +133,7 @@ jobs:
             kartuTani: { v: 3, dict: [], rows: [] },
             ipubers: { v: 3, dict: [], rows: [] },
             kiosCoverage: { version: 1, officialKiosks: [{ kodeKios: 'RT0000099999', namaKios: 'Kios Coverage CI' }], assignments: [{ scopeKey: 'CI_SCOPE', kabupaten: 'Kabupaten Alpha', kecamatan: 'Kecamatan Satu', kodeDesa: '3301', desa: 'Desa CI', poktan: 'Poktan CI', kodeKios: 'RT0000099999', namaKios: 'Kios Coverage CI', source: 'erdkk', updatedAt: 1 }], migrations: [], unmappedTransactions: [], newFarmers: [] },
+            skDinas: [{ kabupaten: 'Kabupaten Alpha', kecamatan: 'Kecamatan Satu', tahun: 2026, urea: 1200, npk: 2400, npkFormula: 0, organik: 0, za: 0 }],
             petani: {
               v: 3,
               dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
@@ -149,9 +150,11 @@ jobs:
           const adminSnapshot = await adminSnapshotResponse.json();
           assert(adminSnapshot.petani?.rows?.length === 2, 'Super Admin should receive both regional records');
           assert(adminSnapshot.kiosCoverage?.assignments?.length === 1, 'Kiosk coverage must be returned by MariaDB Pull');
+          assert(adminSnapshot.skDinas?.length === 1 && adminSnapshot.skDinas[0].urea === 1200, 'SK Dinas allocation must be returned by MariaDB Pull');
           const savedPayload = await saved.json();
           const legacySnapshot = { ...snapshot };
           delete legacySnapshot.kiosCoverage;
+          delete legacySnapshot.skDinas;
           legacySnapshot.dbChecksum = 'ci-legacy-no-coverage-field';
           legacySnapshot.baseDbChecksum = savedPayload.dbChecksum;
           const legacyCommit = await jsonRequest('/api/single-db/commit', 'POST', legacySnapshot, adminCookie);
@@ -159,6 +162,7 @@ jobs:
           const retainedResponse = await jsonRequest('/api/single-db', 'GET', undefined, adminCookie);
           const retainedSnapshot = await retainedResponse.json();
           assert(retainedSnapshot.kiosCoverage?.assignments?.length === 1, 'Legacy Push must preserve existing kiosk coverage');
+          assert(retainedSnapshot.skDinas?.length === 1 && retainedSnapshot.skDinas[0].urea === 1200, 'Legacy Push must preserve existing SK Dinas allocation');
 
           const sql = await mysql.createConnection({
             host: process.env.DB_HOST,
@@ -168,6 +172,8 @@ jobs:
             database: process.env.DB_NAME
           });
           const [stateRows] = await sql.query('SELECT version FROM sipupuk_app_state WHERE id = 1');
+          const [skDinasRows] = await sql.query('SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1');
+          assert(skDinasRows.length === 1 && JSON.parse(skDinasRows[0].state_json).length === 1, 'SK Dinas must persist in its additive MariaDB table');
           assert(Number(stateRows[0]?.version) === 5, 'Snapshot metadata must use relational schema v5');
           const [petaniRows] = await sql.query('SELECT row_order, record_id, kabupaten, kecamatan, record_json FROM sipupuk_petani_records ORDER BY row_order');
           assert(petaniRows.length === 2, 'Relational petani table must persist both rows');
