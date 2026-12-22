@@ -8,6 +8,7 @@ import {
 import { RegisteredDesa, getStoredDesaList } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import type { KiosCoverageState } from './kiosCoverage';
+import { AlokasiSKDinas, getStoredAlokasiSKDinasList, saveStoredAlokasiSKDinasList } from './skDinasStorage';
 import {
   getStoredTransaksiKartuTani,
   getStoredTransaksiIpubers,
@@ -311,6 +312,7 @@ export async function pullDatabaseFromMongo(
     ipubers:
       serverSnap.ipubers?.v === 3 ? serverSnap.ipubers : packIpubersCompact(ipRecords),
     ...(serverSnap.kiosCoverage ? { kiosCoverage: serverSnap.kiosCoverage as KiosCoverageState } : {}),
+    skDinas: Array.isArray(serverSnap.skDinas) ? serverSnap.skDinas as AlokasiSKDinas[] : getStoredAlokasiSKDinasList(),
   };
 
   const savedChecksum = await saveRawSingleDatabaseSnapshotToDB(rawSnapshot, {
@@ -320,6 +322,7 @@ export async function pullDatabaseFromMongo(
     kartuTaniRecords: ktRecords,
     ipubersRecords: ipRecords,
     kiosCoverage: rawSnapshot.kiosCoverage,
+    skDinas: rawSnapshot.skDinas,
     usersList: cleanUsers,
     deletedUsernames: delUsers,
   });
@@ -352,6 +355,7 @@ export async function pullDatabaseFromMongo(
       kartuTaniRecords: ktRecords,
       ipubersRecords: ipRecords,
       kiosCoverage: rawSnapshot.kiosCoverage,
+      skDinas: rawSnapshot.skDinas,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     },
@@ -375,6 +379,7 @@ export async function pushDatabaseToMongo(
     deletedUsernames?: string[];
     isCleared?: boolean;
     kiosCoverage?: KiosCoverageState;
+    skDinas?: AlokasiSKDinas[];
   },
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
@@ -423,6 +428,7 @@ export async function pushDatabaseToMongo(
     kartuTaniChecksum: computeCompactTableChecksum(ktCompact),
     ipubersChecksum: computeCompactTableChecksum(ipCompact),
     coverageChecksum: payload.kiosCoverage ? fnv1aHash(JSON.stringify(payload.kiosCoverage)).toString(16) : undefined,
+    skDinasChecksum: fnv1aHash(JSON.stringify(payload.skDinas ?? getStoredAlokasiSKDinasList())).toString(16),
   });
 
   onProgress?.(35, 'Menyimpan snapshot terbaru ke Local Storage & IndexedDB...');
@@ -442,6 +448,8 @@ export async function pushDatabaseToMongo(
       kartuTani: ktCompact,
       ipubers: ipCompact,
       ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
+      skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+      skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
     },
     {
       records: payload.records,
@@ -450,6 +458,7 @@ export async function pushDatabaseToMongo(
       kartuTaniRecords: payload.kartuTaniRecords,
       ipubersRecords: payload.ipubersRecords,
       kiosCoverage: payload.kiosCoverage,
+      skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     }
@@ -462,6 +471,7 @@ export async function pushDatabaseToMongo(
     kartuTani: ktCompact,
     ipubers: ipCompact,
     ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
+    skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
   });
 
   const { encoding, payloadStr } = await compressTablesInBrowser(tablesJsonStr);
@@ -560,6 +570,7 @@ export async function pushDatabaseToMongo(
         kartuTani: ktCompact,
         ipubers: ipCompact,
         ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
+        skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
       }),
     });
 
