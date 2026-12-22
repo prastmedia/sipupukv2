@@ -136,7 +136,7 @@ export const KiosCoverageView: React.FC<Props> = ({ state, records, onChange }) 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-sm">
             <thead className="text-xs uppercase text-blue-800"><tr><th className="py-2 pr-3">NIK</th><th className="py-2 pr-3">Nama petani</th><th className="py-2 pr-3">Kecamatan / Desa</th><th className="py-2 pr-3">Poktan</th><th className="py-2">Kios</th></tr></thead>
-            <tbody className="divide-y divide-blue-100">{state.newFarmers.map(item => <tr key={item.nik}>
+            <tbody className="divide-y divide-blue-100">{state.newFarmers.map(item => <tr key={item.scopeKey}>
               <td className="py-2 pr-3 font-mono">{item.nik}</td><td className="py-2 pr-3">{item.namaPetani}</td>
               <td className="py-2 pr-3">{item.kecamatan} / {item.desa || item.kodeDesa}</td><td className="py-2 pr-3">{item.poktan}</td>
               <td className="py-2">{item.namaKios}</td>
