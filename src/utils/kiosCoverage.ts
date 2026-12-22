@@ -47,7 +47,7 @@ export interface KiosCoverageState {
   migrations: KiosCoverageMigration[];
   unmappedTransactions: Array<{ transactionId: string; reason: string; nik: string }>;
   newFarmers: Array<{
-    nik: string; namaPetani: string; kabupaten: string; kecamatan: string;
+    nik: string; scopeKey: string; namaPetani: string; kabupaten: string; kecamatan: string;
     kodeDesa: string; desa: string; poktan: string; kodeKios: string; namaKios: string;
     groupLabel: string; allocationStatus: 'unknown'; transactionId: string;
   }>;
@@ -226,13 +226,19 @@ export const applyCoverageTransaction = (
   state.unmappedTransactions = state.unmappedTransactions.filter(item => item.transactionId !== tx.id);
   const cleanNik = String(tx.nik || '').replace(/[^0-9]/g, '');
   const isRegistered = records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === cleanNik);
-  if (!isRegistered && cleanNik && !state.newFarmers.some(item => item.nik === cleanNik)) {
-    state.newFarmers.push({
-      nik: cleanNik, namaPetani: tx.namaPetani || '', kabupaten: scope.kabupaten,
+  if (!isRegistered && cleanNik) {
+    const existingNewFarmer = state.newFarmers.find(item => item.nik === cleanNik && item.scopeKey === scopeKey);
+    const newFarmer = {
+      nik: cleanNik, scopeKey, namaPetani: tx.namaPetani || '', kabupaten: scope.kabupaten,
       kecamatan: scope.kecamatan, kodeDesa: scope.kodeDesa, desa: scope.desa,
       poktan: scope.poktan, kodeKios: target.kodeKios, namaKios: target.namaKios,
-      groupLabel: NEW_FARMER_GROUP, allocationStatus: 'unknown', transactionId: tx.id,
-    });
+      groupLabel: NEW_FARMER_GROUP, allocationStatus: 'unknown' as const, transactionId: tx.id,
+    };
+    if (existingNewFarmer) {
+      state.newFarmers = state.newFarmers.map(item => item.nik === cleanNik && item.scopeKey === scopeKey ? newFarmer : item);
+    } else {
+      state.newFarmers.push(newFarmer);
+    }
   }
   return { state, migrated: true };
 };
@@ -288,6 +294,9 @@ export const mergeInitialKiosCoverage = (
     ...current,
     officialKiosks: [...kioskMap.values()],
     assignments: [...current.assignments, ...addedAssignments],
+    newFarmers: (current.newFarmers || []).filter(item =>
+      !records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === item.nik)
+    ),
   };
 };
 
