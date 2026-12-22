@@ -498,6 +498,7 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     ipubersRecords: TransaksiIpubers[];
     usersList: UserAccount[];
     deletedUsernames: string[];
+    kiosCoverage?: KiosCoverageState;
   }
 ): Promise<string> {
   memoryIsCleared = Boolean(snapshot.isCleared);
