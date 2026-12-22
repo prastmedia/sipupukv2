@@ -222,6 +222,14 @@ export async function readSipupukSnapshot(user?: {
       unmappedTransactions: [],
       newFarmers: (kiosCoverage.newFarmers || []).filter((item: any) => permitted(item.kabupaten, item.kecamatan)),
     }) : undefined;
+    let safeCoverage = scopedCoverage;
+    if (user?.permissions?.canViewByNameNik === false && scopedCoverage) {
+      safeCoverage = {
+        ...scopedCoverage,
+        migrations: (scopedCoverage.migrations || []).map((item: any) => ({ ...item, triggerNik: '' })),
+        newFarmers: (scopedCoverage.newFarmers || []).map((item: any) => ({ ...item, nik: '' })),
+      };
+    }
     if (user?.permissions?.canViewByNameNik === false) {
       petani = petani.map(item => ({ ...item, ktp: '' }));
       kartuTani = kartuTani.map(item => ({ ...item, nik: '' }));
@@ -235,7 +243,7 @@ export async function readSipupukSnapshot(user?: {
       wilayahList, usersList: [], deletedUsernames: [],
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
       kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
-      ...(scopedCoverage ? { kiosCoverage: scopedCoverage } : {}),
+      ...(safeCoverage ? { kiosCoverage: safeCoverage } : {}),
     };
   } finally {
     await conn.rollback().catch(() => undefined);
