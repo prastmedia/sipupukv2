@@ -1,5 +1,6 @@
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiIpubers, TransaksiKartuTani } from '../types/transaksi';
+import { getResolvedNamaDesa } from './poktanUtils';
 
 export const NEW_FARMER_GROUP = 'Petani Baru – Belum Terdaftar e-RDKK';
 export const KIOS_COVERAGE_VERSION = 1;
@@ -120,14 +121,18 @@ const transactionScope = (
   const txPoktan = norm(tx.poktan);
   const txKodeDesa = norm(tx.kodeDesa);
   const txDesa = norm(tx.desa);
-  const candidates = records.filter(record =>
-    String(record.ktp || '').replace(/[^0-9]/g, '') === nik &&
-    norm(record.kabupaten) === norm(tx.kabupaten) &&
-    norm(record.kecamatan) === norm(tx.kecamatan) &&
-    (!txPoktan || norm(record.namaPoktan) === txPoktan) &&
-    (!txKodeDesa || norm(record.kodeDesa) === txKodeDesa) &&
-    (!txDesa || norm(record.kodeDesa) === txDesa)
-  );
+  const candidates = records.filter(record => {
+    const recordDesaCode = norm(record.kodeDesa);
+    const recordDesaName = norm(getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan));
+    const villageMatches =
+      (!txKodeDesa || recordDesaCode === txKodeDesa) &&
+      (!txDesa || recordDesaCode === txDesa || recordDesaName === txDesa);
+    return String(record.ktp || '').replace(/[^0-9]/g, '') === nik &&
+      norm(record.kabupaten) === norm(tx.kabupaten) &&
+      norm(record.kecamatan) === norm(tx.kecamatan) &&
+      (!txPoktan || norm(record.namaPoktan) === txPoktan) &&
+      villageMatches;
+  });
   const unique = new Map<string, KiosCoverageScope>();
   for (const record of candidates) {
     const scope = resolvedScope(record);
