@@ -80,6 +80,13 @@ export async function initializeSipupukSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_kios_coverage_state (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      state_json LONGTEXT NOT NULL,
+      updated_at BIGINT UNSIGNED NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
     CREATE TABLE IF NOT EXISTS sipupuk_push_sessions (
       push_id VARCHAR(120) NOT NULL PRIMARY KEY,
       metadata_json LONGTEXT NOT NULL,
@@ -170,6 +177,10 @@ export async function readSipupukSnapshot(user?: {
       };
     }
     const row = rows[0];
+    const [coverageRows] = await conn.query<RowDataPacket[]>(
+      'SELECT state_json FROM sipupuk_kios_coverage_state WHERE id = 1 LIMIT 1'
+    );
+    const kiosCoverage = coverageRows.length ? JSON.parse(String(coverageRows[0].state_json || '{}')) : undefined;
     const stored = Number(row.version) >= 5
       ? {
           petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
@@ -200,6 +211,25 @@ export async function readSipupukSnapshot(user?: {
       ipubers = ipubers.filter(item => permitted(item.kabupaten, item.kecamatan));
       wilayahList = wilayahList.filter((item: any) => permitted(item.namaKabupaten || item.kabupaten, item.namaKecamatan || item.kecamatan));
     }
+    const scopedCoverage = kiosCoverage ? (globalAccess ? kiosCoverage : {
+      ...kiosCoverage,
+      assignments: (kiosCoverage.assignments || []).filter((item: any) => permitted(item.kabupaten, item.kecamatan)),
+      migrations: (kiosCoverage.migrations || []).filter((item: any) => permitted(item.scope?.kabupaten, item.scope?.kecamatan)),
+      officialKiosks: (kiosCoverage.officialKiosks || []).filter((kiosk: any) =>
+        (kiosCoverage.assignments || []).some((item: any) => permitted(item.kabupaten, item.kecamatan) &&
+          (item.kodeKios === kiosk.kodeKios || item.namaKios === kiosk.namaKios))
+      ),
+      unmappedTransactions: [],
+      newFarmers: (kiosCoverage.newFarmers || []).filter((item: any) => permitted(item.kabupaten, item.kecamatan)),
+    }) : undefined;
+    let safeCoverage = scopedCoverage;
+    if (user?.permissions?.canViewByNameNik === false && scopedCoverage) {
+      safeCoverage = {
+        ...scopedCoverage,
+        migrations: (scopedCoverage.migrations || []).map((item: any) => ({ ...item, triggerNik: '' })),
+        newFarmers: (scopedCoverage.newFarmers || []).map((item: any) => ({ ...item, nik: '' })),
+      };
+    }
     if (user?.permissions?.canViewByNameNik === false) {
       petani = petani.map(item => ({ ...item, ktp: '' }));
       kartuTani = kartuTani.map(item => ({ ...item, nik: '' }));
@@ -213,6 +243,7 @@ export async function readSipupukSnapshot(user?: {
       wilayahList, usersList: [], deletedUsernames: [],
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
       kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
+      ...(safeCoverage ? { kiosCoverage: safeCoverage } : {}),
     };
   } finally {
     await conn.rollback().catch(() => undefined);
@@ -341,6 +372,13 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, exe
   await replaceRelationalRows(executor, 'sipupuk_kartu_tani_records', 'kartuTani', datasets.kartuTani);
   await replaceRelationalRows(executor, 'sipupuk_ipubers_records', 'ipubers', datasets.ipubers);
   await replaceWilayahRows(executor, meta.wilayahList);
+  // Older clients omit this field; preserve existing coverage rather than wiping it.
+  if (tables.kiosCoverage !== undefined) {
+    await executor.execute(
+      'INSERT INTO sipupuk_kios_coverage_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
+      [JSON.stringify(tables.kiosCoverage), meta.updatedAt]
+    );
+  }
 }
 export async function startSnapshotPush(body: any): Promise<void> {
   const pushId = String(body?.pushId || '');
@@ -443,6 +481,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
   const tables = {
     desa: body?.desa || EMPTY_COMPACT, petani: body?.petani || EMPTY_COMPACT,
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
+    ...(body?.kiosCoverage !== undefined ? { kiosCoverage: body.kiosCoverage } : {}),
   };
   const meta: SnapshotMeta = {
     dbChecksum: String(body?.dbChecksum || `v5_${Date.now()}`),

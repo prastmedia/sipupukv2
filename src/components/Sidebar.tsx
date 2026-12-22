@@ -647,6 +647,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </button>
 
+              {isGlobalAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectGlobalTab('kios_coverage')}
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                    activeTab === 'kios_coverage'
+                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <MapPin className={`w-4 h-4 shrink-0 ${activeTab === 'kios_coverage' ? 'text-white' : 'text-emerald-400'}`} />
+                    <span className="text-xs truncate">Manajemen Cakupan Kios</span>
+                  </div>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('monitoring_tebusan')}

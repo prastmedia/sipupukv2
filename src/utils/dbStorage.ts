@@ -2,6 +2,7 @@ import { PetaniRecord, UserAccount } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { RegisteredWilayah } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
+import type { KiosCoverageState } from './kiosCoverage';
 import {
   CompactTablePayload,
   fnv1aHash,
@@ -47,6 +48,7 @@ export interface SingleDatabaseSnapshot {
   petani: CompactTablePayload;
   kartuTani: CompactTablePayload;
   ipubers: CompactTablePayload;
+  kiosCoverage?: KiosCoverageState;
 }
 
 export interface UnpackedSingleDatabase {
@@ -60,6 +62,7 @@ export interface UnpackedSingleDatabase {
   ipubersRecords: TransaksiIpubers[];
   usersList: UserAccount[];
   deletedUsernames: string[];
+  kiosCoverage?: KiosCoverageState;
 }
 
 export interface CachedCloudPartitionDoc {
@@ -80,6 +83,7 @@ let memoryUsersList: UserAccount[] = [];
 let memoryDeletedUsernames: string[] = [];
 let memoryIsCleared = false;
 let memoryDbChecksum = '';
+let memoryKiosCoverage: KiosCoverageState | undefined;
 
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -173,6 +177,7 @@ export function computeUnifiedDbChecksum(params: {
   petaniChecksum: string;
   kartuTaniChecksum: string;
   ipubersChecksum: string;
+  coverageChecksum?: string;
 }): string {
   let h = fnv1aHash(params.isCleared ? 'CLR1' : 'CLR0');
   for (let i = 0; i < params.wilayahList.length; i++) {
@@ -190,6 +195,7 @@ export function computeUnifiedDbChecksum(params: {
   h = fnv1aHash(params.petaniChecksum, h);
   h = fnv1aHash(params.kartuTaniChecksum, h);
   h = fnv1aHash(params.ipubersChecksum, h);
+  if (params.coverageChecksum) h = fnv1aHash(params.coverageChecksum, h);
   return `v4_${h.toString(16)}_${params.petaniChecksum}_${params.kartuTaniChecksum}_${params.ipubersChecksum}`;
 }
 
@@ -353,6 +359,7 @@ export async function saveSingleDatabaseToDB(payload: {
   usersList?: UserAccount[];
   deletedUsernames?: string[];
   isCleared?: boolean;
+  kiosCoverage?: KiosCoverageState;
 }): Promise<string> {
   if (payload.records !== undefined) {
     memoryMasterRecords = Array.isArray(payload.records) ? payload.records : [];
@@ -382,6 +389,7 @@ export async function saveSingleDatabaseToDB(payload: {
   if (payload.isCleared !== undefined) {
     memoryIsCleared = Boolean(payload.isCleared);
   }
+  if (payload.kiosCoverage !== undefined) memoryKiosCoverage = payload.kiosCoverage;
 
   // Enrich wilayahList so any Kabupaten/Kecamatan in records/desa is always registered
   if (!memoryIsCleared) {
@@ -408,6 +416,7 @@ export async function saveSingleDatabaseToDB(payload: {
     petaniChecksum: computeCompactTableChecksum(compactPetani),
     kartuTaniChecksum: computeCompactTableChecksum(compactKt),
     ipubersChecksum: computeCompactTableChecksum(compactIp),
+    coverageChecksum: memoryKiosCoverage ? fnv1aHash(JSON.stringify(memoryKiosCoverage)).toString(16) : undefined,
   });
   memoryDbChecksum = dbChecksum;
 
@@ -458,6 +467,7 @@ export async function saveSingleDatabaseToDB(payload: {
     petani: compactPetani,
     kartuTani: compactKt,
     ipubers: compactIp,
+    ...(memoryKiosCoverage ? { kiosCoverage: memoryKiosCoverage } : {}),
   };
 
   await idbSet(SINGLE_DB_IDB_KEY, snapshot);
@@ -488,12 +498,15 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     ipubersRecords: TransaksiIpubers[];
     usersList: UserAccount[];
     deletedUsernames: string[];
+    kiosCoverage?: KiosCoverageState;
   }
 ): Promise<string> {
   memoryIsCleared = Boolean(snapshot.isCleared);
   memoryDbChecksum = snapshot.dbChecksum || '';
+  memoryKiosCoverage = snapshot.kiosCoverage;
   if (unpacked) {
     memoryMasterRecords = unpacked.records;
+    memoryKiosCoverage = unpacked.kiosCoverage || snapshot.kiosCoverage;
     memoryWilayahList = unpacked.wilayahList;
     memoryDesaList = unpacked.desaList;
     memoryKartuTaniRecords = unpacked.kartuTaniRecords;
@@ -572,6 +585,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     memoryWilayahList = wilayahList;
     memoryUsersList = usersList;
     memoryDeletedUsernames = deletedUsernames;
+    memoryKiosCoverage = singleSnap.kiosCoverage;
     memoryIsCleared = Boolean(singleSnap.isCleared);
     memoryDbChecksum =
       singleSnap.dbChecksum ||
@@ -614,6 +628,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         ipubersRecords,
         usersList,
         deletedUsernames,
+        kiosCoverage: singleSnap.kiosCoverage,
       };
     }
   }

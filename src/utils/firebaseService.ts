@@ -7,6 +7,7 @@ import {
 } from './wilayahUtils';
 import { RegisteredDesa, getStoredDesaList } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import type { KiosCoverageState } from './kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
   getStoredTransaksiIpubers,
@@ -26,6 +27,7 @@ import {
   unpackKartuTaniCompact,
   packIpubersCompact,
   unpackIpubersCompact,
+  fnv1aHash,
 } from './compactCodec';
 import {
   computeCompactTableChecksum,
@@ -308,6 +310,7 @@ export async function pullDatabaseFromMongo(
       serverSnap.kartuTani?.v === 3 ? serverSnap.kartuTani : packKartuTaniCompact(ktRecords),
     ipubers:
       serverSnap.ipubers?.v === 3 ? serverSnap.ipubers : packIpubersCompact(ipRecords),
+    ...(serverSnap.kiosCoverage ? { kiosCoverage: serverSnap.kiosCoverage as KiosCoverageState } : {}),
   };
 
   const savedChecksum = await saveRawSingleDatabaseSnapshotToDB(rawSnapshot, {
@@ -316,6 +319,7 @@ export async function pullDatabaseFromMongo(
     desaList,
     kartuTaniRecords: ktRecords,
     ipubersRecords: ipRecords,
+    kiosCoverage: rawSnapshot.kiosCoverage,
     usersList: cleanUsers,
     deletedUsernames: delUsers,
   });
@@ -347,6 +351,7 @@ export async function pullDatabaseFromMongo(
       desaList,
       kartuTaniRecords: ktRecords,
       ipubersRecords: ipRecords,
+      kiosCoverage: rawSnapshot.kiosCoverage,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     },
@@ -369,6 +374,7 @@ export async function pushDatabaseToMongo(
     usersList: UserAccount[];
     deletedUsernames?: string[];
     isCleared?: boolean;
+    kiosCoverage?: KiosCoverageState;
   },
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
@@ -416,6 +422,7 @@ export async function pushDatabaseToMongo(
     petaniChecksum: computeCompactTableChecksum(petaniCompact),
     kartuTaniChecksum: computeCompactTableChecksum(ktCompact),
     ipubersChecksum: computeCompactTableChecksum(ipCompact),
+    coverageChecksum: payload.kiosCoverage ? fnv1aHash(JSON.stringify(payload.kiosCoverage)).toString(16) : undefined,
   });
 
   onProgress?.(35, 'Menyimpan snapshot terbaru ke Local Storage & IndexedDB...');
@@ -434,6 +441,7 @@ export async function pushDatabaseToMongo(
       petani: petaniCompact,
       kartuTani: ktCompact,
       ipubers: ipCompact,
+      ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
     },
     {
       records: payload.records,
@@ -441,6 +449,7 @@ export async function pushDatabaseToMongo(
       desaList: payload.desaList,
       kartuTaniRecords: payload.kartuTaniRecords,
       ipubersRecords: payload.ipubersRecords,
+      kiosCoverage: payload.kiosCoverage,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     }
@@ -452,6 +461,7 @@ export async function pushDatabaseToMongo(
     petani: petaniCompact,
     kartuTani: ktCompact,
     ipubers: ipCompact,
+    ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
   });
 
   const { encoding, payloadStr } = await compressTablesInBrowser(tablesJsonStr);
@@ -549,6 +559,7 @@ export async function pushDatabaseToMongo(
         petani: petaniCompact,
         kartuTani: ktCompact,
         ipubers: ipCompact,
+        ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
       }),
     });
 

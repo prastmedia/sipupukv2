@@ -48,9 +48,13 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install
+        run: npm install --include=dev
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+      - name: Run kiosk coverage migration rule tests
+        run: npm test
+      - name: TypeScript type check
+        run: npm run lint
       - name: Build frontend
         run: npm run build
       - name: Validate server TypeScript bundle
@@ -128,6 +132,7 @@ jobs:
             desa: { v: 3, dict: [], rows: [] },
             kartuTani: { v: 3, dict: [], rows: [] },
             ipubers: { v: 3, dict: [], rows: [] },
+            kiosCoverage: { version: 1, officialKiosks: [{ kodeKios: 'RT0000099999', namaKios: 'Kios Coverage CI' }], assignments: [{ scopeKey: 'CI_SCOPE', kabupaten: 'Kabupaten Alpha', kecamatan: 'Kecamatan Satu', kodeDesa: '3301', desa: 'Desa CI', poktan: 'Poktan CI', kodeKios: 'RT0000099999', namaKios: 'Kios Coverage CI', source: 'erdkk', updatedAt: 1 }], migrations: [], unmappedTransactions: [], newFarmers: [] },
             petani: {
               v: 3,
               dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
@@ -143,6 +148,17 @@ jobs:
           assert(adminSnapshotResponse.ok, 'Super Admin snapshot read failed');
           const adminSnapshot = await adminSnapshotResponse.json();
           assert(adminSnapshot.petani?.rows?.length === 2, 'Super Admin should receive both regional records');
+          assert(adminSnapshot.kiosCoverage?.assignments?.length === 1, 'Kiosk coverage must be returned by MariaDB Pull');
+          const savedPayload = await saved.json();
+          const legacySnapshot = { ...snapshot };
+          delete legacySnapshot.kiosCoverage;
+          legacySnapshot.dbChecksum = 'ci-legacy-no-coverage-field';
+          legacySnapshot.baseDbChecksum = savedPayload.dbChecksum;
+          const legacyCommit = await jsonRequest('/api/single-db/commit', 'POST', legacySnapshot, adminCookie);
+          assert(legacyCommit.ok, 'Legacy snapshot without kiosk coverage should still commit');
+          const retainedResponse = await jsonRequest('/api/single-db', 'GET', undefined, adminCookie);
+          const retainedSnapshot = await retainedResponse.json();
+          assert(retainedSnapshot.kiosCoverage?.assignments?.length === 1, 'Legacy Push must preserve existing kiosk coverage');
 
           const sql = await mysql.createConnection({
             host: process.env.DB_HOST,

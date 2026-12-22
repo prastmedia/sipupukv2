@@ -63,6 +63,8 @@ import {
   removeRegisteredDesa,
 } from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
+import { applyCoverageTransaction, applyCoverageTransactions, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
+import type { KiosCoverageState } from './utils/kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
   saveStoredTransaksiKartuTani,
@@ -99,6 +101,7 @@ import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
 import { MonitoringTransaksiPetaniView } from './components/MonitoringTransaksiPetaniView';
+import { KiosCoverageView } from './components/KiosCoverageView';
 import { UsersManagementView } from './components/UsersManagementView';
 import { DatabaseManagementView } from './components/DatabaseManagementView';
 import { MasterWilayahView } from './components/MasterWilayahView';
@@ -130,6 +133,7 @@ export default function App() {
       const { unpacked, compressionStats: cStats, mongoConnected } = snapshot;
       setDatabaseClearedFlag(unpacked.isCleared);
       saveStoredMasterRecords(unpacked.records);
+      setKiosCoverage(prev => unpacked.kiosCoverage || mergeInitialKiosCoverage(prev, unpacked.records));
       updateGlobalPoktanIndex(unpacked.records);
       setRecords(unpacked.records);
       saveStoredWilayahList(unpacked.wilayahList);
@@ -254,6 +258,24 @@ export default function App() {
   const [ipubersRecords, setIpubersRecords] = useState<TransaksiIpubers[]>(() =>
     getStoredTransaksiIpubers()
   );
+  const [kiosCoverage, setKiosCoverage] = useState<KiosCoverageState>(() => {
+    try {
+      const raw = localStorage.getItem('SIPUPUK_KIOS_COVERAGE_V1');
+      if (raw) return JSON.parse(raw) as KiosCoverageState;
+    } catch {}
+    return buildInitialKiosCoverage(getStoredMasterRecords() || []);
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('SIPUPUK_KIOS_COVERAGE_V1', JSON.stringify(kiosCoverage)); } catch {}
+    if (currentUser) {
+      saveSingleDatabaseToDB({
+        records, wilayahList: registeredWilayah, desaList: registeredDesa,
+        kartuTaniRecords, ipubersRecords, usersList: users,
+        deletedUsernames: getDeletedUsernames(), kiosCoverage,
+      }).catch(() => {});
+    }
+  }, [kiosCoverage]);
 
   // Deletion modal state for Kabupaten and Kecamatan
   const [deleteWilayahModal, setDeleteWilayahModal] = useState<{
@@ -301,6 +323,7 @@ export default function App() {
       if (!active) return;
 
       if (unified) {
+        if (unified.kiosCoverage) setKiosCoverage(unified.kiosCoverage);
         if (unified.records.length > 0) {
           saveStoredMasterRecords(unified.records);
           updateGlobalPoktanIndex(unified.records);
@@ -466,6 +489,7 @@ export default function App() {
         saveStoredMasterRecords(unpacked.records);
         updateGlobalPoktanIndex(unpacked.records);
         setRecords(unpacked.records);
+        setKiosCoverage(unpacked.kiosCoverage || buildInitialKiosCoverage(unpacked.records));
 
         saveStoredWilayahList(unpacked.wilayahList);
         setRegisteredWilayah(unpacked.wilayahList);
@@ -534,6 +558,7 @@ export default function App() {
           desaList: registeredDesa,
           kartuTaniRecords,
           ipubersRecords,
+          kiosCoverage,
           usersList: users,
           deletedUsernames: getDeletedUsernames(),
           isCleared: isDatabaseCleared() && records.length === 0,
@@ -1013,6 +1038,7 @@ export default function App() {
     saveStoredMasterRecords(nextRecords);
     saveMasterRecordsToDB(nextRecords).catch(() => {});
     setRecords(nextRecords);
+    setKiosCoverage(prev => mergeInitialKiosCoverage(prev, nextRecords));
     syncPetaniToCloud(nextRecords, updatedWilayah, false).catch(() => {});
 
     showToast(
@@ -1116,6 +1142,7 @@ export default function App() {
     // Update state immediately
     setRegisteredWilayah(updatedWilayah);
     setRecords(finalRecordsList);
+    setKiosCoverage(prev => mergeInitialKiosCoverage(prev, finalRecordsList));
     saveStoredWilayahList(updatedWilayah);
     saveStoredMasterRecords(finalRecordsList);
     saveMasterRecordsToDB(finalRecordsList).catch(() => {});
@@ -1404,6 +1431,7 @@ export default function App() {
 
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
+    setKiosCoverage(prev => applyCoverageTransaction(prev, cleanRecord, 'kartu_tani', records).state);
     syncKartuTaniToCloud(next, updatedWilayah).catch(() => {});
     showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
@@ -1459,6 +1487,7 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setRegisteredWilayah(updatedWilayah);
     setKartuTaniRecords(next);
+    setKiosCoverage(prev => applyCoverageTransactions(prev, processed.map(record => ({ record, type: 'kartu_tani' as const })), records));
 
     try {
       await syncKartuTaniToCloud(next, updatedWilayah);
@@ -1494,6 +1523,7 @@ export default function App() {
 
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
+    setKiosCoverage(prev => applyCoverageTransaction(prev, cleanRecord, 'ipubers', records).state);
     syncIpubersToCloud(next, updatedWilayah).catch(() => {});
     showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
@@ -1548,6 +1578,7 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setRegisteredWilayah(updatedWilayah);
     setIpubersRecords(next);
+    setKiosCoverage(prev => applyCoverageTransactions(prev, processed.map(record => ({ record, type: 'ipubers' as const })), records));
 
     try {
       await syncIpubersToCloud(next, updatedWilayah);
@@ -1931,6 +1962,16 @@ export default function App() {
               selectedKabupaten={selectedKabupaten}
               selectedKecamatan="ALL"
             />
+          )}
+
+          {activeTab === 'kios_coverage' && isGlobalAdmin && (
+            <ModuleErrorBoundary moduleName="Manajemen Cakupan Kios">
+              <KiosCoverageView
+                state={kiosCoverage}
+                records={records}
+                onChange={setKiosCoverage}
+              />
+            </ModuleErrorBoundary>
           )}
 
           {/* Manajemen Database */}
