@@ -191,7 +191,7 @@ export async function readSipupukSnapshot(user?: {
     const [skDinasRows] = await conn.query<RowDataPacket[]>(
       'SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1 LIMIT 1'
     );
-    let skDinas = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : [];
+    let skDinas: any = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : undefined;
     const stored = Number(row.version) >= 5
       ? {
           petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
@@ -256,7 +256,7 @@ export async function readSipupukSnapshot(user?: {
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
       kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
       ...(safeCoverage ? { kiosCoverage: safeCoverage } : {}),
-      skDinas: Array.isArray(skDinas) ? skDinas : [],
+      ...(Array.isArray(skDinas) ? { skDinas } : {}),
     };
   } finally {
     await conn.rollback().catch(() => undefined);
