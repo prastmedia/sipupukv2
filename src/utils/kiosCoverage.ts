@@ -146,6 +146,9 @@ const transactionScope = (
   }
   if (unique.size === 1) return { scope: [...unique.values()][0] };
   if (unique.size > 1) return { reason: 'Identitas Poktan/Desa petani memiliki lebih dari satu cakupan e-RDKK; perlu pemetaan manual.' };
+  if (unique.size === 0 && records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === nik)) {
+    return { reason: 'NIK ditemukan pada e-RDKK, tetapi Kabupaten/Kecamatan/Poktan/Desa transaksi tidak cocok. Perlu verifikasi manual.' };
+  }
 
   // For new farmers, only resolve a scope when the transaction explicitly provides Poktan and village.
   if (txPoktan && (txKodeDesa || txDesa)) {
