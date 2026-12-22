@@ -149,6 +149,16 @@ jobs:
           const adminSnapshot = await adminSnapshotResponse.json();
           assert(adminSnapshot.petani?.rows?.length === 2, 'Super Admin should receive both regional records');
           assert(adminSnapshot.kiosCoverage?.assignments?.length === 1, 'Kiosk coverage must be returned by MariaDB Pull');
+          const savedPayload = await saved.json();
+          const legacySnapshot = { ...snapshot };
+          delete legacySnapshot.kiosCoverage;
+          legacySnapshot.dbChecksum = 'ci-legacy-no-coverage-field';
+          legacySnapshot.baseDbChecksum = savedPayload.dbChecksum;
+          const legacyCommit = await jsonRequest('/api/single-db/commit', 'POST', legacySnapshot, adminCookie);
+          assert(legacyCommit.ok, 'Legacy snapshot without kiosk coverage should still commit');
+          const retainedResponse = await jsonRequest('/api/single-db', 'GET', undefined, adminCookie);
+          const retainedSnapshot = await retainedResponse.json();
+          assert(retainedSnapshot.kiosCoverage?.assignments?.length === 1, 'Legacy Push must preserve existing kiosk coverage');
 
           const sql = await mysql.createConnection({
             host: process.env.DB_HOST,
