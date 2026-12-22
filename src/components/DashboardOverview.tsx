@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   ShieldAlert,
@@ -85,6 +85,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() =>
     getStoredAlokasiSKDinasList()
   );
+
+  useEffect(() => {
+    const syncStoredSkDinas = (event: Event) => {
+      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
+      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+    };
+    window.addEventListener('sipupuk:sk-dinas-updated', syncStoredSkDinas);
+    return () => window.removeEventListener('sipupuk:sk-dinas-updated', syncStoredSkDinas);
+  }, []);
 
   // Active SK Dinas for current Kecamatan (or aggregated for all)
   const currentSKDinas = useMemo(() => {
