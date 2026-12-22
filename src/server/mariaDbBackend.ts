@@ -220,6 +220,7 @@ export async function readSipupukSnapshot(user?: {
           (item.kodeKios === kiosk.kodeKios || item.namaKios === kiosk.namaKios))
       ),
       unmappedTransactions: [],
+      newFarmers: (kiosCoverage.newFarmers || []).filter((item: any) => permitted(item.kabupaten, item.kecamatan)),
     }) : undefined;
     if (user?.permissions?.canViewByNameNik === false) {
       petani = petani.map(item => ({ ...item, ktp: '' }));
