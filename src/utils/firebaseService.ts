@@ -371,7 +371,6 @@ export async function pushDatabaseToMongo(
     desaList: RegisteredDesa[];
     kartuTaniRecords: TransaksiKartuTani[];
     ipubersRecords: TransaksiIpubers[];
-    kiosCoverage?: KiosCoverageState;
     usersList: UserAccount[];
     deletedUsernames?: string[];
     isCleared?: boolean;
