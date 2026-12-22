@@ -130,6 +130,21 @@ export const KiosCoverageView: React.FC<Props> = ({ state, records, onChange }) 
         </div>
       </section>
 
+      {(state.newFarmers || []).length > 0 && <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2">
+        <h3 className="font-bold text-blue-900">Petani Baru – Belum Terdaftar e-RDKK ({state.newFarmers.length})</h3>
+        <p className="text-xs text-blue-800">Data transaksi ditampilkan terpisah. Alokasi e-RDKK berstatus belum diketahui, bukan nol, sampai NIK ditemukan pada impor e-RDKK berikutnya.</p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <thead className="text-xs uppercase text-blue-800"><tr><th className="py-2 pr-3">NIK</th><th className="py-2 pr-3">Nama petani</th><th className="py-2 pr-3">Kecamatan / Desa</th><th className="py-2 pr-3">Poktan</th><th className="py-2">Kios</th></tr></thead>
+            <tbody className="divide-y divide-blue-100">{state.newFarmers.map(item => <tr key={item.nik}>
+              <td className="py-2 pr-3 font-mono">{item.nik}</td><td className="py-2 pr-3">{item.namaPetani}</td>
+              <td className="py-2 pr-3">{item.kecamatan} / {item.desa || item.kodeDesa}</td><td className="py-2 pr-3">{item.poktan}</td>
+              <td className="py-2">{item.namaKios}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </section>}
+
       {state.unmappedTransactions.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
         <h3 className="font-bold text-amber-900">Transaksi belum terpetakan ({state.unmappedTransactions.length})</h3>
         <ul className="mt-2 space-y-1 text-sm text-amber-800">{state.unmappedTransactions.map(item => <li key={item.transactionId}>{item.transactionId} · NIK {item.nik || '-'} · {item.reason}</li>)}</ul>
