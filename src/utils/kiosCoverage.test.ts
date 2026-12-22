@@ -93,6 +93,9 @@ test('new farmer with explicit Poktan and village can be mapped without inventin
   assert.equal(result.migrated, true);
   assert.equal(result.state.assignments.length, 1);
   assert.equal(result.state.migrations[0].triggerNik, '3301010101019999');
+  assert.equal(result.state.newFarmers.length, 1);
+  assert.equal(result.state.newFarmers[0].groupLabel, 'Petani Baru – Belum Terdaftar e-RDKK');
+  assert.equal(result.state.newFarmers[0].allocationStatus, 'unknown');
 });
 
 test('new farmer without explicit Poktan and village remains unmapped', () => {
@@ -129,4 +132,15 @@ test('NIK registered in another region is not silently classified as a new farme
   assert.equal(result.migrated, false);
   assert.equal(result.state.newFarmers.length, 0);
   assert.equal(result.state.unmappedTransactions.length, 1);
+});
+
+test('non-canceled unverified status is also a migration trigger', () => {
+  const result = applyCoverageTransaction(
+    buildInitialKiosCoverage([farmer()]),
+    tx({ status: 'Belum Diverifikasi' }),
+    'kartu_tani',
+    [farmer()],
+    88,
+  );
+  assert.equal(result.migrated, true);
 });
