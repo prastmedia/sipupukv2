@@ -33,7 +33,7 @@ export interface KiosCoverageMigration {
   destinationKodeKios: string;
   destinationNamaKios: string;
   transactionId: string;
-  transactionType: 'kartu_tani' | 'ipubers';
+  transactionType: 'kartu_tani' | 'ipubers' | 'manual';
   transactionStatus: string;
   triggerNik: string;
   migratedAt: number;
@@ -208,4 +208,38 @@ export const applyCoverageTransaction = (
   });
   state.unmappedTransactions = state.unmappedTransactions.filter(item => item.transactionId !== tx.id);
   return { state, migrated: true };
+};
+
+export const manuallyMoveKiosCoverage = (
+  current: KiosCoverageState,
+  scopeKey: string,
+  destination: { kodeKios: string; namaKios: string },
+  now = Date.now(),
+): KiosCoverageState => {
+  const state: KiosCoverageState = {
+    ...current,
+    officialKiosks: [...current.officialKiosks],
+    assignments: [...current.assignments],
+    migrations: [...current.migrations],
+    unmappedTransactions: [...current.unmappedTransactions],
+  };
+  const existing = state.assignments.find(item => item.scopeKey === scopeKey);
+  if (!existing || sameKios(existing, destination) || (!destination.kodeKios && !destination.namaKios)) return state;
+  const id = `manual|${scopeKey}|${now}|${cleanCode(destination.kodeKios) || norm(destination.namaKios)}`;
+  state.assignments = state.assignments.map(item => item.scopeKey === scopeKey
+    ? { ...item, kodeKios: destination.kodeKios.trim(), namaKios: destination.namaKios.trim(), source: 'manual', updatedAt: now }
+    : item
+  );
+  const kioskKey = cleanCode(destination.kodeKios) || norm(destination.namaKios);
+  if (!state.officialKiosks.some(item => (cleanCode(item.kodeKios) || norm(item.namaKios)) === kioskKey)) {
+    state.officialKiosks.push({ kodeKios: destination.kodeKios.trim(), namaKios: destination.namaKios.trim() });
+  }
+  state.migrations.push({
+    id, idempotencyKey: id, scopeKey, scope: existing,
+    sourceKodeKios: existing.kodeKios, sourceNamaKios: existing.namaKios,
+    destinationKodeKios: destination.kodeKios.trim(), destinationNamaKios: destination.namaKios.trim(),
+    transactionId: id, transactionType: 'manual', transactionStatus: 'PERPINDAHAN MANUAL',
+    triggerNik: '', migratedAt: now,
+  });
+  return state;
 };
