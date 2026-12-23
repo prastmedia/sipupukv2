@@ -51,6 +51,13 @@ async function startServer() {
     }
   });
 
+  app.get('/api/tenants', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      tenants: tenants.map(item => ({ kabupaten: item.kabupaten, year: item.year })),
+    });
+  });
+
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try { await loginSipupuk(req, res); }
     catch (error) { console.error('[SIPUPUK] Login gagal:', error); res.status(503).json({ error: 'Autentikasi sementara tidak tersedia.' }); }
