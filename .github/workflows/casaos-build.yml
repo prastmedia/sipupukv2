@@ -145,7 +145,7 @@ jobs:
             skDinas: [{ kabupaten: 'Kabupaten Alpha', kecamatan: 'Kecamatan Satu', tahun: 2026, urea: 1200, npk: 2400, npkFormula: 0, organik: 0, za: 0 }],
             petani: {
               v: 3,
-              dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
+              dict: ['CI Test', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
               rows: [
                 ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\t'),
                 ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\t')
@@ -196,7 +196,7 @@ jobs:
             username: 'regional-ci',
             namaLengkap: 'Regional CI',
             role: 'penyuluh',
-            assignedKabupaten: ['Kabupaten Alpha'],
+            assignedKabupaten: ['CI Test'],
             assignedKecamatan: ['Kecamatan Satu'],
             permissions: { canViewByNameNik: false }
           }, adminCookie);
@@ -205,7 +205,8 @@ jobs:
           const regionalLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'regional-ci',
             password: 'Klt1234',
-            selectedKabupaten: 'Kabupaten Alpha'
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2026
           });
           assert(regionalLogin.ok, 'Default-password regional login failed');
           const regionalCookie = (regionalLogin.headers.get('set-cookie') || '').split(';')[0];
