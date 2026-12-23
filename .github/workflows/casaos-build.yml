@@ -148,6 +148,18 @@ jobs:
           assert(tenantList.tenants.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028), 'New tenant must be persisted in central registry');
           const tenantHealth = await fetch(base + '/api/health');
           assert((await tenantHealth.json()).tenants?.length === 4, 'Health must include dynamically provisioned tenant');
+          const newTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: process.env.BOOTSTRAP_ADMIN_USERNAME,
+            password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
+            selectedKabupaten: 'Kabupaten New County',
+            selectedYear: 2028
+          });
+          assert(newTenantLogin.ok, 'Central Super Admin must be able to log into the newly created tenant');
+          const newTenantCookie = (newTenantLogin.headers.get('set-cookie') || '').split(';')[0];
+          const newTenantSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, newTenantCookie);
+          assert(newTenantSnapshotResponse.ok, 'Newly provisioned tenant must serve operational snapshot API');
+          const newTenantSnapshot = await newTenantSnapshotResponse.json();
+          assert(newTenantSnapshot.petani?.rows?.length === 0, 'Newly provisioned tenant must start empty');
           const existingDatabaseAttempt = await jsonRequest('/api/tenants', 'POST', {
             kabupaten: 'Existing County', year: 2028
           }, adminCookie);
@@ -302,6 +314,28 @@ jobs:
 
           console.log('Multi-tenant health, central identity auth, year-bound sessions, tenant isolation, local Super Admin scope, global username uniqueness, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
           NODE
+      - name: Verify tenant registry survives application restart
+        run: |
+          kill "$(cat /tmp/sipupuk-server.pid)" || true
+          npm start > /tmp/sipupuk-server-restart.log 2>&1 &
+          echo $! > /tmp/sipupuk-server-restart.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health-restart.json; then
+              break
+            fi
+            sleep 2
+          done
+          node --input-type=module <<'NODE'
+          const base = 'http://127.0.0.1:3000';
+          const health = await (await fetch(base + '/api/health')).json();
+          if (!health.ok || health.tenants?.length !== 4) throw new Error('Provisioned tenant registry did not survive restart');
+          const payload = await (await fetch(base + '/api/tenants')).json();
+          if (!payload.tenants?.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028)) {
+            throw new Error('Dynamically provisioned tenant missing after restart');
+          }
+          console.log('Persistent tenant registry survived application restart.');
+          NODE
+          kill "$(cat /tmp/sipupuk-server-restart.pid)" || true
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
       - name: Set up QEMU for multi-platform builds
