@@ -81,6 +81,7 @@ jobs:
           await db.query("CREATE DATABASE sipupuk_citest_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
           await db.query("CREATE DATABASE sipupuk_citest_2027 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
           await db.query("CREATE DATABASE sipupuk_othercounty_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_existingcounty_2028 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
           await db.query("CREATE USER 'sipupuk_app'@'%' IDENTIFIED BY 'ciSipupukPassword'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_identity.* TO 'sipupuk_app'@'%'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2026.* TO 'sipupuk_app'@'%'");
@@ -147,6 +148,17 @@ jobs:
           assert(tenantList.tenants.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028), 'New tenant must be persisted in central registry');
           const tenantHealth = await fetch(base + '/api/health');
           assert((await tenantHealth.json()).tenants?.length === 4, 'Health must include dynamically provisioned tenant');
+          const existingDatabaseAttempt = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Existing County', year: 2028
+          }, adminCookie);
+          assert(!existingDatabaseAttempt.ok, 'Provisioning must reject a pre-existing unregistered database');
+          const rootCheck = await mysql.createConnection({
+            host: process.env.DB_HOST, port: Number(process.env.DB_PORT),
+            user: 'root', password: 'ciRootPassword'
+          });
+          const [collisionTables] = await rootCheck.query("SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'sipupuk_existingcounty_2028'");
+          assert(Number(collisionTables[0].total) === 0, 'Provisioning must not initialize or adopt an existing database');
+          await rootCheck.end();
 
           const snapshot = {
             dbChecksum: 'ci-regional-filter-test',
