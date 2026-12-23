@@ -162,7 +162,8 @@ export async function provisionSipupukTenant(
       charset: 'utf8mb4',
     });
     try {
-      await connection.query(`CREATE DATABASE IF NOT EXISTS \`${tenant.databaseName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+      await connection.query(`CREATE DATABASE ${retryingCreatedDatabase ? 'IF NOT EXISTS ' : ''}\`${tenant.databaseName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+      await db.execute(`UPDATE sipupuk_tenant_registry SET database_created = 1 WHERE database_name = ?`, [tenant.databaseName]);
     } finally {
       await connection.end();
     }
