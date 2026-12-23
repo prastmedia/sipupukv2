@@ -88,6 +88,7 @@ export async function initializeSipupukTenantRegistry(): Promise<void> {
       selected_year SMALLINT UNSIGNED NOT NULL,
       database_name VARCHAR(64) NOT NULL UNIQUE,
       status ENUM('provisioning','ready','failed') NOT NULL DEFAULT 'ready',
+      database_created TINYINT(1) NOT NULL DEFAULT 0,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_sipupuk_tenant (kabupaten, selected_year)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -130,7 +131,7 @@ export async function provisionSipupukTenant(
   if (tenant.databaseName.length > 64) throw new Error('Nama Kabupaten terlalu panjang untuk nama database.');
   const db = getSipupukIdentityPool();
   const [existingRows] = await db.execute<any[]>(
-    `SELECT status, kabupaten FROM sipupuk_tenant_registry WHERE database_name = ? LIMIT 1`,
+    `SELECT status, database_created FROM sipupuk_tenant_registry WHERE database_name = ? LIMIT 1`,
     [tenant.databaseName],
   );
   if (existingRows.length && existingRows[0].status === 'ready') {
@@ -139,6 +140,7 @@ export async function provisionSipupukTenant(
   if (existingRows.length && existingRows[0].status === 'provisioning') {
     throw new Error('Pembuatan database untuk Kabupaten dan tahun tersebut sedang berlangsung.');
   }
+  const retryingCreatedDatabase = existingRows.length > 0 && Number(existingRows[0].database_created) === 1;
   if (existingRows.length) {
     await db.execute(
       `UPDATE sipupuk_tenant_registry SET kabupaten = ?, status = 'provisioning' WHERE database_name = ?`,
