@@ -86,6 +86,8 @@ jobs:
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2026.* TO 'sipupuk_app'@'%'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2027.* TO 'sipupuk_app'@'%'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_othercounty_2026.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE ON *.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT ALL PRIVILEGES ON `sipupuk\\_%`.* TO 'sipupuk_app'@'%'");
           await db.end();
           NODE
       - name: MariaDB authentication, snapshot, and regional access integration tests
@@ -117,6 +119,19 @@ jobs:
           const healthBody = await health.json();
           assert(healthBody.identityDatabase === 'sipupuk_identity', 'Unexpected identity database target');
           assert(healthBody.tenants?.length === 3, 'Expected all configured tenant databases to be healthy');
+
+          const tenantCreate = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Kabupaten New County',
+            year: 2028
+          }, adminCookie);
+          assert(tenantCreate.ok, 'Central Super Admin must be able to create a new tenant database');
+          const createdTenant = (await tenantCreate.json()).tenant;
+          assert(createdTenant.databaseName === 'sipupuk_newcounty_2028', 'Tenant database name must be derived server-side');
+          assert(createdTenant.status === 'ready', 'New tenant must be initialized before marked ready');
+          const tenantList = await (await fetch(base + '/api/tenants')).json();
+          assert(tenantList.tenants.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028), 'New tenant must be persisted in central registry');
+          const tenantHealth = await fetch(base + '/api/health');
+          assert((await tenantHealth.json()).tenants?.length === 4, 'Health must include dynamically provisioned tenant');
 
           const login = await jsonRequest('/api/auth/login', 'POST', {
             username: process.env.BOOTSTRAP_ADMIN_USERNAME,
@@ -246,6 +261,10 @@ jobs:
           assert(localAdminLogin.ok, 'Same Kabupaten account must be valid in another year');
           const localAdminCookie = (localAdminLogin.headers.get('set-cookie') || '').split(';')[0];
           assert(localAdminCookie, 'Local admin session cookie was not issued');
+          const localTenantCreate = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Forbidden County', year: 2028
+          }, localAdminCookie);
+          assert(localTenantCreate.status === 403, 'Kabupaten Super Admin must be denied tenant database provisioning');
           const localAdminUsers = await jsonRequest('/api/users', 'GET', undefined, localAdminCookie);
           assert(localAdminUsers.ok, 'Kabupaten Super Admin must manage accounts in its own Kabupaten');
           const emptyYearSnapshot = await jsonRequest('/api/single-db', 'GET', undefined, localAdminCookie);
