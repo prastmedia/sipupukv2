@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { getConfiguredSipupukTenants, resolveSipupukTenant, runWithSipupukTenant, pingSipupukIdentity } from './src/server/tenantContext.ts';
+import { getConfiguredSipupukTenants, resolveSipupukTenant, runWithSipupukTenant, pingSipupukIdentity, initializeSipupukTenantRegistry, provisionSipupukTenant } from './src/server/tenantContext.ts';
 import express, { Request, Response } from 'express';
 import {
   initializeSipupukSchema,
@@ -18,6 +18,8 @@ import {
 } from './src/server/authBackend.ts';
 
 async function startServer() {
+  await initializeSipupukAuth();
+  await initializeSipupukTenantRegistry();
   const tenants = getConfiguredSipupukTenants();
   if (!tenants.length) throw new Error('Belum ada tenant SIPUPUK yang dikonfigurasi.');
   for (const configured of tenants) {
@@ -27,7 +29,6 @@ async function startServer() {
       await pingMariaDb();
     });
   }
-  await initializeSipupukAuth();
   await pingSipupukIdentity();
 
   const app = express();
@@ -51,10 +52,24 @@ async function startServer() {
     }
   });
 
+  app.post('/api/tenants', requireSipupukUser, requireSipupukCentralAdmin, async (req: Request, res: Response) => {
+    try {
+      const tenant = await provisionSipupukTenant(String(req.body?.kabupaten || ''), Number(req.body?.year), async () => {
+        await initializeSipupukSchema();
+        await pingMariaDb();
+      });
+      res.status(201).json({ ok: true, tenant: { kabupaten: tenant.kabupaten, year: tenant.year, databaseName: tenant.databaseName, status: 'ready' } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Gagal membuat database Kabupaten/tahun.';
+      const duplicate = /duplicate|sudah terdaftar/i.test(message);
+      res.status(duplicate ? 409 : 400).json({ ok: false, error: message });
+    }
+  });
+
   app.get('/api/tenants', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      tenants: tenants.map(item => ({ kabupaten: item.kabupaten, year: item.year })),
+      tenants: getConfiguredSipupukTenants().map(item => ({ kabupaten: item.kabupaten, year: item.year, databaseName: item.databaseName })),
     });
   });
 
