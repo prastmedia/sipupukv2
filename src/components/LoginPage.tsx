@@ -47,7 +47,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       : getAllKnownKabupatenList()
   );
   const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedKabupaten, setSelectedKabupaten] = useState<string>('ALL');
+  const [selectedKabupaten, setSelectedKabupaten] = useState<string>('Kabupaten Klaten');
   const [isCustomKabupaten, setIsCustomKabupaten] = useState(false);
   const [customKabupatenInput, setCustomKabupatenInput] = useState('');
 
@@ -95,6 +95,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     // Ensure any kabupaten assigned to users is also listed in the dropdown
     const combined = [...baseList];
+    if (!combined.some((item) => isSameKabupaten(item, 'Kabupaten Klaten'))) combined.push('Kabupaten Klaten');
     allUsersList.forEach((u) => {
       const kabs = getUserAllowedKabupatens(u, baseList);
       kabs.forEach((k) => {
@@ -203,7 +204,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Masuk ke Sistem
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Pilih wilayah kerja kabupaten dan masukkan kredensial akun petugas Anda.
+                Pilih tahun database dan Kabupaten, lalu masukkan kredensial akun petugas Anda.
               </p>
             </div>
 
@@ -316,11 +317,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               ))}
                             </optgroup>
                           )}
-                          <optgroup label="Akses Khusus Administrator">
-                            <option value="ALL">
-                              Semua Kabupaten (Akses Administrator Global)
-                            </option>
-                          </optgroup>
                         </>
                       )}
                     </select>
