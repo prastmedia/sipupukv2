@@ -46,6 +46,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? availableKabupatens
       : getAllKnownKabupatenList()
   );
+  const [availableYears, setAvailableYears] = useState<number[]>([2026, 2027]);
   const [selectedYear, setSelectedYear] = useState<number>(2026);
   const [selectedKabupaten, setSelectedKabupaten] = useState<string>('Kabupaten Klaten');
   const [isCustomKabupaten, setIsCustomKabupaten] = useState(false);
@@ -61,6 +62,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     () => (users && users.length > 0 ? users : getStoredUsers()),
     [users, totalCloudRecords]
   );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/tenants', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Gagal memuat daftar tenant.')))
+      .then((payload) => {
+        if (!active || !Array.isArray(payload.tenants)) return;
+        const kabupatens = Array.from(new Set(payload.tenants.map((item: any) => String(item.kabupaten || '').trim()).filter(Boolean)));
+        const years = Array.from(new Set(payload.tenants.map((item: any) => Number(item.year)).filter((year: number) => Number.isInteger(year)))).sort((a, b) => a - b);
+        if (kabupatens.length) {
+          setKnownKabupatens(kabupatens);
+          setSelectedKabupaten((current) => kabupatens.some((kab: string) => isSameKabupaten(kab, current)) ? current : kabupatens[0]);
+        }
+        if (years.length) {
+          setAvailableYears(years);
+          setSelectedYear((current) => years.includes(current) ? current : years[0]);
+        }
+      })
+      .catch((error) => console.warn('[SIPUPUK] Gagal memuat pilihan Kabupaten/tahun:', error));
+    return () => { active = false; };
+  }, []);
 
   // Detect matched user from typed username
   const matchedUser = React.useMemo(() => {
@@ -256,8 +278,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     onChange={(e) => setSelectedYear(Number(e.target.value))}
                     className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer appearance-none shadow-xs"
                   >
-                    <option value={2026}>Tahun 2026</option>
-                    <option value={2027}>Tahun 2027</option>
+                    {availableYears.map((year) => (
+                      <option key={year} value={year}>Tahun {year}</option>
+                    ))}
                   </select>
                   <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
