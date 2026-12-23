@@ -112,9 +112,9 @@ export async function provisionSipupukTenant(
   yearInput: number,
   initializeSchema: (tenant: SipupukTenantContext) => Promise<void>,
 ): Promise<SipupukTenantContext> {
-  const kabupaten = String(kabupatenInput || '').trim().replace(/^kab(?:upaten)?\\.?\\s*/i, '');
+  const kabupaten = String(kabupatenInput || '').trim().replace(/^kab(?:upaten)?\.?\s*/i, '');
   const year = Number(yearInput);
-  if (kabupaten.length < 3 || kabupaten.length > 160 || !/^[\\p{L}0-9 .'-]+$/u.test(kabupaten)) {
+  if (kabupaten.length < 3 || kabupaten.length > 160 || !/^[\p{L}0-9 .'-]+$/u.test(kabupaten)) {
     throw new Error('Nama Kabupaten tidak valid.');
   }
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Tahun harus antara 2000 sampai 2100.');
