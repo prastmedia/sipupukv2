@@ -235,16 +235,13 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const role = String(input.role || '') as Role;
   if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) { res.status(400).json({ error: 'Username 3-80 karakter: huruf, angka, titik, garis bawah, atau minus.' }); return; }
   if (!['super_admin','verifikator','penyuluh','auditor'].includes(role)) { res.status(400).json({ error: 'Role tidak valid.' }); return; }
-  if (!input.id && role === 'super_admin') { res.status(400).json({ error: 'Super Admin pertama dibuat khusus melalui BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD pada konfigurasi server.' }); return; }
-  const effectivePassword = !input.id && role !== 'super_admin' && !password ? DEFAULT_USER_PASSWORD : password;
+  const effectivePassword = !input.id && !password ? DEFAULT_USER_PASSWORD : password;
   if ((!input.id || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
   const current = (req as any).sipupukUser as AppUser;
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
   const requestedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : [];
   const localAdmin = !isGlobal(current);
-  if (localAdmin && role === 'super_admin' && input.adminScope !== 'kabupaten') {
-    res.status(403).json({ error: 'Super Admin Kabupaten hanya dapat membuat Super Admin Kabupaten.' }); return;
-  }
+
   if (localAdmin && requestedKabupaten.some(k => normalizeKabupaten(k) !== normalizeKabupaten(current.activeKabupaten || ''))) {
     res.status(403).json({ error: 'Anda hanya dapat mengelola akun pada Kabupaten penugasan sendiri.' }); return;
   }
@@ -254,6 +251,9 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const adminScope = role === 'super_admin'
     ? (localAdmin ? 'kabupaten' : (input.adminScope === 'kabupaten' ? 'kabupaten' : 'central'))
     : undefined;
+  if (!input.id && role === 'super_admin' && adminScope === 'central') {
+    res.status(400).json({ error: 'Super Admin Pusat pertama dibuat melalui BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD.' }); return;
+  }
   if (role === 'super_admin' && adminScope === 'central' && localAdmin) {
     res.status(403).json({ error: 'Tidak berwenang membuat Super Admin Pusat.' }); return;
   }
