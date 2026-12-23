@@ -32,7 +32,8 @@ jobs:
     env:
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
-      DB_NAME: sipupukv2
+      IDENTITY_DB_NAME: sipupuk_identity
+      SIPUPUK_TENANTS: 'CI Test:2026,CI Test:2027,Other County:2026'
       DB_USER: sipupuk_app
       DB_PASSWORD: ciSipupukPassword
       DB_CONNECTION_LIMIT: 5
@@ -108,12 +109,14 @@ jobs:
           const health = await fetch(base + '/api/health');
           assert(health.ok, 'Health check failed');
           const healthBody = await health.json();
-          assert(healthBody.databaseName === 'sipupukv2', 'Unexpected database target');
+          assert(healthBody.identityDatabase === 'sipupuk_identity', 'Unexpected identity database target');
+          assert(healthBody.tenants?.length === 3, 'Expected all configured tenant databases to be healthy');
 
           const login = await jsonRequest('/api/auth/login', 'POST', {
             username: process.env.BOOTSTRAP_ADMIN_USERNAME,
             password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
-            selectedKabupaten: 'CI Test'
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2026
           });
           assert(login.ok, 'Bootstrap Super Admin login failed');
           const adminCookie = (login.headers.get('set-cookie') || '').split(';')[0];
