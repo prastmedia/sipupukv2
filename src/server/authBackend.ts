@@ -156,6 +156,12 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
   }
 }
 
+export function requireSipupukCentralAdmin(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as any).sipupukUser as AppUser | undefined;
+  if (!user || !isGlobal(user)) { res.status(403).json({ error: 'Fitur ini hanya untuk Super Admin Pusat.' }); return; }
+  next();
+}
+
 export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
   if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Akses Super Admin diperlukan.' }); return; }
