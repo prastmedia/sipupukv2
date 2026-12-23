@@ -1,65 +1,90 @@
-# SIPUPUK Multi-Database Migration Plan
+# SIPUPUK Multi-Database — Fresh Database Implementation Plan
 
-## Confirmed tenant mapping
+## Confirmed implementation decision
 
-The existing production database `sipupukv2` contains operational data for **Kabupaten Klaten, year 2026**.
+The application will start with **new, empty databases**. Existing operational records do not need to be migrated.
 
-Target logical tenant:
-- Kabupaten: Kabupaten Klaten
-- Year: 2026
-- Target database name: `sipupuk_klaten_2026`
+The existing production database `sipupukv2` is retained untouched as a fallback/reference until the new architecture is accepted. This project must not drop, truncate, rename, or overwrite it.
 
-The existing `sipupukv2` database is the migration source and MUST remain untouched until the new tenant has passed data-integrity checks and production acceptance.
+## Database layout
 
-## Required database layout
+### Central identity database
 
-- Identity database: `sipupuk_identity`
-  - `sipupuk_users`
-  - `sipupuk_sessions`
-  - Global username uniqueness is enforced here.
-  - User identity and credentials are shared across years.
-- Operational tenant databases:
-  - `sipupuk_klaten_2026`
-  - `sipupuk_klaten_2027`
-  - Other Kabupaten/year databases are provisioned separately.
-- The server derives the tenant database from the authenticated account's authorized Kabupaten and selected year. A browser-supplied database name is never trusted.
+Database: `sipupuk_identity`
 
-## Non-destructive migration rules
+Owns:
+- `sipupuk_users`: one globally unique username per account.
+- `sipupuk_sessions`: authenticated session, selected Kabupaten, selected year, and expiry.
 
-1. Take a consistent MariaDB backup of `sipupukv2` before migration.
-2. Create the destination database; do not rename, drop, truncate, or overwrite the source.
-3. Copy the complete operational schema and data to `sipupuk_klaten_2026`, including:
-   - `sipupuk_app_state`
-   - `sipupuk_petani_records`
-   - `sipupuk_desa_records`
-   - `sipupuk_kartu_tani_records`
-   - `sipupuk_ipubers_records`
-   - `sipupuk_wilayah_records`
-   - `sipupuk_kios_coverage_state`
-   - `sipupuk_sk_dinas_state`
-   - `sipupuk_push_sessions` and `sipupuk_push_chunks` (only if present and required by the chosen cutover procedure)
-4. Copy `sipupuk_users` and valid `sipupuk_sessions` to `sipupuk_identity` without changing password hashes. Keep source copies until acceptance is complete.
-5. Verify source and destination row counts, checksums, snapshot checksum, and the presence of kiosk-coverage and SK Dinas state before enabling the new tenant.
-6. Do not run the application against the destination until the migration verifier passes.
-7. Keep the source database read-only or otherwise protected during cutover; retain the backup and source until an explicit rollback window has passed.
+Accounts are shared across years. A user's Kabupaten scope is stored centrally and cannot be expanded by browser input.
 
-## Access-control rules
+### Operational tenant databases
 
-- Central Super Admin: may select any configured Kabupaten and year.
-- Kabupaten Super Admin: may select 2026 or 2027 for its one assigned Kabupaten only.
-- Other users: may select years only within their assigned Kabupaten.
-- Account administration is scoped to the assigned Kabupaten for local Super Admins.
-- Username is globally unique across all Kabupaten and years.
-- The server must enforce role scope, tenant scope, and session binding on every API request.
+Each configured Kabupaten/year pair gets a separate empty database. Initial configured tenants:
 
-## Business logic invariants
+- `sipupuk_klaten_2026`
+- `sipupuk_klaten_2027`
 
-This work changes database routing and authorization only. It must not change:
-- e-RDKK calculations or aggregation rules;
-- transaction/card-tani business logic;
-- existing formulas, totals, or validation rules;
-- existing table column names or data formats.
+Additional Kabupaten/year databases are added through an explicit server-side allowlist/configuration. The browser never supplies a database name.
 
-## Cutover status
+Each tenant database initializes the existing operational schema through the existing schema initializer:
+- `sipupuk_app_state`
+- `sipupuk_petani_records`
+- `sipupuk_desa_records`
+- `sipupuk_kartu_tani_records`
+- `sipupuk_ipubers_records`
+- `sipupuk_wilayah_records`
+- `sipupuk_kios_coverage_state`
+- `sipupuk_sk_dinas_state`
+- `sipupuk_push_sessions`
+- `sipupuk_push_chunks`
 
-Planning only. No production database has been copied or modified by this document. Do not Pull & Redeploy until tenant routing, identity migration, automated tests, and data-integrity verification are complete on the exact release commit.
+All tenant databases start empty. Users enter/import the correct operational data after deployment.
+
+## Login and authorization
+
+1. Login screen asks for year (2026/2027) and Kabupaten before username/password.
+2. Central Super Admin can choose any configured Kabupaten/year.
+3. Kabupaten Super Admin and other local users can choose only their assigned Kabupaten, but may choose an enabled year.
+4. The server validates the selected Kabupaten and year against the user's account and the configured tenant allowlist.
+5. The validated tenant selection is bound to the server-side session.
+6. Every operational API request resolves its database from the authenticated session, never from a client-supplied database name.
+7. Central Super Admin can manage all accounts. Kabupaten Super Admin can manage only accounts assigned to the same Kabupaten and cannot create or promote a central administrator.
+8. Username uniqueness is enforced by a unique index in the identity database.
+
+## Non-negotiable business logic invariants
+
+This work is limited to database routing, account/session storage, tenant authorization, and the login selection UI. It must preserve the existing application behavior and must not alter:
+- e-RDKK import, parsing, calculation, aggregation, allocation, or recap formulas;
+- farmer identity, NIK validation, farmer grouping, and duplicate/anomaly rules;
+- Kartu Tani and i-Pubers transaction logic, validations, totals, or statuses;
+- kios coverage, SK Dinas, and regional data business rules;
+- existing operational table headers, record JSON fields, and data formats;
+- manual Push/Pull workflow and Super Admin-only authorization.
+
+Do not refactor calculation modules as part of tenant routing. Keep the current formula/analytics modules byte-for-byte unchanged unless a proven integration issue requires a narrowly scoped fix and separate regression evidence.
+
+## Safe implementation sequence
+
+1. Add request-scoped tenant database routing and a separate identity pool. Do not use a mutable process-global "current tenant" pool.
+2. Add explicit tenant configuration/allowlist and verify database names are derived server-side.
+3. Initialize central identity schema and empty tenant schemas; never auto-create arbitrary database names from user input.
+4. Move authentication/session reads and writes to the identity database.
+5. Add year selection to login and bind the selected year/Kabupaten to the server-side session.
+6. Route snapshot, metadata, Push/Pull, and operational APIs through the authenticated tenant context.
+7. Scope account administration by central/local Super Admin permissions.
+8. Add tests for tenant isolation, cross-year account reuse, global username uniqueness, session binding, Push/Pull permissions, and empty-database initialization.
+9. Run existing tests, TypeScript checks, production build, and regression tests for e-RDKK and transaction behavior.
+10. Only after all checks pass on the exact release commit, prepare deployment instructions.
+
+## Deployment prerequisites
+
+- Provision `sipupuk_identity`, `sipupuk_klaten_2026`, and `sipupuk_klaten_2027` as empty MariaDB databases.
+- Grant the application DB user access to the identity database and explicitly configured tenant databases.
+- Configure the identity DB name and tenant allowlist in server environment variables.
+- Configure a strong bootstrap central-admin username/password.
+- Do not remove the old `sipupukv2` database or its volume.
+
+## Current status
+
+Planning/runbook update only. The application code has not yet been changed for tenant routing. No database has been created, cleared, copied, or modified. Do not Pull & Redeploy until implementation and regression verification are complete on the exact release commit.
