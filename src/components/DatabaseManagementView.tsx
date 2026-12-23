@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Database,
   Download,
@@ -238,8 +238,96 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
     showToast('Database berhasil dikosongkan. Data contoh tidak akan dimuat kembali!');
   };
 
+  const [tenantRows, setTenantRows] = useState<Array<{kabupaten:string;year:number;databaseName?:string}>>([]);
+  const [tenantKabupaten, setTenantKabupaten] = useState('');
+  const [tenantYear, setTenantYear] = useState(String(new Date().getFullYear()));
+  const [tenantLoading, setTenantLoading] = useState(false);
+  const [tenantSaving, setTenantSaving] = useState(false);
+  const [tenantError, setTenantError] = useState('');
+
+  const refreshTenants = async () => {
+    setTenantLoading(true);
+    try {
+      const response = await fetch('/api/tenants', { credentials: 'same-origin', cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Gagal memuat daftar database.');
+      setTenantRows(Array.isArray(payload.tenants) ? payload.tenants : []);
+    } catch (error) {
+      setTenantError(error instanceof Error ? error.message : 'Gagal memuat daftar database.');
+    } finally {
+      setTenantLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isSuperAdmin) void refreshTenants();
+  }, [isSuperAdmin]);
+
+  const handleCreateTenant = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setTenantError('');
+    const name = tenantKabupaten.trim();
+    const year = Number(tenantYear);
+    if (name.length < 3 || !Number.isInteger(year) || year < 2000 || year > 2100) {
+      setTenantError('Isi nama Kabupaten dan tahun yang valid (2000–2100).');
+      return;
+    }
+    setTenantSaving(true);
+    try {
+      const response = await fetch('/api/tenants', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kabupaten: name, year }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Database gagal dibuat.');
+      setTenantKabupaten('');
+      setTenantYear(String(year));
+      await refreshTenants();
+      showToast(`Database ${payload.tenant.databaseName} berhasil dibuat dan siap digunakan.`);
+    } catch (error) {
+      setTenantError(error instanceof Error ? error.message : 'Database gagal dibuat.');
+    } finally {
+      setTenantSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {isSuperAdmin && (
+        <section className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2"><Database className="w-4 h-4 text-indigo-600" /> Manajemen Database Kabupaten & Tahun</h3>
+              <p className="text-xs text-slate-500 mt-1">Khusus Super Admin Pusat. Buat database operasional baru tanpa membuka phpMyAdmin.</p>
+            </div>
+            <button type="button" onClick={() => void refreshTenants()} disabled={tenantLoading} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`w-3.5 h-3.5 inline mr-1 ${tenantLoading ? 'animate-spin' : ''}`} /> Muat Ulang</button>
+          </div>
+          <form onSubmit={handleCreateTenant} className="p-4 grid grid-cols-1 md:grid-cols-[1fr_160px_auto] gap-3 items-end">
+            <label className="block text-xs font-bold text-slate-700">Nama Kabupaten
+              <input value={tenantKabupaten} onChange={e => setTenantKabupaten(e.target.value)} placeholder="Contoh: Kabupaten Boyolali" maxLength={160} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" required />
+            </label>
+            <label className="block text-xs font-bold text-slate-700">Tahun Data
+              <input type="number" min="2000" max="2100" value={tenantYear} onChange={e => setTenantYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" required />
+            </label>
+            <button type="submit" disabled={tenantSaving || !tenantKabupaten.trim()} className="px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-black disabled:opacity-50">{tenantSaving ? 'Membuat Database…' : '+ Buat Database'}</button>
+            {tenantError && <p className="md:col-span-3 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-100 rounded-lg p-3">{tenantError}</p>}
+          </form>
+          <div className="px-4 pb-4">
+            <div className="text-xs font-black text-slate-700 mb-2">Database Terdaftar ({tenantRows.length})</div>
+            {tenantRows.length === 0 ? <p className="text-xs text-slate-500">{tenantLoading ? 'Memuat daftar…' : 'Belum ada database terdaftar.'}</p> : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left p-3">Kabupaten</th><th className="text-left p-3">Tahun</th><th className="text-left p-3">Nama Database</th><th className="text-left p-3">Status</th></tr></thead>
+                  <tbody>{tenantRows.map(item => <tr key={`${item.kabupaten}-${item.year}`} className="border-t border-slate-100"><td className="p-3 font-bold text-slate-800">{item.kabupaten}</td><td className="p-3 tabular-nums">{item.year}</td><td className="p-3 font-mono text-[11px]">{item.databaseName || '—'}</td><td className="p-3"><span className="text-emerald-700 font-bold">Siap digunakan</span></td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          <div className="px-4 py-3 bg-amber-50 border-t border-amber-100 text-[11px] text-amber-900">Database baru dibuat dalam keadaan kosong. Tabel SIPUPUK diinisialisasi otomatis. Data Kabupaten/tahun lain tidak diubah.</div>
+        </section>
+      )}
       {/* Top Banner (Compact with Accent Border) */}
       <div className="bg-white rounded-xl p-3.5 border-t-4 border-t-pink-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
