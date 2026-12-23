@@ -430,6 +430,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
               </div>
 
+              {/* Forgot Password: contact Central Admin via WhatsApp */}
+              <div className="flex justify-end -mt-2">
+                <a
+                  href={`https://wa.me/6285647123039?text=${encodeURIComponent(`Halo Admin Pusat SIPUPUK, saya lupa password akun saya. Username: ${username.trim() || '(belum diisi)'}. Mohon bantuan verifikasi dan pemulihan akses akun. Terima kasih.`) }`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 transition"
+                >
+                  Lupa Password? Hubungi Admin Pusat
+                </a>
+              </div>
+
               {/* Submit Button */}
               <div className="pt-2 space-y-3">
                 <button
