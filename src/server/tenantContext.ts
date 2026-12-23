@@ -153,7 +153,7 @@ export async function provisionSipupukTenant(
   try {
     const host = requiredEnv('DB_HOST');
     const user = process.env.DB_PROVISION_USER?.trim() || requiredEnv('DB_USER');
-    const password = process.env.DB_PROVISION_PASSWORD ?? requiredEnv('DB_PASSWORD');
+    const password = process.env.DB_PROVISION_PASSWORD?.trim() || requiredEnv('DB_PASSWORD');
     if (!user || !password) throw new Error('Kredensial provisioning MariaDB belum diatur.');
     const connection = await mysql.createConnection({
       host, port: Number(process.env.DB_PORT || 3306), user, password,
