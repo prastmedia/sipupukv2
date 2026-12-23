@@ -217,10 +217,15 @@ export async function logoutSipupuk(req: Request, res: Response): Promise<void> 
   res.json({ ok: true });
 }
 
-export async function listSipupukUsers(_req: Request, res: Response): Promise<void> {
+export async function listSipupukUsers(req: Request, res: Response): Promise<void> {
+  const current = (req as any).sipupukUser as AppUser;
   const [rows] = await getSipupukIdentityPool().query<RowDataPacket[]>('SELECT * FROM sipupuk_users ORDER BY username');
+  const users = rows.map(row => safeUser(row));
+  const scopedUsers = isGlobal(current)
+    ? users
+    : users.filter(user => user.assignedKabupaten?.some(k => normalizeKabupaten(k) === normalizeKabupaten(current.activeKabupaten || '')));
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, users: rows.map(row => safeUser(row)) });
+  res.json({ ok: true, users: scopedUsers });
 }
 
 export async function saveSipupukUser(req: Request, res: Response): Promise<void> {
@@ -233,28 +238,55 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   if (!input.id && role === 'super_admin') { res.status(400).json({ error: 'Super Admin pertama dibuat khusus melalui BOOTSTRAP_ADMIN_USERNAME dan BOOTSTRAP_ADMIN_PASSWORD pada konfigurasi server.' }); return; }
   const effectivePassword = !input.id && role !== 'super_admin' && !password ? DEFAULT_USER_PASSWORD : password;
   if ((!input.id || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
+  const current = (req as any).sipupukUser as AppUser;
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
-  const assignedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : ['ALL'];
+  const requestedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : [];
+  const localAdmin = !isGlobal(current);
+  if (localAdmin && role === 'super_admin' && input.adminScope !== 'kabupaten') {
+    res.status(403).json({ error: 'Super Admin Kabupaten hanya dapat membuat Super Admin Kabupaten.' }); return;
+  }
+  if (localAdmin && requestedKabupaten.some(k => normalizeKabupaten(k) !== normalizeKabupaten(current.activeKabupaten || ''))) {
+    res.status(403).json({ error: 'Anda hanya dapat mengelola akun pada Kabupaten penugasan sendiri.' }); return;
+  }
+  const assignedKabupaten = localAdmin
+    ? [String(current.activeKabupaten)]
+    : requestedKabupaten;
+  const adminScope = role === 'super_admin'
+    ? (localAdmin ? 'kabupaten' : (input.adminScope === 'kabupaten' ? 'kabupaten' : 'central'))
+    : undefined;
+  if (role === 'super_admin' && adminScope === 'central' && localAdmin) {
+    res.status(403).json({ error: 'Tidak berwenang membuat Super Admin Pusat.' }); return;
+  }
+  if (role === 'super_admin' && adminScope === 'kabupaten' && assignedKabupaten.length !== 1) {
+    res.status(400).json({ error: 'Super Admin Kabupaten wajib memiliki tepat satu Kabupaten.' }); return;
+  }
   if (role !== 'super_admin' && (assignedKabupaten.length === 0 || assignedKabupaten.includes('ALL'))) {
-    res.status(400).json({ error: 'Akun non-Super Admin wajib memiliki penugasan kabupaten yang spesifik.' }); return;
+    res.status(400).json({ error: 'Akun non-Super Admin wajib memiliki penugasan Kabupaten yang spesifik.' }); return;
   }
   const profile = {
     namaLengkap: String(input.namaLengkap || username).slice(0,160),
     email: String(input.email || '').slice(0,160),
     jabatan: String(input.jabatan || '').slice(0,160),
     wilayahTugas: String(input.wilayahTugas || ''),
-    assignedKabupaten: role === 'super_admin' ? ['ALL'] : assignedKabupaten,
+    assignedKabupaten: adminScope === 'central' ? ['ALL'] : assignedKabupaten,
+    ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin' ? ALL_PERMISSIONS : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
   };
   const db = getSipupukIdentityPool();
   if (input.id) {
-    const current = (req as any).sipupukUser as AppUser;
-    if (current.id === id && input.isActive === false) {
+      if (current.id === id && input.isActive === false) {
       res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
     }
-    const [existingRows] = await db.execute<RowDataPacket[]>('SELECT role, is_active FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    const [existingRows] = await db.execute<RowDataPacket[]>('SELECT role, is_active, profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    if (localAdmin && existingRows.length) {
+      const targetProfile = typeof existingRows[0].profile_json === 'string' ? JSON.parse(existingRows[0].profile_json) : existingRows[0].profile_json;
+      const targetAssigned = Array.isArray(targetProfile?.assignedKabupaten) ? targetProfile.assignedKabupaten : [];
+      if (!targetAssigned.some((k: string) => normalizeKabupaten(k) === normalizeKabupaten(current.activeKabupaten || '')) || targetProfile?.adminScope === 'central') {
+        res.status(403).json({ error: 'Tidak berwenang mengubah akun di luar Kabupaten sendiri.' }); return;
+      }
+    }
     if (existingRows.length && existingRows[0].role === 'super_admin' && (role !== 'super_admin' || input.isActive === false)) {
       const [adminRows] = await db.query<RowDataPacket[]>("SELECT COUNT(*) AS total FROM sipupuk_users WHERE role = 'super_admin' AND is_active = 1 AND id <> ?", [id]);
       if (Number(adminRows[0]?.total || 0) === 0) {
@@ -286,7 +318,14 @@ export async function deleteSipupukUser(req: Request, res: Response): Promise<vo
   const current = (req as any).sipupukUser as AppUser;
   if (!id || id === current.id) { res.status(400).json({ error: 'Tidak dapat menghapus akun yang sedang digunakan.' }); return; }
   const db = getSipupukIdentityPool();
-  const [targetRows] = await db.execute<RowDataPacket[]>('SELECT role FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+  const [targetRows] = await db.execute<RowDataPacket[]>('SELECT role, profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+  if (targetRows.length && !isGlobal(current)) {
+    const targetProfile = typeof targetRows[0].profile_json === 'string' ? JSON.parse(targetRows[0].profile_json) : targetRows[0].profile_json;
+    const targetAssigned = Array.isArray(targetProfile?.assignedKabupaten) ? targetProfile.assignedKabupaten : [];
+    if (targetProfile?.adminScope === 'central' || !targetAssigned.some((k: string) => normalizeKabupaten(k) === normalizeKabupaten(current.activeKabupaten || ''))) {
+      res.status(403).json({ error: 'Tidak berwenang menghapus akun di luar Kabupaten sendiri.' }); return;
+    }
+  }
   if (targetRows.length && targetRows[0].role === 'super_admin') {
     const [adminRows] = await db.query<RowDataPacket[]>("SELECT COUNT(*) AS total FROM sipupuk_users WHERE role = 'super_admin' AND is_active = 1 AND id <> ?", [id]);
     if (Number(adminRows[0]?.total || 0) === 0) { res.status(400).json({ error: 'Tidak dapat menghapus Super Admin aktif terakhir.' }); return; }
