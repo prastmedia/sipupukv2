@@ -1,33 +1,10 @@
-import mysql, { Pool, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { gunzipSync } from 'node:zlib';
 import { packPetaniCompact, unpackPetaniCompact, packDesaCompact, unpackDesaCompact, packKartuTaniCompact, unpackKartuTaniCompact, packIpubersCompact, unpackIpubersCompact } from '../utils/compactCodec.ts';
+import { getSipupukTenantPool, getCurrentSipupukTenant } from './tenantContext.ts';
 
-const EXPECTED_DATABASE = 'sipupukv2';
-let pool: Pool | null = null;
-
-export function getMariaDbPool(): Pool {
-  if (pool) return pool;
-  const database = process.env.DB_NAME || '';
-  if (database !== EXPECTED_DATABASE) {
-    throw new Error(`DB_NAME harus ${EXPECTED_DATABASE}; koneksi ke database lain ditolak.`);
-  }
-  const required = ['DB_HOST', 'DB_USER', 'DB_PASSWORD'];
-  for (const key of required) {
-    if (!process.env[key]) throw new Error(`Environment variable ${key} belum diatur.`);
-  }
-  pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database,
-    waitForConnections: true,
-    connectionLimit: Math.max(1, Number(process.env.DB_CONNECTION_LIMIT || 10)),
-    queueLimit: 0,
-    charset: 'utf8mb4',
-    enableKeepAlive: true,
-  });
-  return pool;
+export function getMariaDbPool() {
+  return getSipupukTenantPool();
 }
 
 export async function initializeSipupukSchema(): Promise<void> {
@@ -139,7 +116,7 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
     return {
       dbChecksum: 'v4_init_empty', updatedAt: Date.now(), deviceId: 'casaos',
       isCleared: false, mongoConnected: true, mongoCluster: 'CasaOS / MariaDB',
-      mongoDatabase: EXPECTED_DATABASE,
+      mongoDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
       counts: { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
     };
@@ -148,7 +125,7 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
   return {
     dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at), deviceId: row.device_id,
     isCleared: Boolean(row.is_cleared), mongoConnected: true,
-    mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+    mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
     compressionStats: JSON.parse(row.compression_stats_json),
     counts: JSON.parse(row.counts_json),
   };
@@ -176,7 +153,7 @@ export async function readSipupukSnapshot(user?: {
         updatedAt: Number(meta?.updated_at || Date.now()),
         deviceId: meta?.device_id || 'casaos',
         isCleared: Boolean(meta?.is_cleared),
-        mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+        mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
         compressionStats: meta ? JSON.parse(meta.compression_stats_json) : { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
         counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
         v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
@@ -250,7 +227,7 @@ export async function readSipupukSnapshot(user?: {
     return {
       v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
       deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
-      mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: EXPECTED_DATABASE,
+      mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: JSON.parse(row.compression_stats_json),
       wilayahList, usersList: [], deletedUsernames: [],
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
