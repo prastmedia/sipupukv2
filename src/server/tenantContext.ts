@@ -129,10 +129,27 @@ export async function provisionSipupukTenant(
   };
   if (tenant.databaseName.length > 64) throw new Error('Nama Kabupaten terlalu panjang untuk nama database.');
   const db = getSipupukIdentityPool();
-  await db.execute(
-    `INSERT INTO sipupuk_tenant_registry (kabupaten, selected_year, database_name, status) VALUES (?, ?, ?, 'provisioning')`,
-    [tenant.kabupaten, year, tenant.databaseName],
+  const [existingRows] = await db.execute<any[]>(
+    `SELECT status FROM sipupuk_tenant_registry WHERE kabupaten = ? AND selected_year = ? LIMIT 1`,
+    [tenant.kabupaten, year],
   );
+  if (existingRows.length && existingRows[0].status === 'ready') {
+    throw new Error('Database untuk Kabupaten dan tahun tersebut sudah terdaftar.');
+  }
+  if (existingRows.length && existingRows[0].status === 'provisioning') {
+    throw new Error('Pembuatan database untuk Kabupaten dan tahun tersebut sedang berlangsung.');
+  }
+  if (existingRows.length) {
+    await db.execute(
+      `UPDATE sipupuk_tenant_registry SET database_name = ?, status = 'provisioning' WHERE kabupaten = ? AND selected_year = ?`,
+      [tenant.databaseName, tenant.kabupaten, year],
+    );
+  } else {
+    await db.execute(
+      `INSERT INTO sipupuk_tenant_registry (kabupaten, selected_year, database_name, status) VALUES (?, ?, ?, 'provisioning')`,
+      [tenant.kabupaten, year, tenant.databaseName],
+    );
+  }
   try {
     const host = requiredEnv('DB_HOST');
     const user = process.env.DB_PROVISION_USER?.trim() || requiredEnv('DB_USER');
