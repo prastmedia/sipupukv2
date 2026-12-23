@@ -144,6 +144,10 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
     const activeYear = Number(rows[0].selected_year || 0);
     const tenant = resolveSipupukTenant(activeKabupaten, activeYear);
     const user = safeUser(rows[0], activeKabupaten);
+    if (!canAccessKabupaten(user, activeKabupaten)) {
+      res.status(403).json({ error: 'Hak akses Kabupaten akun ini sudah berubah. Silakan login kembali.' });
+      return;
+    }
     (req as any).sipupukUser = { ...user, activeYear };
     runWithSipupukTenant(tenant, next);
   } catch (error) {
