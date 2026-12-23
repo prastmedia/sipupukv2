@@ -8,7 +8,11 @@ import {
 } from './tenantContext.ts';
 
 test('tenant allowlist contains the initial Klaten year databases', () => {
+  // Test the documented defaults independently from CI's custom tenant matrix.
+  const configured = process.env.SIPUPUK_TENANTS;
+  delete process.env.SIPUPUK_TENANTS;
   const tenants = getConfiguredSipupukTenants();
+  if (configured !== undefined) process.env.SIPUPUK_TENANTS = configured;
   assert.ok(tenants.some(item => item.databaseName === 'sipupuk_klaten_2026'));
   assert.ok(tenants.some(item => item.databaseName === 'sipupuk_klaten_2027'));
 });
