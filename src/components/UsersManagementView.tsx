@@ -85,6 +85,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     email: string;
     password: string;
     role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor';
+    adminScope: 'central' | 'kabupaten';
     jabatan: string;
     wilayahTugas: string;
     assignedKabupaten: string[];
@@ -98,6 +99,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     email: '',
     password: 'Klt1234',
     role: 'verifikator',
+    adminScope: 'kabupaten',
     jabatan: 'Petugas Verifikator Wilayah',
     wilayahTugas: kabupatenOptions[0] || 'Kabupaten Karawang',
     assignedKabupaten: [kabupatenOptions[0] || 'Kabupaten Karawang'],
@@ -127,7 +129,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Open modal for adding
   const handleOpenAdd = () => {
-    const defaultKab = kabupatenOptions[0] || 'Kabupaten Karawang';
+    const defaultKab = (!isUserGlobalAdmin(currentUser) && currentUser?.activeKabupaten) || kabupatenOptions[0] || 'Kabupaten Karawang';
     setEditingUser(null);
     setFormError(null);
     setFormData({
@@ -137,6 +139,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       email: '',
       password: 'Klt1234',
       role: 'verifikator',
+      adminScope: isUserGlobalAdmin(currentUser) ? 'central' : 'kabupaten',
       jabatan: 'Petugas Verifikator e-RDKK',
       wilayahTugas: defaultKab,
       assignedKabupaten: [defaultKab],
@@ -168,6 +171,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       email: user.email || '',
       password: '',
       role: user.role,
+      adminScope: user.adminScope || (isGlobal ? 'central' : 'kabupaten'),
       jabatan: user.jabatan,
       wilayahTugas: isGlobal ? user.wilayahTugas || 'Semua Wilayah' : effectiveAssigned.join(', '),
       assignedKabupaten: effectiveAssigned,
@@ -180,24 +184,22 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
   // Change role presets
   const handleRoleChange = (role: 'super_admin' | 'verifikator' | 'penyuluh' | 'auditor') => {
-    const defaultKab = kabupatenOptions[0] || 'Kabupaten Karawang';
+    const defaultKab = (!isUserGlobalAdmin(currentUser) && currentUser?.activeKabupaten) || kabupatenOptions[0] || 'Kabupaten Karawang';
     setFormData((prev) => {
-      const nextAssigned =
-        role === 'super_admin'
-          ? ['ALL']
-          : prev.assignedKabupaten.includes('ALL')
-          ? [defaultKab]
-          : prev.assignedKabupaten;
-      const nextWilayahTugas =
-        role === 'super_admin'
-          ? 'Semua Wilayah'
-          : nextAssigned.includes('ALL')
-          ? 'Semua Wilayah'
-          : nextAssigned.join(', ');
+      const nextScope = role === 'super_admin'
+        ? (isUserGlobalAdmin(currentUser) ? prev.adminScope : 'kabupaten')
+        : 'kabupaten';
+      const nextAssigned = role === 'super_admin' && nextScope === 'central'
+        ? ['ALL']
+        : (!isUserGlobalAdmin(currentUser) ? [defaultKab] : (prev.assignedKabupaten.includes('ALL') ? [defaultKab] : prev.assignedKabupaten));
+      const nextWilayahTugas = role === 'super_admin' && nextScope === 'central'
+        ? 'Semua Wilayah'
+        : nextAssigned.join(', ');
 
       return {
         ...prev,
         role,
+        adminScope: nextScope,
         assignedKabupaten: nextAssigned,
         wilayahTugas: nextWilayahTugas,
         permissions: getRoleDefaultPermissions(role),
@@ -231,11 +233,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       return;
     }
 
-    if (!editingUser && formData.role === 'super_admin') {
-      setFormError('Super Admin pertama dibuat khusus melalui konfigurasi BOOTSTRAP_ADMIN di server.');
-      return;
-    }
-
     // Check username uniqueness if adding or changing username
     const exists = users.find(
       (u) =>
@@ -249,7 +246,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     }
 
     const isGlobal =
-      formData.role === 'super_admin' ||
+      (formData.role === 'super_admin' && formData.adminScope === 'central') ||
       (formData.assignedKabupaten && formData.assignedKabupaten.includes('ALL'));
 
     const resolvedKabList = isGlobal
@@ -280,6 +277,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       email: formData.email.trim(),
       password: formData.password.trim(),
       role: formData.role,
+      adminScope: formData.role === 'super_admin' ? formData.adminScope : undefined,
       jabatan: formData.jabatan.trim() || 'Staf Operasional',
       wilayahTugas: wtDisplay,
       assignedKabupaten: resolvedKabList,
@@ -697,6 +695,25 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     </select>
                   </div>
 
+                  {formData.role === 'super_admin' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Lingkup Super Admin</label>
+                      <select
+                        value={formData.adminScope}
+                        disabled={!isUserGlobalAdmin(currentUser)}
+                        onChange={(e) => {
+                          const scope = e.target.value as 'central' | 'kabupaten';
+                          const assigned = scope === 'central' ? ['ALL'] : [currentUser?.activeKabupaten || kabupatenOptions[0]];
+                          setFormData(prev => ({ ...prev, adminScope: scope, assignedKabupaten: assigned, wilayahTugas: scope === 'central' ? 'Semua Wilayah' : assigned[0] }));
+                        }}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                      >
+                        <option value="central">Super Admin Pusat</option>
+                        <option value="kabupaten">Super Admin Kabupaten</option>
+                      </select>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
                       Jabatan
@@ -751,8 +768,9 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <select
+                        disabled={!isUserGlobalAdmin(currentUser)}
                         value={
-                          formData.role === 'super_admin' || formData.assignedKabupaten?.includes('ALL')
+                          (formData.role === 'super_admin' && formData.adminScope === 'central') || formData.assignedKabupaten?.includes('ALL')
                             ? 'ALL'
                             : formData.assignedKabupaten?.[0] || kabupatenOptions[0] || 'Kabupaten Karawang'
                         }
@@ -787,14 +805,14 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           ))}
                         </optgroup>
                         <optgroup label="Akses Global / Super Admin">
-                          <option value="ALL">🌐 Semua Kabupaten (Akses Global / Admin PUD)</option>
+                          <option value="ALL" disabled={!isUserGlobalAdmin(currentUser)}>🌐 Semua Kabupaten (Akses Global / Admin PUD)</option>
                         </optgroup>
                       </select>
                     </div>
 
                     <div className="text-[11px] text-slate-600 flex items-center gap-1.5 px-2 py-1 bg-slate-50 rounded-lg border border-slate-200">
                       <span className="font-bold text-slate-800">Status Akses:</span>
-                      {formData.assignedKabupaten?.includes('ALL') || formData.role === 'super_admin' ? (
+                      {(formData.role === 'super_admin' && formData.adminScope === 'central') || formData.assignedKabupaten?.includes('ALL') ? (
                         <span className="text-purple-700 font-extrabold">Bebas Akses Semua Kabupaten</span>
                       ) : (
                         <span className="text-emerald-800 font-bold">
@@ -805,7 +823,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   </div>
 
                   {/* Kecamatan Access Rights Field */}
-                  {!formData.assignedKabupaten?.includes('ALL') && formData.role !== 'super_admin' && (
+                  {!formData.assignedKabupaten?.includes('ALL') && !(formData.role === 'super_admin' && formData.adminScope === 'central') && (
                     <div className="pt-2 border-t border-slate-200 mt-2 space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="block text-[11px] font-black text-slate-800 flex items-center gap-1.5">

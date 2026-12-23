@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { getConfiguredSipupukTenants, resolveSipupukTenant, runWithSipupukTenant, pingSipupukIdentity, initializeSipupukTenantRegistry, provisionSipupukTenant } from './src/server/tenantContext.ts';
 import express, { Request, Response } from 'express';
 import {
   initializeSipupukSchema,
@@ -11,15 +12,24 @@ import {
   commitSnapshot,
 } from './src/server/mariaDbBackend.ts';
 import {
-  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin,
+  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin,
   loginSipupuk, currentSipupukUser, logoutSipupuk,
   listSipupukUsers, saveSipupukUser, deleteSipupukUser,
 } from './src/server/authBackend.ts';
 
 async function startServer() {
-  await initializeSipupukSchema();
   await initializeSipupukAuth();
-  await pingMariaDb();
+  await initializeSipupukTenantRegistry();
+  const tenants = getConfiguredSipupukTenants();
+  if (!tenants.length) throw new Error('Belum ada tenant SIPUPUK yang dikonfigurasi.');
+  for (const configured of tenants) {
+    const tenant = resolveSipupukTenant(configured.kabupaten, configured.year);
+    await runWithSipupukTenant(tenant, async () => {
+      await initializeSipupukSchema();
+      await pingMariaDb();
+    });
+  }
+  await pingSipupukIdentity();
 
   const app = express();
   const port = Number(process.env.PORT || 3000);
@@ -30,11 +40,37 @@ async function startServer() {
 
   app.get('/api/health', async (_req: Request, res: Response) => {
     try {
-      await pingMariaDb();
-      res.status(200).json({ ok: true, database: 'mariadb', databaseName: 'sipupukv2' });
+      await pingSipupukIdentity();
+      const tenantStatuses = await Promise.all(getConfiguredSipupukTenants().map(async item => {
+        const tenant = resolveSipupukTenant(item.kabupaten, item.year);
+        await runWithSipupukTenant(tenant, () => pingMariaDb());
+        return { kabupaten: item.kabupaten, year: item.year, databaseName: item.databaseName, ok: true };
+      }));
+      res.status(200).json({ ok: true, database: 'mariadb', identityDatabase: process.env.IDENTITY_DB_NAME || 'sipupuk_identity', tenants: tenantStatuses });
     } catch {
       res.status(503).json({ ok: false, database: 'mariadb', error: 'Database tidak tersedia.' });
     }
+  });
+
+  app.post('/api/tenants', requireSipupukUser, requireSipupukCentralAdmin, async (req: Request, res: Response) => {
+    try {
+      const tenant = await provisionSipupukTenant(String(req.body?.kabupaten || ''), Number(req.body?.year), async () => {
+        await initializeSipupukSchema();
+        await pingMariaDb();
+      });
+      res.status(201).json({ ok: true, tenant: { kabupaten: tenant.kabupaten, year: tenant.year, databaseName: tenant.databaseName, status: 'ready' } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Gagal membuat database Kabupaten/tahun.';
+      const duplicate = /duplicate|sudah terdaftar/i.test(message);
+      res.status(duplicate ? 409 : 400).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/tenants', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      tenants: getConfiguredSipupukTenants().map(item => ({ kabupaten: item.kabupaten, year: item.year, databaseName: item.databaseName })),
+    });
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
@@ -140,7 +176,7 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`[SIPUPUK] Server berjalan pada port ${port}; database: sipupukv2 (MariaDB)`);
+    console.log(`[SIPUPUK] Server berjalan pada port ${port}; tenant database aktif: ${tenants.map(t => t.databaseName).join(', ')}`);
   });
 }
 

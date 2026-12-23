@@ -8,9 +8,12 @@ services:
       PORT: "3000"
       DB_HOST: mariadb
       DB_PORT: "3306"
-      DB_NAME: sipupukv2
+      IDENTITY_DB_NAME: ${IDENTITY_DB_NAME:-sipupuk_identity}
+      SIPUPUK_TENANTS: ${SIPUPUK_TENANTS:-Klaten:2026,Klaten:2027}
       DB_USER: ${DB_USER:?Set DB_USER in Portainer stack environment}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in Portainer stack environment}
+      DB_PROVISION_USER: ${DB_PROVISION_USER:-}
+      DB_PROVISION_PASSWORD: ${DB_PROVISION_PASSWORD:-}
       DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:?Set BOOTSTRAP_ADMIN_USERNAME in Portainer stack environment}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in Portainer stack environment}

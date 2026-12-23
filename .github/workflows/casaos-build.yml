@@ -32,7 +32,8 @@ jobs:
     env:
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
-      DB_NAME: sipupukv2
+      IDENTITY_DB_NAME: sipupuk_identity
+      SIPUPUK_TENANTS: 'CI Test:2026,CI Test:2027,Other County:2026'
       DB_USER: sipupuk_app
       DB_PASSWORD: ciSipupukPassword
       DB_CONNECTION_LIMIT: 5
@@ -76,14 +77,23 @@ jobs:
             user: 'root',
             password: 'ciRootPassword'
           });
-          await db.query("CREATE DATABASE sipupukv2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_identity CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_citest_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_citest_2027 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_othercounty_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_existingcounty_2028 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
           await db.query("CREATE USER 'sipupuk_app'@'%' IDENTIFIED BY 'ciSipupukPassword'");
-          await db.query("GRANT CREATE, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupukv2.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_identity.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2026.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2027.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_othercounty_2026.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE ON *.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON `sipupuk\\_%`.* TO 'sipupuk_app'@'%'");
           await db.end();
           NODE
       - name: MariaDB authentication, snapshot, and regional access integration tests
         run: |
-          npm start > /tmp/sipupuk-server.log 2>&1 &
+          node --import tsx server.ts > /tmp/sipupuk-server.log 2>&1 &
           echo $! > /tmp/sipupuk-server.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health.json; then
@@ -108,12 +118,15 @@ jobs:
           const health = await fetch(base + '/api/health');
           assert(health.ok, 'Health check failed');
           const healthBody = await health.json();
-          assert(healthBody.databaseName === 'sipupukv2', 'Unexpected database target');
+          assert(healthBody.identityDatabase === 'sipupuk_identity', 'Unexpected identity database target');
+          assert(healthBody.tenants?.length === 3, 'Expected all configured tenant databases to be healthy');
+
 
           const login = await jsonRequest('/api/auth/login', 'POST', {
             username: process.env.BOOTSTRAP_ADMIN_USERNAME,
             password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
-            selectedKabupaten: 'CI Test'
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2026
           });
           assert(login.ok, 'Bootstrap Super Admin login failed');
           const adminCookie = (login.headers.get('set-cookie') || '').split(';')[0];
@@ -123,6 +136,41 @@ jobs:
           assert((await me.json()).user?.role === 'super_admin', 'Bootstrap account is not Super Admin');
           const users = await jsonRequest('/api/users', 'GET', undefined, adminCookie);
           assert(users.ok, 'Super Admin user-management access failed');
+          const tenantCreate = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Kabupaten New County',
+            year: 2028
+          }, adminCookie);
+          assert(tenantCreate.ok, 'Central Super Admin must be able to create a new tenant database');
+          const createdTenant = (await tenantCreate.json()).tenant;
+          assert(createdTenant.databaseName === 'sipupuk_newcounty_2028', 'Tenant database name must be derived server-side');
+          assert(createdTenant.status === 'ready', 'New tenant must be initialized before marked ready');
+          const tenantList = await (await fetch(base + '/api/tenants')).json();
+          assert(tenantList.tenants.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028), 'New tenant must be persisted in central registry');
+          const tenantHealth = await fetch(base + '/api/health');
+          assert((await tenantHealth.json()).tenants?.length === 4, 'Health must include dynamically provisioned tenant');
+          const newTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: process.env.BOOTSTRAP_ADMIN_USERNAME,
+            password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
+            selectedKabupaten: 'Kabupaten New County',
+            selectedYear: 2028
+          });
+          assert(newTenantLogin.ok, 'Central Super Admin must be able to log into the newly created tenant');
+          const newTenantCookie = (newTenantLogin.headers.get('set-cookie') || '').split(';')[0];
+          const newTenantSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, newTenantCookie);
+          assert(newTenantSnapshotResponse.ok, 'Newly provisioned tenant must serve operational snapshot API');
+          const newTenantSnapshot = await newTenantSnapshotResponse.json();
+          assert(newTenantSnapshot.petani?.rows?.length === 0, 'Newly provisioned tenant must start empty');
+          const existingDatabaseAttempt = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Existing County', year: 2028
+          }, adminCookie);
+          assert(!existingDatabaseAttempt.ok, 'Provisioning must reject a pre-existing unregistered database');
+          const rootCheck = await mysql.createConnection({
+            host: process.env.DB_HOST, port: Number(process.env.DB_PORT),
+            user: 'root', password: 'ciRootPassword'
+          });
+          const [collisionTables] = await rootCheck.query("SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'sipupuk_existingcounty_2028'");
+          assert(Number(collisionTables[0].total) === 0, 'Provisioning must not initialize or adopt an existing database');
+          await rootCheck.end();
 
           const snapshot = {
             dbChecksum: 'ci-regional-filter-test',
@@ -136,7 +184,7 @@ jobs:
             skDinas: [{ kabupaten: 'Kabupaten Alpha', kecamatan: 'Kecamatan Satu', tahun: 2026, urea: 1200, npk: 2400, npkFormula: 0, organik: 0, za: 0 }],
             petani: {
               v: 3,
-              dict: ['Kabupaten Alpha', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
+              dict: ['CI Test', 'Kecamatan Satu', 'Penyuluh A', 'Kabupaten Beta', 'Kecamatan Dua', 'Penyuluh B'],
               rows: [
                 ['petani-a', '0', '1', '2', '', '', '', '', '', 'Petani Alpha', '1111222233334444'].join('\t'),
                 ['petani-b', '3', '4', '5', '', '', '', '', '', 'Petani Beta', '5555666677778888'].join('\t')
@@ -169,7 +217,7 @@ jobs:
             port: Number(process.env.DB_PORT),
             user: process.env.DB_USER,
             password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME
+            database: 'sipupuk_citest_2026'
           });
           const [stateRows] = await sql.query('SELECT version FROM sipupuk_app_state WHERE id = 1');
           const [skDinasRows] = await sql.query('SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1');
@@ -187,7 +235,7 @@ jobs:
             username: 'regional-ci',
             namaLengkap: 'Regional CI',
             role: 'penyuluh',
-            assignedKabupaten: ['Kabupaten Alpha'],
+            assignedKabupaten: ['CI Test'],
             assignedKecamatan: ['Kecamatan Satu'],
             permissions: { canViewByNameNik: false }
           }, adminCookie);
@@ -196,7 +244,8 @@ jobs:
           const regionalLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'regional-ci',
             password: 'Klt1234',
-            selectedKabupaten: 'Kabupaten Alpha'
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2026
           });
           assert(regionalLogin.ok, 'Default-password regional login failed');
           const regionalCookie = (regionalLogin.headers.get('set-cookie') || '').split(';')[0];
@@ -217,8 +266,76 @@ jobs:
           const anonymousRead = await jsonRequest('/api/single-db', 'GET');
           assert(anonymousRead.status === 401, 'Anonymous snapshot read must require login');
 
-          console.log('MariaDB health, bootstrap/admin login, default user password, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
+          const localAdmin = await jsonRequest('/api/users', 'POST', {
+            username: 'local-admin-ci',
+            namaLengkap: 'Local Admin CI',
+            role: 'super_admin',
+            adminScope: 'kabupaten',
+            assignedKabupaten: ['CI Test'],
+            assignedKecamatan: ['ALL'],
+            password: 'LocalAdmin123'
+          }, adminCookie);
+          assert(localAdmin.ok, 'Central admin must create a Kabupaten Super Admin');
+          const localAdminLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: 'local-admin-ci',
+            password: 'LocalAdmin123',
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2027
+          });
+          assert(localAdminLogin.ok, 'Same Kabupaten account must be valid in another year');
+          const localAdminCookie = (localAdminLogin.headers.get('set-cookie') || '').split(';')[0];
+          assert(localAdminCookie, 'Local admin session cookie was not issued');
+          const localTenantCreate = await jsonRequest('/api/tenants', 'POST', {
+            kabupaten: 'Forbidden County', year: 2028
+          }, localAdminCookie);
+          assert(localTenantCreate.status === 403, 'Kabupaten Super Admin must be denied tenant database provisioning');
+          const localAdminUsers = await jsonRequest('/api/users', 'GET', undefined, localAdminCookie);
+          assert(localAdminUsers.ok, 'Kabupaten Super Admin must manage accounts in its own Kabupaten');
+          const emptyYearSnapshot = await jsonRequest('/api/single-db', 'GET', undefined, localAdminCookie);
+          assert(emptyYearSnapshot.ok, 'New year tenant snapshot read failed');
+          const emptyYearPayload = await emptyYearSnapshot.json();
+          assert(emptyYearPayload.petani?.rows?.length === 0, '2027 tenant must not read 2026 tenant farmer rows');
+          const forbiddenTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: 'local-admin-ci',
+            password: 'LocalAdmin123',
+            selectedKabupaten: 'Other County',
+            selectedYear: 2026
+          });
+          assert(forbiddenTenantLogin.status === 403, 'Kabupaten Super Admin must not access another Kabupaten');
+          const duplicateUsername = await jsonRequest('/api/users', 'POST', {
+            username: 'regional-ci',
+            namaLengkap: 'Duplicate Username',
+            role: 'verifikator',
+            assignedKabupaten: ['Other County'],
+            assignedKecamatan: ['ALL'],
+            password: 'Duplicate123'
+          }, adminCookie);
+          assert(!duplicateUsername.ok, 'Username uniqueness must be global across tenant databases');
+
+          console.log('Multi-tenant health, central identity auth, year-bound sessions, tenant isolation, local Super Admin scope, global username uniqueness, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
           NODE
+      - name: Verify tenant registry survives application restart
+        run: |
+          kill "$(cat /tmp/sipupuk-server.pid)" || true
+          node --import tsx server.ts > /tmp/sipupuk-server-restart.log 2>&1 &
+          echo $! > /tmp/sipupuk-server-restart.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health-restart.json; then
+              break
+            fi
+            sleep 2
+          done
+          node --input-type=module <<'NODE'
+          const base = 'http://127.0.0.1:3000';
+          const health = await (await fetch(base + '/api/health')).json();
+          if (!health.ok || health.tenants?.length !== 4) throw new Error('Provisioned tenant registry did not survive restart');
+          const payload = await (await fetch(base + '/api/tenants')).json();
+          if (!payload.tenants?.some(t => t.kabupaten === 'Kabupaten New County' && t.year === 2028)) {
+            throw new Error('Dynamically provisioned tenant missing after restart');
+          }
+          console.log('Persistent tenant registry survived application restart.');
+          NODE
+          kill "$(cat /tmp/sipupuk-server-restart.pid)" || true
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
       - name: Set up QEMU for multi-platform builds

@@ -46,7 +46,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       ? availableKabupatens
       : getAllKnownKabupatenList()
   );
-  const [selectedKabupaten, setSelectedKabupaten] = useState<string>('ALL');
+  const [availableYears, setAvailableYears] = useState<number[]>([2026, 2027]);
+  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedKabupaten, setSelectedKabupaten] = useState<string>('Kabupaten Klaten');
   const [isCustomKabupaten, setIsCustomKabupaten] = useState(false);
   const [customKabupatenInput, setCustomKabupatenInput] = useState('');
 
@@ -60,6 +62,32 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     () => (users && users.length > 0 ? users : getStoredUsers()),
     [users, totalCloudRecords]
   );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/tenants', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Gagal memuat daftar tenant.')))
+      .then((payload) => {
+        if (!active || !Array.isArray(payload.tenants)) return;
+        const tenantItems: Array<{ kabupaten?: unknown; year?: unknown }> = payload.tenants;
+        const kabupatens: string[] = Array.from(new Set<string>(
+          tenantItems.map((item) => String(item.kabupaten || '').trim()).filter((item): item is string => Boolean(item))
+        ));
+        const years: number[] = Array.from(new Set<number>(
+          tenantItems.map((item) => Number(item.year)).filter((year): year is number => Number.isInteger(year))
+        )).sort((a: number, b: number) => a - b);
+        if (kabupatens.length) {
+          setKnownKabupatens(kabupatens);
+          setSelectedKabupaten((current) => kabupatens.some((kab: string) => isSameKabupaten(kab, current)) ? current : kabupatens[0]);
+        }
+        if (years.length) {
+          setAvailableYears(years);
+          setSelectedYear((current) => years.includes(current) ? current : years[0]);
+        }
+      })
+      .catch((error) => console.warn('[SIPUPUK] Gagal memuat pilihan Kabupaten/tahun:', error));
+    return () => { active = false; };
+  }, []);
 
   // Detect matched user from typed username
   const matchedUser = React.useMemo(() => {
@@ -94,6 +122,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     // Ensure any kabupaten assigned to users is also listed in the dropdown
     const combined = [...baseList];
+    if (!combined.some((item) => isSameKabupaten(item, 'Kabupaten Klaten'))) combined.push('Kabupaten Klaten');
     allUsersList.forEach((u) => {
       const kabs = getUserAllowedKabupatens(u, baseList);
       kabs.forEach((k) => {
@@ -143,7 +172,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ username, password, selectedKabupaten: activeKabupatenTarget }),
+        body: JSON.stringify({ username, password, selectedKabupaten: activeKabupatenTarget, selectedYear }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.user) {
@@ -202,7 +231,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Masuk ke Sistem
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Pilih wilayah kerja kabupaten dan masukkan kredensial akun petugas Anda.
+                Pilih tahun database dan Kabupaten, lalu masukkan kredensial akun petugas Anda.
               </p>
             </div>
 
@@ -241,12 +270,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
             {/* Login Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Step 1: Kabupaten Selection (Mandatory) */}
+              {/* Step 1: Operational Year Selection */}
+              <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2">
+                <label className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
+                  <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">1</span>
+                  <span>Tahun Database:</span>
+                </label>
+                <div className="relative">
+                  <Database className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer appearance-none shadow-xs"
+                  >
+                    {availableYears.map((year) => (
+                      <option key={year} value={year}>Tahun {year}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+                <p className="text-[10px] text-slate-500">Data operasional setiap tahun disimpan pada database terpisah.</p>
+              </div>
+
+              {/* Step 2: Kabupaten Selection (Mandatory) */}
               <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
                     <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">
-                      1
+                      2
                     </span>
                     <span>Wilayah Kabupaten Kerja:</span>
                   </label>
@@ -294,11 +345,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               ))}
                             </optgroup>
                           )}
-                          <optgroup label="Akses Khusus Administrator">
-                            <option value="ALL">
-                              Semua Kabupaten (Akses Administrator Global)
-                            </option>
-                          </optgroup>
                         </>
                       )}
                     </select>
@@ -337,7 +383,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-2">
                   <span className="w-4 h-4 rounded-full bg-slate-700 text-white text-[10px] font-bold flex items-center justify-center">
-                    2
+                    3
                   </span>
                   <span>Username Pengguna</span>
                 </label>
@@ -359,7 +405,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-2">
                   <span className="w-4 h-4 rounded-full bg-slate-700 text-white text-[10px] font-bold flex items-center justify-center">
-                    3
+                    4
                   </span>
                   <span>Kata Sandi (Password)</span>
                 </label>
