@@ -234,7 +234,7 @@ export function deduplicateUsers(users: UserAccount[]): UserAccount[] {
 export function isUserGlobalAdmin(user?: UserAccount | null): boolean {
   if (!user) return false;
   if (user.role === 'super_admin') {
-    return true;
+    return user.adminScope !== 'kabupaten';
   }
   if (
     Array.isArray(user.assignedKabupaten) &&
