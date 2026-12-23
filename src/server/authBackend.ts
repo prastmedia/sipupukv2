@@ -134,7 +134,7 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
     const token = getCookie(req, SESSION_COOKIE);
     if (!token) { res.status(401).json({ error: 'Sesi login diperlukan.' }); return; }
     const [rows] = await getSipupukIdentityPool().execute<RowDataPacket[]>(
-      `SELECT u.*, s.expires_at FROM sipupuk_sessions s
+      `SELECT u.*, s.expires_at, s.selected_kabupaten, s.selected_year FROM sipupuk_sessions s
        JOIN sipupuk_users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > NOW() AND u.is_active = 1 LIMIT 1`,
       [tokenHash(token)]
