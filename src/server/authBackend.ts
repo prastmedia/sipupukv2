@@ -275,7 +275,11 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     createdAt: input.createdAt || new Date().toISOString(),
   };
   const db = getSipupukIdentityPool();
-  if (input.id) {
+  const [idCheckRows] = input.id
+    ? await db.execute<RowDataPacket[]>('SELECT id FROM sipupuk_users WHERE id = ? LIMIT 1', [id])
+    : [[] as RowDataPacket[]];
+  const idAlreadyExists = idCheckRows.length > 0;
+  if (idAlreadyExists) {
       if (current.id === id && input.isActive === false) {
       res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
     }
