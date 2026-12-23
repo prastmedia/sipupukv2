@@ -137,7 +137,9 @@ export function getSipupukIdentityPool(): Pool {
 }
 
 export async function pingSipupukTenant(context: SipupukTenantContext): Promise<void> {
-  await runWithSipupukTenant(context, () => getSipupukTenantPool().query('SELECT 1'));
+  await runWithSipupukTenant(context, async () => {
+    await getSipupukTenantPool().query('SELECT 1');
+  });
 }
 
 export async function pingSipupukIdentity(): Promise<void> {
