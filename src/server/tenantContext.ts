@@ -130,8 +130,8 @@ export async function provisionSipupukTenant(
   if (tenant.databaseName.length > 64) throw new Error('Nama Kabupaten terlalu panjang untuk nama database.');
   const db = getSipupukIdentityPool();
   const [existingRows] = await db.execute<any[]>(
-    `SELECT status FROM sipupuk_tenant_registry WHERE kabupaten = ? AND selected_year = ? LIMIT 1`,
-    [tenant.kabupaten, year],
+    `SELECT status, kabupaten FROM sipupuk_tenant_registry WHERE database_name = ? LIMIT 1`,
+    [tenant.databaseName],
   );
   if (existingRows.length && existingRows[0].status === 'ready') {
     throw new Error('Database untuk Kabupaten dan tahun tersebut sudah terdaftar.');
@@ -141,8 +141,8 @@ export async function provisionSipupukTenant(
   }
   if (existingRows.length) {
     await db.execute(
-      `UPDATE sipupuk_tenant_registry SET database_name = ?, status = 'provisioning' WHERE kabupaten = ? AND selected_year = ?`,
-      [tenant.databaseName, tenant.kabupaten, year],
+      `UPDATE sipupuk_tenant_registry SET kabupaten = ?, status = 'provisioning' WHERE database_name = ?`,
+      [tenant.kabupaten, tenant.databaseName],
     );
   } else {
     await db.execute(
