@@ -69,8 +69,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Gagal memuat daftar tenant.')))
       .then((payload) => {
         if (!active || !Array.isArray(payload.tenants)) return;
-        const kabupatens = Array.from(new Set(payload.tenants.map((item: any) => String(item.kabupaten || '').trim()).filter(Boolean)));
-        const years = Array.from(new Set(payload.tenants.map((item: any) => Number(item.year)).filter((year: number) => Number.isInteger(year)))).sort((a, b) => a - b);
+        const tenantItems: Array<{ kabupaten?: unknown; year?: unknown }> = payload.tenants;
+        const kabupatens: string[] = Array.from(new Set<string>(
+          tenantItems.map((item) => String(item.kabupaten || '').trim()).filter((item): item is string => Boolean(item))
+        ));
+        const years: number[] = Array.from(new Set<number>(
+          tenantItems.map((item) => Number(item.year)).filter((year): year is number => Number.isInteger(year))
+        )).sort((a: number, b: number) => a - b);
         if (kabupatens.length) {
           setKnownKabupatens(kabupatens);
           setSelectedKabupaten((current) => kabupatens.some((kab: string) => isSameKabupaten(kab, current)) ? current : kabupatens[0]);
