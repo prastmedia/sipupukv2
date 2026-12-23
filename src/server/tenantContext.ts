@@ -74,7 +74,6 @@ function parseTenantDefinitions(): TenantDefinition[] {
 }
 
 let tenantDefinitions: TenantDefinition[] | null = null;
-let provisionConnection: mysql.Connection | null = null;
 
 export function replaceConfiguredSipupukTenants(items: TenantDefinition[]): void {
   tenantDefinitions = [...items];
@@ -113,7 +112,7 @@ export async function provisionSipupukTenant(
   yearInput: number,
   initializeSchema: (tenant: SipupukTenantContext) => Promise<void>,
 ): Promise<SipupukTenantContext> {
-  const kabupaten = String(kabupatenInput || '').trim().replace(/^kab\\.?\\s*/i, 'Kabupaten ');
+  const kabupaten = String(kabupatenInput || '').trim().replace(/^kab(?:upaten)?\\.?\\s*/i, '');
   const year = Number(yearInput);
   if (kabupaten.length < 3 || kabupaten.length > 160 || !/^[\\p{L}0-9 .'-]+$/u.test(kabupaten)) {
     throw new Error('Nama Kabupaten tidak valid.');
@@ -124,7 +123,7 @@ export async function provisionSipupukTenant(
     throw new Error('Database untuk Kabupaten dan tahun tersebut sudah terdaftar.');
   }
   const tenant: SipupukTenantContext = {
-    kabupaten: /^kabupaten\\s/i.test(kabupaten) ? kabupaten : `Kabupaten ${kabupaten}`,
+    kabupaten: `Kabupaten ${kabupaten}`,
     year,
     databaseName: `sipupuk_${databaseSlug(kabupaten)}_${year}`,
   };
