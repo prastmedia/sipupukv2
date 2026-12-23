@@ -25,7 +25,7 @@ Each configured Kabupaten/year pair gets a separate empty database. Initial conf
 - `sipupuk_klaten_2026`
 - `sipupuk_klaten_2027`
 
-Additional Kabupaten/year databases are added through an explicit server-side allowlist/configuration. The browser never supplies a database name.
+Additional Kabupaten/year databases can be created by the central Super Admin from the Database Management screen. The persistent registry is stored in `sipupuk_identity`; database names are derived server-side and the browser never supplies a database name.
 
 Each tenant database initializes the existing operational schema through the existing schema initializer:
 - `sipupuk_app_state`
@@ -68,7 +68,9 @@ Do not refactor calculation modules as part of tenant routing. Keep the current 
 
 1. Add request-scoped tenant database routing and a separate identity pool. Do not use a mutable process-global "current tenant" pool.
 2. Add explicit tenant configuration/allowlist and verify database names are derived server-side.
-3. Initialize central identity schema and empty tenant schemas; never auto-create arbitrary database names from user input.
+3. Initialize central identity schema and empty tenant schemas; tenant creation accepts only a validated Kabupaten label and year, derives a restricted database identifier server-side, and never accepts raw SQL/database names from the browser.
+4. Persist every tenant in `sipupuk_tenant_registry`; load the registry at startup so newly created tenants remain available after restarts.
+5. Provisioning is available only through an authenticated central Super Admin endpoint. It creates the database, initializes the existing schema, and marks the tenant ready only after a successful ping.
 4. Move authentication/session reads and writes to the identity database.
 5. Add year selection to login and bind the selected year/Kabupaten to the server-side session.
 6. Route snapshot, metadata, Push/Pull, and operational APIs through the authenticated tenant context.
@@ -76,6 +78,12 @@ Do not refactor calculation modules as part of tenant routing. Keep the current 
 8. Add tests for tenant isolation, cross-year account reuse, global username uniqueness, session binding, Push/Pull permissions, and empty-database initialization.
 9. Run existing tests, TypeScript checks, production build, and regression tests for e-RDKK and transaction behavior.
 10. Only after all checks pass on the exact release commit, prepare deployment instructions.
+
+## Central Super Admin database provisioning
+
+The Database Management screen includes a **Manajemen Database Kabupaten & Tahun** panel for central Super Admin only. It accepts a Kabupaten name and year, derives names such as `sipupuk_boyolali_2027`, rejects duplicate combinations, creates the empty database, initializes all existing SIPUPUK tables, and adds the tenant to the persistent identity registry. It does not delete, overwrite, or modify other tenant databases. A failed provisioning attempt remains marked failed and can be retried safely.
+
+The MariaDB credentials used for provisioning must have `CREATE` privilege for databases with the `sipupuk_` prefix. The application database credentials must also have the documented table privileges on each newly created tenant database. By default provisioning reuses `DB_USER`/`DB_PASSWORD`; optionally set `DB_PROVISION_USER`/`DB_PROVISION_PASSWORD` for a dedicated provisioning principal, while ensuring `DB_USER` is granted access to every database it provisions. Never expose either credential to the browser.
 
 ## Deployment prerequisites
 
