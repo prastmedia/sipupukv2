@@ -235,10 +235,15 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const role = String(input.role || '') as Role;
   if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) { res.status(400).json({ error: 'Username 3-80 karakter: huruf, angka, titik, garis bawah, atau minus.' }); return; }
   if (!['super_admin','verifikator','penyuluh','auditor'].includes(role)) { res.status(400).json({ error: 'Role tidak valid.' }); return; }
-  const effectivePassword = !input.id && !password ? DEFAULT_USER_PASSWORD : password;
-  if ((!input.id || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
   const current = (req as any).sipupukUser as AppUser;
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
+  const db = getSipupukIdentityPool();
+  const [idCheckRows] = input.id
+    ? await db.execute<RowDataPacket[]>('SELECT id FROM sipupuk_users WHERE id = ? LIMIT 1', [id])
+    : [[] as RowDataPacket[]];
+  const idAlreadyExists = idCheckRows.length > 0;
+  const effectivePassword = !idAlreadyExists && !password ? DEFAULT_USER_PASSWORD : password;
+  if ((!idAlreadyExists || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
   const requestedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : [];
   const localAdmin = !isGlobal(current);
 
@@ -274,11 +279,6 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     permissions: role === 'super_admin' ? ALL_PERMISSIONS : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
   };
-  const db = getSipupukIdentityPool();
-  const [idCheckRows] = input.id
-    ? await db.execute<RowDataPacket[]>('SELECT id FROM sipupuk_users WHERE id = ? LIMIT 1', [id])
-    : [[] as RowDataPacket[]];
-  const idAlreadyExists = idCheckRows.length > 0;
   if (idAlreadyExists) {
       if (current.id === id && input.isActive === false) {
       res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
