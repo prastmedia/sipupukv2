@@ -252,7 +252,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const requestedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : [];
   const localAdmin = !isGlobal(current);
 
-  if (localAdmin && requestedKabupaten.some(k => normalizeKabupaten(k) !== normalizeKabupaten(current.activeKabupaten || ''))) {
+  if (localAdmin && requestedKabupaten.some((k: string) => normalizeKabupaten(k) !== normalizeKabupaten(current.activeKabupaten || ''))) {
     res.status(403).json({ error: 'Anda hanya dapat mengelola akun pada Kabupaten penugasan sendiri.' }); return;
   }
   const assignedKabupaten = localAdmin
