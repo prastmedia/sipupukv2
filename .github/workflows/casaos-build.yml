@@ -87,7 +87,7 @@ jobs:
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2027.* TO 'sipupuk_app'@'%'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_othercounty_2026.* TO 'sipupuk_app'@'%'");
           await db.query("GRANT CREATE ON *.* TO 'sipupuk_app'@'%'");
-          await db.query("GRANT ALL PRIVILEGES ON `sipupuk\\_%`.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON `sipupuk\\_%`.* TO 'sipupuk_app'@'%'");
           await db.end();
           NODE
       - name: MariaDB authentication, snapshot, and regional access integration tests
