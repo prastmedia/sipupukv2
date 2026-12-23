@@ -74,6 +74,89 @@ function parseTenantDefinitions(): TenantDefinition[] {
 }
 
 let tenantDefinitions: TenantDefinition[] | null = null;
+let provisionConnection: mysql.Connection | null = null;
+
+export function replaceConfiguredSipupukTenants(items: TenantDefinition[]): void {
+  tenantDefinitions = [...items];
+}
+
+export async function initializeSipupukTenantRegistry(): Promise<void> {
+  const db = getSipupukIdentityPool();
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_tenant_registry (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      kabupaten VARCHAR(160) NOT NULL,
+      selected_year SMALLINT UNSIGNED NOT NULL,
+      database_name VARCHAR(64) NOT NULL UNIQUE,
+      status ENUM('provisioning','ready','failed') NOT NULL DEFAULT 'ready',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_sipupuk_tenant (kabupaten, selected_year)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  const [rows] = await db.query<any[]>(`SELECT kabupaten, selected_year AS year, database_name AS databaseName FROM sipupuk_tenant_registry WHERE status = 'ready' ORDER BY kabupaten, selected_year`);
+  if (rows.length) {
+    tenantDefinitions = rows.map((row: any) => ({ kabupaten: String(row.kabupaten), year: Number(row.year), databaseName: String(row.databaseName) }));
+    return;
+  }
+  const seed = parseTenantDefinitions();
+  for (const item of seed) {
+    await db.execute(
+      `INSERT IGNORE INTO sipupuk_tenant_registry (kabupaten, selected_year, database_name, status) VALUES (?, ?, ?, 'ready')`,
+      [item.kabupaten, item.year, item.databaseName],
+    );
+  }
+  tenantDefinitions = seed;
+}
+
+export async function provisionSipupukTenant(
+  kabupatenInput: string,
+  yearInput: number,
+  initializeSchema: (tenant: SipupukTenantContext) => Promise<void>,
+): Promise<SipupukTenantContext> {
+  const kabupaten = String(kabupatenInput || '').trim().replace(/^kab\\.?\\s*/i, 'Kabupaten ');
+  const year = Number(yearInput);
+  if (kabupaten.length < 3 || kabupaten.length > 160 || !/^[\\p{L}0-9 .'-]+$/u.test(kabupaten)) {
+    throw new Error('Nama Kabupaten tidak valid.');
+  }
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Tahun harus antara 2000 sampai 2100.');
+  const normalized = normalizeKabupaten(kabupaten);
+  if (getConfiguredSipupukTenants().some(t => normalizeKabupaten(t.kabupaten) === normalized && t.year === year)) {
+    throw new Error('Database untuk Kabupaten dan tahun tersebut sudah terdaftar.');
+  }
+  const tenant: SipupukTenantContext = {
+    kabupaten: /^kabupaten\\s/i.test(kabupaten) ? kabupaten : `Kabupaten ${kabupaten}`,
+    year,
+    databaseName: `sipupuk_${databaseSlug(kabupaten)}_${year}`,
+  };
+  if (tenant.databaseName.length > 64) throw new Error('Nama Kabupaten terlalu panjang untuk nama database.');
+  const db = getSipupukIdentityPool();
+  await db.execute(
+    `INSERT INTO sipupuk_tenant_registry (kabupaten, selected_year, database_name, status) VALUES (?, ?, ?, 'provisioning')`,
+    [tenant.kabupaten, year, tenant.databaseName],
+  );
+  try {
+    const host = requiredEnv('DB_HOST');
+    const user = process.env.DB_PROVISION_USER?.trim() || requiredEnv('DB_USER');
+    const password = process.env.DB_PROVISION_PASSWORD ?? requiredEnv('DB_PASSWORD');
+    if (!user || !password) throw new Error('Kredensial provisioning MariaDB belum diatur.');
+    const connection = await mysql.createConnection({
+      host, port: Number(process.env.DB_PORT || 3306), user, password,
+      charset: 'utf8mb4',
+    });
+    try {
+      await connection.query(`CREATE DATABASE IF NOT EXISTS \`${tenant.databaseName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    } finally {
+      await connection.end();
+    }
+    await runWithSipupukTenant(tenant, () => initializeSchema(tenant));
+    await db.execute(`UPDATE sipupuk_tenant_registry SET status = 'ready' WHERE database_name = ?`, [tenant.databaseName]);
+    tenantDefinitions = [...getConfiguredSipupukTenants(), tenant];
+    return tenant;
+  } catch (error) {
+    await db.execute(`UPDATE sipupuk_tenant_registry SET status = 'failed' WHERE database_name = ?`, [tenant.databaseName]).catch(() => undefined);
+    throw error;
+  }
+}
 
 export function getConfiguredSipupukTenants(): ReadonlyArray<TenantDefinition> {
   if (!tenantDefinitions) tenantDefinitions = parseTenantDefinitions();
