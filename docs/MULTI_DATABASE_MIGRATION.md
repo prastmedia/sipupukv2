@@ -2,7 +2,7 @@
 
 ## Confirmed implementation decision
 
-The application will start with **new, empty databases**. Existing operational records do not need to be migrated.
+The application will start with **new, empty databases**. Existing operational records do not need to be migrated. The application creates its tables at startup, but the MariaDB databases themselves must exist before startup.
 
 The existing production database `sipupukv2` is retained untouched as a fallback/reference until the new architecture is accepted. This project must not drop, truncate, rename, or overwrite it.
 
@@ -79,12 +79,21 @@ Do not refactor calculation modules as part of tenant routing. Keep the current 
 
 ## Deployment prerequisites
 
+Create the empty databases once in MariaDB (phpMyAdmin, Adminer, or MariaDB console):
+
+```sql
+CREATE DATABASE IF NOT EXISTS sipupuk_identity CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS sipupuk_klaten_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS sipupuk_klaten_2027 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
 - Provision `sipupuk_identity`, `sipupuk_klaten_2026`, and `sipupuk_klaten_2027` as empty MariaDB databases.
 - Grant the application DB user access to the identity database and explicitly configured tenant databases.
-- Configure the identity DB name and tenant allowlist in server environment variables.
+- Configure `IDENTITY_DB_NAME=sipupuk_identity` and `SIPUPUK_TENANTS=Klaten:2026,Klaten:2027` in the stack environment (already provided as defaults in `docker-compose.yml`).
+- Grant the application MariaDB user `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES` privileges on these three databases. Do not grant privileges on unrelated databases.
 - Configure a strong bootstrap central-admin username/password.
 - Do not remove the old `sipupukv2` database or its volume.
 
 ## Current status
 
-Planning/runbook update only. The application code has not yet been changed for tenant routing. No database has been created, cleared, copied, or modified. Do not Pull & Redeploy until implementation and regression verification are complete on the exact release commit.
+Implementation is in progress on the feature branch. No database has been created, cleared, copied, or modified. Startup now expects the configured empty databases to exist and initializes the tenant tables; account/session tables initialize in the identity database. Do not Pull & Redeploy until implementation and regression verification are complete on the exact release commit.
