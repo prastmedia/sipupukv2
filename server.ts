@@ -12,7 +12,7 @@ import {
   commitSnapshot,
 } from './src/server/mariaDbBackend.ts';
 import {
-  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin,
+  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin,
   loginSipupuk, currentSipupukUser, logoutSipupuk,
   listSipupukUsers, saveSipupukUser, deleteSipupukUser,
 } from './src/server/authBackend.ts';
@@ -41,7 +41,7 @@ async function startServer() {
   app.get('/api/health', async (_req: Request, res: Response) => {
     try {
       await pingSipupukIdentity();
-      const tenantStatuses = await Promise.all(tenants.map(async item => {
+      const tenantStatuses = await Promise.all(getConfiguredSipupukTenants().map(async item => {
         const tenant = resolveSipupukTenant(item.kabupaten, item.year);
         await runWithSipupukTenant(tenant, () => pingMariaDb());
         return { kabupaten: item.kabupaten, year: item.year, databaseName: item.databaseName, ok: true };
