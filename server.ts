@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { getConfiguredSipupukTenants, resolveSipupukTenant, runWithSipupukTenant, pingSipupukIdentity } from './src/server/tenantContext.ts';
 import express, { Request, Response } from 'express';
 import {
   initializeSipupukSchema,
@@ -17,9 +18,17 @@ import {
 } from './src/server/authBackend.ts';
 
 async function startServer() {
-  await initializeSipupukSchema();
+  const tenants = getConfiguredSipupukTenants();
+  if (!tenants.length) throw new Error('Belum ada tenant SIPUPUK yang dikonfigurasi.');
+  for (const configured of tenants) {
+    const tenant = resolveSipupukTenant(configured.kabupaten, configured.year);
+    await runWithSipupukTenant(tenant, async () => {
+      await initializeSipupukSchema();
+      await pingMariaDb();
+    });
+  }
   await initializeSipupukAuth();
-  await pingMariaDb();
+  await pingSipupukIdentity();
 
   const app = express();
   const port = Number(process.env.PORT || 3000);
@@ -30,8 +39,13 @@ async function startServer() {
 
   app.get('/api/health', async (_req: Request, res: Response) => {
     try {
-      await pingMariaDb();
-      res.status(200).json({ ok: true, database: 'mariadb', databaseName: 'sipupukv2' });
+      await pingSipupukIdentity();
+      const tenantStatuses = await Promise.all(tenants.map(async item => {
+        const tenant = resolveSipupukTenant(item.kabupaten, item.year);
+        await runWithSipupukTenant(tenant, () => pingMariaDb());
+        return { kabupaten: item.kabupaten, year: item.year, databaseName: item.databaseName, ok: true };
+      }));
+      res.status(200).json({ ok: true, database: 'mariadb', identityDatabase: process.env.IDENTITY_DB_NAME || 'sipupuk_identity', tenants: tenantStatuses });
     } catch {
       res.status(503).json({ ok: false, database: 'mariadb', error: 'Database tidak tersedia.' });
     }
@@ -140,7 +154,7 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`[SIPUPUK] Server berjalan pada port ${port}; database: sipupukv2 (MariaDB)`);
+    console.log(`[SIPUPUK] Server berjalan pada port ${port}; tenant database aktif: ${tenants.map(t => t.databaseName).join(', ')}`);
   });
 }
 
