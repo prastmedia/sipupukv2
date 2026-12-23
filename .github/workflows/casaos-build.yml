@@ -93,7 +93,7 @@ jobs:
           NODE
       - name: MariaDB authentication, snapshot, and regional access integration tests
         run: |
-          npm start > /tmp/sipupuk-server.log 2>&1 &
+          node --import tsx server.ts > /tmp/sipupuk-server.log 2>&1 &
           echo $! > /tmp/sipupuk-server.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health.json; then
@@ -317,7 +317,7 @@ jobs:
       - name: Verify tenant registry survives application restart
         run: |
           kill "$(cat /tmp/sipupuk-server.pid)" || true
-          npm start > /tmp/sipupuk-server-restart.log 2>&1 &
+          node --import tsx server.ts > /tmp/sipupuk-server-restart.log 2>&1 &
           echo $! > /tmp/sipupuk-server-restart.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/api/health > /tmp/sipupuk-health-restart.json; then
