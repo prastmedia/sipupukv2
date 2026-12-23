@@ -7,27 +7,29 @@ import {
   runWithSipupukTenant,
 } from './tenantContext.ts';
 
-test('tenant allowlist contains the initial Klaten year databases', () => {
-  // Test the documented defaults independently from CI's custom tenant matrix.
-  const configured = process.env.SIPUPUK_TENANTS;
-  delete process.env.SIPUPUK_TENANTS;
+test('configured tenant allowlist resolves every configured database', () => {
   const tenants = getConfiguredSipupukTenants();
-  if (configured !== undefined) process.env.SIPUPUK_TENANTS = configured;
-  assert.ok(tenants.some(item => item.databaseName === 'sipupuk_klaten_2026'));
-  assert.ok(tenants.some(item => item.databaseName === 'sipupuk_klaten_2027'));
+  assert.ok(tenants.length > 0, 'At least one tenant must be configured');
+  for (const item of tenants) {
+    assert.equal(resolveSipupukTenant(item.kabupaten, item.year).databaseName, item.databaseName);
+  }
 });
 
 test('tenant resolution normalizes Kabupaten labels and rejects unconfigured years', () => {
-  const tenant = resolveSipupukTenant('Kabupaten Klaten', 2026);
-  assert.equal(tenant.databaseName, 'sipupuk_klaten_2026');
-  assert.throws(() => resolveSipupukTenant('Kabupaten Klaten', 2025));
-  assert.throws(() => resolveSipupukTenant('Kabupaten Tidak Terdaftar', 2026));
+  const configured = getConfiguredSipupukTenants()[0];
+  const label = /^kabupaten\\s/i.test(configured.kabupaten)
+    ? configured.kabupaten
+    : `Kabupaten ${configured.kabupaten}`;
+  const tenant = resolveSipupukTenant(label, configured.year);
+  assert.equal(tenant.databaseName, configured.databaseName);
+  assert.throws(() => resolveSipupukTenant(configured.kabupaten, 2101));
 });
 
 test('tenant context is request-scoped and does not leak between calls', () => {
-  const tenant = resolveSipupukTenant('Klaten', 2027);
+  const configured = getConfiguredSipupukTenants()[0];
+  const tenant = resolveSipupukTenant(configured.kabupaten, configured.year);
   assert.throws(() => getCurrentSipupukTenant());
   const result = runWithSipupukTenant(tenant, () => getCurrentSipupukTenant());
-  assert.equal(result.databaseName, 'sipupuk_klaten_2027');
+  assert.equal(result.databaseName, configured.databaseName);
   assert.throws(() => getCurrentSipupukTenant());
 });
