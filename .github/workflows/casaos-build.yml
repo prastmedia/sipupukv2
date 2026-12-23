@@ -78,14 +78,14 @@ jobs:
             password: 'ciRootPassword'
           });
           await db.query("CREATE DATABASE sipupuk_identity CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-          await db.query("CREATE DATABASE sipupuk_ci_test_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-          await db.query("CREATE DATABASE sipupuk_ci_test_2027 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-          await db.query("CREATE DATABASE sipupuk_other_county_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_citest_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_citest_2027 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+          await db.query("CREATE DATABASE sipupuk_othercounty_2026 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
           await db.query("CREATE USER 'sipupuk_app'@'%' IDENTIFIED BY 'ciSipupukPassword'");
           await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_identity.* TO 'sipupuk_app'@'%'");
-          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_ci_test_2026.* TO 'sipupuk_app'@'%'");
-          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_ci_test_2027.* TO 'sipupuk_app'@'%'");
-          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_other_county_2026.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2026.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_citest_2027.* TO 'sipupuk_app'@'%'");
+          await db.query("GRANT CREATE, ALTER, SELECT, INSERT, UPDATE, DELETE, INDEX, REFERENCES ON sipupuk_othercounty_2026.* TO 'sipupuk_app'@'%'");
           await db.end();
           NODE
       - name: MariaDB authentication, snapshot, and regional access integration tests
@@ -178,7 +178,7 @@ jobs:
             port: Number(process.env.DB_PORT),
             user: process.env.DB_USER,
             password: process.env.DB_PASSWORD,
-            database: 'sipupuk_ci_test_2026'
+            database: 'sipupuk_citest_2026'
           });
           const [stateRows] = await sql.query('SELECT version FROM sipupuk_app_state WHERE id = 1');
           const [skDinasRows] = await sql.query('SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1');
