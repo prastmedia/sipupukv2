@@ -768,6 +768,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <select
+                        disabled={!isUserGlobalAdmin(currentUser)}
                         value={
                           (formData.role === 'super_admin' && formData.adminScope === 'central') || formData.assignedKabupaten?.includes('ALL')
                             ? 'ALL'
@@ -804,7 +805,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                           ))}
                         </optgroup>
                         <optgroup label="Akses Global / Super Admin">
-                          <option value="ALL">🌐 Semua Kabupaten (Akses Global / Admin PUD)</option>
+                          <option value="ALL" disabled={!isUserGlobalAdmin(currentUser)}>🌐 Semua Kabupaten (Akses Global / Admin PUD)</option>
                         </optgroup>
                       </select>
                     </div>
