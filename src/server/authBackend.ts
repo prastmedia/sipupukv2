@@ -238,10 +238,11 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
   const current = (req as any).sipupukUser as AppUser;
   const id = String(input.id || ('usr_' + randomBytes(12).toString('hex')));
   const db = getSipupukIdentityPool();
-  const [idCheckRows] = input.id
-    ? await db.execute<RowDataPacket[]>('SELECT id FROM sipupuk_users WHERE id = ? LIMIT 1', [id])
-    : [[] as RowDataPacket[]];
-  const idAlreadyExists = idCheckRows.length > 0;
+  let idAlreadyExists = false;
+  if (input.id) {
+    const [idCheckRows] = await db.execute<RowDataPacket[]>('SELECT id FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    idAlreadyExists = idCheckRows.length > 0;
+  }
   const effectivePassword = !idAlreadyExists && !password ? DEFAULT_USER_PASSWORD : password;
   if ((!idAlreadyExists || password) && !PASSWORD_POLICY.test(effectivePassword)) { res.status(400).json({ error: 'Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
   const requestedKabupaten = Array.isArray(input.assignedKabupaten) ? input.assignedKabupaten.slice(0,100) : [];
