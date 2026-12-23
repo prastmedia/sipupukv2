@@ -227,7 +227,49 @@ jobs:
           const anonymousRead = await jsonRequest('/api/single-db', 'GET');
           assert(anonymousRead.status === 401, 'Anonymous snapshot read must require login');
 
-          console.log('MariaDB health, bootstrap/admin login, default user password, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
+          const localAdmin = await jsonRequest('/api/users', 'POST', {
+            username: 'local-admin-ci',
+            namaLengkap: 'Local Admin CI',
+            role: 'super_admin',
+            adminScope: 'kabupaten',
+            assignedKabupaten: ['CI Test'],
+            assignedKecamatan: ['ALL'],
+            password: 'LocalAdmin123'
+          }, adminCookie);
+          assert(localAdmin.ok, 'Central admin must create a Kabupaten Super Admin');
+          const localAdminLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: 'local-admin-ci',
+            password: 'LocalAdmin123',
+            selectedKabupaten: 'CI Test',
+            selectedYear: 2027
+          });
+          assert(localAdminLogin.ok, 'Same Kabupaten account must be valid in another year');
+          const localAdminCookie = (localAdminLogin.headers.get('set-cookie') || '').split(';')[0];
+          assert(localAdminCookie, 'Local admin session cookie was not issued');
+          const localAdminUsers = await jsonRequest('/api/users', 'GET', undefined, localAdminCookie);
+          assert(localAdminUsers.ok, 'Kabupaten Super Admin must manage accounts in its own Kabupaten');
+          const emptyYearSnapshot = await jsonRequest('/api/single-db', 'GET', undefined, localAdminCookie);
+          assert(emptyYearSnapshot.ok, 'New year tenant snapshot read failed');
+          const emptyYearPayload = await emptyYearSnapshot.json();
+          assert(emptyYearPayload.petani?.rows?.length === 0, '2027 tenant must not read 2026 tenant farmer rows');
+          const forbiddenTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
+            username: 'local-admin-ci',
+            password: 'LocalAdmin123',
+            selectedKabupaten: 'Other County',
+            selectedYear: 2026
+          });
+          assert(forbiddenTenantLogin.status === 403, 'Kabupaten Super Admin must not access another Kabupaten');
+          const duplicateUsername = await jsonRequest('/api/users', 'POST', {
+            username: 'regional-ci',
+            namaLengkap: 'Duplicate Username',
+            role: 'verifikator',
+            assignedKabupaten: ['Other County'],
+            assignedKecamatan: ['ALL'],
+            password: 'Duplicate123'
+          }, adminCookie);
+          assert(!duplicateUsername.ok, 'Username uniqueness must be global across tenant databases');
+
+          console.log('Multi-tenant health, central identity auth, year-bound sessions, tenant isolation, local Super Admin scope, global username uniqueness, snapshot persistence, regional filtering, NIK masking, and API authorization passed.');
           NODE
       - name: Build container image
         run: docker build -t sipupuk-casaos:test .
