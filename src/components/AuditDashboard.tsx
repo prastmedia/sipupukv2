@@ -59,6 +59,78 @@ function getKiosAuditGroups(records: PetaniRecord[]) {
   });
 }
 
+
+/**
+ * The analytics engine keeps allocations separate by kiosk. The audit view
+ * combines those allocations only for presentation, scoped to one NIK and
+ * one Kabupaten/Kecamatan, so each affected farmer appears once in Multi-Kios.
+ */
+function getMultiKiosAuditFarmers(farmers: FarmerAggregated[]): FarmerAggregated[] {
+  const normalize = (value?: string) =>
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
+  const groups = new Map<string, FarmerAggregated[]>();
+
+  farmers.forEach((farmer) => {
+    const firstRecord = farmer.records[0];
+    const nik = (farmer.ktp || '').replace(/\s+/g, '').trim();
+    const kabupaten = normalize(firstRecord?.kabupaten || farmer.kabupatenList[0]);
+    const kecamatan = normalize(firstRecord?.kecamatan || farmer.kecamatanList[0]);
+    const key = [nik, kabupaten, kecamatan].join('::');
+    groups.set(key, [...(groups.get(key) || []), farmer]);
+  });
+
+  const numericFields: Array<keyof FarmerAggregated> = [
+    'totalLuasLahanMT1', 'totalLuasLahanMT2', 'totalLuasLahanMT3',
+    'ureaMT1', 'npkMT1', 'npkFormulaMT1', 'organikMT1', 'zaMT1', 'sp36MT1', 'organikCairMT1', 'totalMT1',
+    'ureaMT2', 'npkMT2', 'npkFormulaMT2', 'organikMT2', 'zaMT2', 'sp36MT2', 'organikCairMT2', 'totalMT2',
+    'ureaMT3', 'npkMT3', 'npkFormulaMT3', 'organikMT3', 'zaMT3', 'sp36MT3', 'organikCairMT3', 'totalMT3',
+    'totalUrea1Tahun', 'totalNpk1Tahun', 'totalNpkFormula1Tahun', 'totalOrganik1Tahun',
+    'totalZa1Tahun', 'totalSp361Tahun', 'totalOrganikCair1Tahun', 'grandTotalPupuk1Tahun',
+  ];
+
+  return Array.from(groups.values()).map((group) => {
+    const first = group[0];
+    const unique = (values: string[]) =>
+      Array.from(new Set(values.map((value) => String(value || '').trim()).filter(Boolean)));
+    const kiosMap = new Map<string, { kode: string; nama: string }>();
+    group.flatMap((farmer) => farmer.kiosList).forEach((kios) => {
+      const key = kios.kode && kios.kode !== '-'
+        ? 'CODE:' + normalize(kios.kode)
+        : 'NAME:' + normalize(kios.nama);
+      if (!kiosMap.has(key)) kiosMap.set(key, kios);
+    });
+    const totals = Object.fromEntries(
+      numericFields.map((field) => [
+        field,
+        group.reduce((total, farmer) => {
+          const value = farmer[field];
+          return total + (typeof value === 'number' ? value : 0);
+        }, 0),
+      ])
+    ) as Partial<FarmerAggregated>;
+
+    return {
+      ...first,
+      ...totals,
+      maxLuasLahanMT: Math.max(...group.map((farmer) => farmer.maxLuasLahanMT || 0)),
+      kabupatenList: unique(group.flatMap((farmer) => farmer.kabupatenList)),
+      kecamatanList: unique(group.flatMap((farmer) => farmer.kecamatanList)),
+      poktanList: unique(group.flatMap((farmer) => farmer.poktanList)),
+      kiosList: Array.from(kiosMap.values()),
+      penyuluhList: unique(group.flatMap((farmer) => farmer.penyuluhList)),
+      desaList: unique(group.flatMap((farmer) => farmer.desaList)),
+      records: group.flatMap((farmer) => farmer.records),
+      komoditasList: unique(group.flatMap((farmer) => farmer.komoditasList)),
+      isMultiPoktan: group.some((farmer) => farmer.isMultiPoktan),
+      isMultiKios: true,
+      isDuplicateEntry: group.some((farmer) => farmer.isDuplicateEntry),
+      isExceedingMaxLand: group.some((farmer) => farmer.isExceedingMaxLand),
+      isInvalidNik: group.some((farmer) => farmer.isInvalidNik),
+      anomalyReasons: unique(group.flatMap((farmer) => farmer.anomalyReasons)),
+    };
+  });
+}
+
 export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   farmers,
   records,
@@ -71,7 +143,10 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
 
   // Categorized counts
   const multiPoktanList = useMemo(() => farmers.filter((f) => f.isMultiPoktan), [farmers]);
-  const multiKiosList = useMemo(() => farmers.filter((f) => f.isMultiKios), [farmers]);
+  const multiKiosList = useMemo(
+    () => getMultiKiosAuditFarmers(farmers.filter((farmer) => farmer.isMultiKios)),
+    [farmers]
+  );
   const duplicateList = useMemo(() => farmers.filter((f) => f.isDuplicateEntry), [farmers]);
   const exceedingLandList = useMemo(() => farmers.filter((f) => f.isExceedingMaxLand), [farmers]);
   const allAnomaliesList = useMemo(

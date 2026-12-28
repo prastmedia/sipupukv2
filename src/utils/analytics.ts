@@ -99,9 +99,14 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const allocationKey = [cleanKtp, districtKey, kioskKey].join('::');
     const rows = farmerKioskMap.get(allocationKey);
     if (rows) rows.push(record); else farmerKioskMap.set(allocationKey, [record]);
-    const kios = kiosByNik.get(cleanKtp) || new Set<string>();
-    kios.add(`${districtKey}::${kioskKey}`);
-    kiosByNik.set(cleanKtp, kios);
+    if (cleanKtp) {
+      // Multi-Kios is a tracking flag across the entire e-RDKK dataset for
+      // this NIK. Allocation totals remain separated by district + kiosk
+      // through farmerKioskMap above.
+      const kios = kiosByNik.get(cleanKtp) || new Set<string>();
+      kios.add(kioskKey);
+      kiosByNik.set(cleanKtp, kios);
+    }
     if (cleanKtp && normalize(record.namaPoktan)) {
       const poktans = poktansByNik.get(cleanKtp) || new Set<string>();
       poktans.add(`${normalize(record.namaPoktan)}|${normalize(record.kodeDesa)}`);
@@ -259,7 +264,8 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     // Anomalies
     const nikPoktanCount = poktansByNik.get(ktpKey)?.size || poktanIdentitySet.size;
     const isMultiPoktan = nikPoktanCount > 1;
-    const isMultiKios = (kiosByNik.get(ktpKey)?.size || 0) > 1;
+    const kiosForNik = kiosByNik.get(ktpKey)?.size || 0;
+    const isMultiKios = Boolean(ktpKey) && kiosForNik > 1;
     const isDuplicateEntry = farmerRecords.some((r) => {
       const commoditiesInSourceRow = new Set([
         normalize(r.komoditasMT1),
@@ -279,7 +285,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       anomalyReasons.push(`Terdaftar pada ${nikPoktanCount} kombinasi Poktan/Desa pada seluruh alokasi NIK`);
     }
     if (isMultiKios) {
-      anomalyReasons.push(`NIK ini memiliki alokasi pada ${(kiosByNik.get(ktpKey)?.size || 0)} kombinasi Kecamatan/Kios`);
+      anomalyReasons.push(`NIK ini terdaftar pada ${kiosForNik} kios/pengecer berbeda di seluruh kecamatan pada e-RDKK ini`);
       // Counted once per unique NIK above, not once per kiosk allocation.
     }
     if (isDuplicateEntry) {
