@@ -55,7 +55,7 @@ export const KiosCoverageView: React.FC<Props> = ({ state, records, onChange }) 
     <div className="space-y-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-xl font-black text-slate-800">Manajemen Cakupan Kios</h2>
-        <p className="text-sm text-slate-500">Pengelolaan cakupan per Kecamatan, Kios, Desa, dan Poktan. Perubahan hanya tersimpan lokal sampai Super Admin melakukan Manual Push.</p>
+        
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -595,28 +595,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {/* Panel 1: REALISASI TRANSAKSI PENEBUSAN PETANI (Kartu Tani + i-Pubers) */}
-        <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-teal-950 text-white rounded-2xl p-4 border border-teal-800/40 shadow-md flex flex-col justify-between relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div className="bg-gradient-to-br from-sky-50 via-white to-teal-50 text-slate-900 rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/5 rounded-full blur-2xl pointer-events-none"></div>
 
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-teal-400" />
+              <span className="text-[10px] font-black uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-teal-600" />
                 <span>Realisasi Penebusan Petani</span>
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-200 border border-teal-400/30">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200">
                 {tebusSummary.totalTxCount.toLocaleString('id-ID')} Transaksi
               </span>
             </div>
 
             <div className="mt-2.5">
-              <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                 {formatKg(grandTotalTebus)}{' '}
                 <span className="text-xs sm:text-sm font-medium text-teal-300">
                   Kg ({(grandTotalTebus / 1000).toFixed(2)} Ton)
                 </span>
               </div>
-              <div className="text-[11px] text-teal-200/80 mt-1 flex items-center gap-2">
+              <div className="text-[11px] text-slate-600 mt-1 flex items-center gap-2">
                 <span>{tebusSummary.uniqueFarmersTebus.toLocaleString('id-ID')} Petani Penebus</span>
                 <span>&bull;</span>
                 <span>KT: {tebusSummary.ktCount} | IP: {tebusSummary.ipCount}</span>
@@ -624,15 +624,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
 
-          <div className="mt-3.5 pt-3 border-t border-teal-700/30 flex items-center justify-between text-xs">
+          <div className="mt-3.5 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
             <button
               onClick={() => onNavigateTab('transaksi_petani')}
-              className="text-[11px] font-bold text-teal-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+              className="text-[11px] font-bold text-teal-300 hover:text-teal-900 flex items-center gap-1 transition cursor-pointer"
             >
               <span>Buka Log Transaksi Detail</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[10px] text-slate-400">Penebusan Resmi</span>
+            <span className="text-[10px] text-slate-500">Penebusan Resmi</span>
           </div>
         </div>
 

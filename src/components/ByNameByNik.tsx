@@ -193,9 +193,6 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
               <User className="w-4 h-4 text-emerald-600" />
               Identifikasi Petani: By Name By NIK
             </h2>
-            <p className="text-[11px] text-slate-500">
-              Pencarian instan profil petani, verifikasi keanggotaan Poktan, Kios Pengecer, dan rincian alokasi.
-            </p>
           </div>
 
           <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0">
@@ -588,10 +585,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                             Monitoring Realisasi &amp; Riwayat Transaksi Per Kios Pengecer (PPTS)
                           </span>
                         </h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Cek detail transaksi Kartu Tani &amp; i-Pubers di setiap kios tempat
-                          petani terdaftar maupun bertransaksi.
-                        </p>
+                        
                       </div>
                       <button
                         type="button"
