@@ -181,6 +181,13 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
       .join('');
 
     const tableHtml = `
+      <style>
+        @page { size: landscape; margin: 8mm; }
+        .audit-table { width: 100%; border-collapse: collapse; font-size: 8px; table-layout: auto; }
+        .audit-table th { white-space: nowrap; }
+        .audit-table td { vertical-align: top; }
+        .audit-table .num { text-align: right; white-space: nowrap; }
+      </style>
       <table class="audit-table">
         <thead>
           <tr>
