@@ -343,7 +343,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     const groupRow = ['Identitas', '', '', '', '', '', '', 'Jenis Hak'];
     const headerRow = [...identityHeaders, ...importPermissionLabels.map((label) => `Item Hak Akses - ${label}`)];
     const example = ['contoh.user', 'Nama Pengguna', '', 'verifikator', 'Kabupaten Klaten', 'ALL', 'Petugas Verifikator', ...importPermissionKeys.map(() => 0)];
-    const sheet = XLSX.utils.aoa_to_sheet([groupRow, headerRow, example]);
+    const sheet = XLSX.utils.aoa_to_sheet([groupRow, headerRow]);
     sheet['!merges'] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
       { s: { r: 0, c: 7 }, e: { r: 0, c: 25 } },
@@ -363,7 +363,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
-      if (rows.length < 3) throw new Error('Format Excel tidak sesuai template atau belum berisi data pengguna.');
+      if (rows.length < 2) throw new Error('Format Excel tidak sesuai template. Unduh dan gunakan template SIPUPUK.');
       const parsed = rows.slice(2).map((cells, index) => {
         const permissions: Record<string, unknown> = {};
         importPermissionKeys.forEach((key, permissionIndex) => {
