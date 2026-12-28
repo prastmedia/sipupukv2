@@ -5,6 +5,7 @@ import TableEnhancements from './components/TableEnhancements.tsx';
 import './index.css';
 import './styles/dashboard-refinement.css';
 import './styles/rekapitulasi-refinement.css';
+import './styles/transaksi-refinement.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
