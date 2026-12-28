@@ -342,7 +342,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     const identityHeaders = ['Username', 'Nama Lengkap', 'Email', 'Role', 'Kabupaten', 'Kecamatan', 'Jabatan'];
     const groupRow = ['Identitas', '', '', '', '', '', '', 'Jenis Hak'];
     const headerRow = [...identityHeaders, ...importPermissionLabels.map((label) => `Item Hak Akses - ${label}`)];
-    const example = ['contoh.user', 'Nama Pengguna', '', 'verifikator', 'Kabupaten Klaten', 'ALL', 'Petugas Verifikator', ...importPermissionKeys.map(() => 0)];
     const sheet = XLSX.utils.aoa_to_sheet([groupRow, headerRow]);
     sheet['!merges'] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
