@@ -89,8 +89,8 @@ import {
 } from './utils/firebaseService';
 
 // Components
-import { LoginPage } from './components/LoginPage'
-import { FirstLoginPasswordChange } from './components/FirstLoginPasswordChange';;
+import { LoginPage } from './components/LoginPage';
+import { FirstLoginPasswordChange } from './components/FirstLoginPasswordChange';
 import { Sidebar } from './components/Sidebar';
 import { HeaderBar } from './components/HeaderBar';
 import { DashboardOverview } from './components/DashboardOverview';
