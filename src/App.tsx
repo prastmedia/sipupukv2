@@ -89,7 +89,8 @@ import {
 } from './utils/firebaseService';
 
 // Components
-import { LoginPage } from './components/LoginPage';
+import { LoginPage } from './components/LoginPage'
+import { FirstLoginPasswordChange } from './components/FirstLoginPasswordChange';;
 import { Sidebar } from './components/Sidebar';
 import { HeaderBar } from './components/HeaderBar';
 import { DashboardOverview } from './components/DashboardOverview';
@@ -1603,6 +1604,7 @@ export default function App() {
     // has been downloaded and safely committed to IndexedDB/localStorage.
     setCurrentUser(safeUser);
     setStoredSession(safeUser);
+    if (user.mustChangePassword) return;
 
     fetch('/api/users', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => response.ok ? response.json() : null)
@@ -1659,6 +1661,16 @@ export default function App() {
         isSyncing={isSyncing}
         isCloudConnected={isCloudConnected}
         totalCloudRecords={totalUnifiedRows}
+      />
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <FirstLoginPasswordChange
+        user={currentUser}
+        onComplete={() => handleLoginSuccess({ ...currentUser, mustChangePassword: false })}
+        onLogout={handleLogout}
       />
     );
   }
