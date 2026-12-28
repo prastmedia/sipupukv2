@@ -854,7 +854,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                 )}
 
-                {(isGlobalAdmin || currentUser?.permissions?.canManageUsers) && (
+                {currentUser?.permissions?.canManageUsers !== false && isGlobalAdmin && (
                   <button
                     type="button"
                     onClick={() => handleSelectGlobalTab('users_management')}
@@ -875,7 +875,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                 )}
 
-                {(isGlobalAdmin || currentUser?.permissions?.canManageDatabase) && (
+                {currentUser?.permissions?.canManageDatabase !== false && isGlobalAdmin && (
                   <button
                     type="button"
                     onClick={() => handleSelectGlobalTab('database_management')}
