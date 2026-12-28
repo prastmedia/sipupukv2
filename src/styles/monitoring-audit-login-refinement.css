@@ -1,0 +1,137 @@
+/* Monitoring Transaksi Petani — isolated visual refinement */
+.sipupuk-monitoring-module {
+  --monitoring-accent: #1685e0;
+}
+.sipupuk-monitoring-module > .bg-gradient-to-r {
+  border-radius: 1rem;
+}
+.sipupuk-monitoring-module > .bg-white,
+.sipupuk-monitoring-module .bg-white.rounded-xl,
+.sipupuk-monitoring-module .bg-white.rounded-2xl {
+  border-color: #dbe5ef;
+}
+.sipupuk-monitoring-module input:focus,
+.sipupuk-monitoring-module select:focus,
+.sipupuk-monitoring-module button:focus-visible {
+  outline: 2px solid rgba(22, 133, 224, .55);
+  outline-offset: 2px;
+}
+.sipupuk-monitoring-module table thead th {
+  white-space: nowrap;
+}
+.sipupuk-monitoring-module .overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #b8c9d9 transparent;
+}
+@media (max-width: 640px) {
+  .sipupuk-monitoring-module { font-size: .94rem; }
+  .sipupuk-monitoring-module table { min-width: 760px; }
+  .sipupuk-monitoring-module .flex.items-center.justify-between {
+    flex-wrap: wrap;
+  }
+}
+
+/* Audit Dashboard — isolated visual refinement; semantic status colors are preserved. */
+.sipupuk-audit-module {
+  --audit-accent: #1685e0;
+}
+.sipupuk-audit-module > .bg-white:first-child {
+  border-top: 3px solid var(--audit-accent);
+}
+.sipupuk-audit-module input:focus,
+.sipupuk-audit-module select:focus,
+.sipupuk-audit-module button:focus-visible {
+  outline: 2px solid rgba(22, 133, 224, .55);
+  outline-offset: 2px;
+}
+.sipupuk-audit-module table thead th {
+  white-space: nowrap;
+}
+.sipupuk-audit-module .overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #b8c9d9 transparent;
+}
+@media (max-width: 640px) {
+  .sipupuk-audit-module { font-size: .94rem; }
+  .sipupuk-audit-module .flex.items-center.justify-between {
+    flex-wrap: wrap;
+  }
+}
+
+/* Login composition: form bottom-left, application description bottom-right. */
+.sipupuk-login-screen {
+  min-height: 100svh;
+  min-height: 100dvh;
+  align-items: flex-end;
+  background-color: #173b2c;
+}
+.sipupuk-login-card {
+  flex: 0 1 420px;
+  margin-right: auto;
+}
+.sipupuk-login-description {
+  flex: 0 1 560px;
+  align-self: flex-end;
+  padding: 0 0 .35rem;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, .45);
+}
+@media (max-width: 900px) {
+  .sipupuk-login-screen {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    gap: 1rem;
+    padding-top: 2rem;
+  }
+  .sipupuk-login-card {
+    order: 1;
+    max-width: 520px;
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .sipupuk-login-description {
+    order: 2;
+    max-width: 520px;
+    align-self: flex-start;
+    text-align: left;
+    padding: 0 0 .25rem;
+  }
+  .sipupuk-login-description h2 {
+    font-size: clamp(1.25rem, 4vw, 1.9rem);
+  }
+}
+@media (max-width: 520px) {
+  .sipupuk-login-screen {
+    padding: 1rem;
+    gap: .85rem;
+  }
+  .sipupuk-login-card {
+    padding: 1rem;
+    border-radius: 1.25rem;
+  }
+  .sipupuk-login-card header {
+    margin-bottom: .85rem;
+  }
+  .sipupuk-login-description h2 {
+    font-size: 1.2rem;
+  }
+  .sipupuk-login-description p {
+    font-size: .72rem;
+    line-height: 1.45;
+  }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  .sipupuk-login-screen { padding-top: 1rem; padding-bottom: 1rem; }
+  .sipupuk-login-card { padding: 1.15rem; }
+  .sipupuk-login-card header { margin-bottom: .8rem; }
+  .sipupuk-login-card form { gap: .55rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipupuk-monitoring-module *,
+  .sipupuk-audit-module *,
+  .sipupuk-login-screen * {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
