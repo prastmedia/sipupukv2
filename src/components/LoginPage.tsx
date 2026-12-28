@@ -187,7 +187,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <main
       className="sipupuk-login-screen min-h-screen w-full flex items-center justify-center px-4 py-6 sm:px-6"
-      style={{ backgroundImage: "linear-gradient(110deg, rgba(2, 24, 21, .22), rgba(2, 24, 21, .38)), url('/sipupuk-login-bg.webp')" }}
+      style={{ backgroundImage: "linear-gradient(110deg, rgba(2, 24, 21, .22), rgba(2, 24, 21, .38)), url('/sipupuk-login-bg.webp')", backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }}
     >
       <section className="w-full max-w-[420px] rounded-3xl border border-white/30 bg-slate-950/50 p-5 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-6">
         <header className="mb-5 flex items-center gap-3">
