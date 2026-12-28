@@ -516,7 +516,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
   }, [sanitizedUsers, searchTerm, kabupatenFilter]);
 
   return (
-    <div className="sipupuk-module space-y-6 animate-fade-in pb-12">
+    <div className="sipupuk-module sipupuk-master-wilayah-module space-y-6 animate-fade-in pb-12">
 
 
       {/* Global Quick Summary Stats */}
