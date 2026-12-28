@@ -533,7 +533,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                   <span>Berhasil Membaca {previewRecords.length} Baris Data Petani!</span>
                 </div>
                 <div className="text-[11px] px-2.5 py-1 rounded-md bg-emerald-200/70 text-emerald-900 font-semibold">
-                  Wilayah Target: {namaKabupaten || '-'} &bull; {namaKecamatan || '-'}
+                  {isBatchImport ? 'Kabupaten: ' + (namaKabupaten || '-') + ' • ' + batchSummary.length + ' Kecamatan' : 'Wilayah Target: ' + (namaKabupaten || '-') + ' • ' + (namaKecamatan || '-')}
                 </div>
               </div>
 
