@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
 
-type ColumnRange = { cell: HTMLTableCellElement; start: number; end: number };
-
 function buildGrid(table: HTMLTableElement) {
   const rows = Array.from(table.rows);
   const grid: Array<Array<HTMLTableCellElement | undefined>> = [];
@@ -102,7 +100,12 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
 }
 
 function enhanceTable(table: HTMLTableElement) {
-  if (table.dataset.sipupukEnhanced === 'true' || !table.tHead || !table.tBodies.length) return;
+  if (table.dataset.sipupukEnhanced === 'true' && table.querySelector('.sipupuk-column-sort')) return;
+  if (table.dataset.sipupukEnhanced === 'true') {
+    table.parentElement?.querySelector(':scope > [data-sipupuk-toolbar]')?.remove();
+    delete table.dataset.sipupukEnhanced;
+  }
+  if (!table.tHead || !table.tBodies.length) return;
   const headers = getHeaderColumns(table);
   if (!headers.length) return;
 
@@ -179,7 +182,7 @@ export default function TableEnhancements() {
     };
     enhanceAll();
     const observer = new MutationObserver(() => enhanceAll());
-    observer.observe(document.getElementById('root') || document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);
 
