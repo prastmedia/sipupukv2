@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   LayoutDashboard,
+  ClipboardList,
   UserCheck,
   BarChart3,
   TableProperties,
@@ -654,6 +655,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   />
                   <span className="text-xs truncate">Dashboard Utama</span>
+                </div>
+              </button>
+
+              <button
+                hidden={currentUser?.permissions?.canViewRekapitulasi === false}
+                type="button"
+                onClick={() => handleSelectGlobalTab('sk_dinas_kecamatan')}
+                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                  activeTab === 'sk_dinas_kecamatan'
+                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ClipboardList className={`w-4 h-4 shrink-0 ${activeTab === 'sk_dinas_kecamatan' ? 'text-white' : 'text-amber-400'}`} />
+                  <span className="text-xs truncate">Input SK Dinas Kecamatan</span>
                 </div>
               </button>
 
