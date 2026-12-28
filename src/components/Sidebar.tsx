@@ -240,7 +240,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="text-[11px] font-bold text-slate-400 tracking-wide">
                 Wilayah Kecamatan
               </span>
-              <button
+              {currentUser?.permissions?.canManageWilayah !== false && <button
                 type="button"
                 onClick={onOpenAddKecamatan}
                 className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-emerald-700 text-emerald-300 hover:text-white font-bold flex items-center gap-1 transition cursor-pointer border border-slate-700"
@@ -248,7 +248,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <Plus className="w-3 h-3" />
                 <span>Kecamatan</span>
-              </button>
+              </button>}
             </div>
 
             <div className="space-y-1.5">
@@ -395,7 +395,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               {/* Sub-navigation for active Kecamatan */}
                               {isCurrentActiveKec && (
                                 <div className="pl-3 pr-1 py-1 space-y-0.5 border-l border-emerald-500/50 ml-2.5">
-                                  <button
+                                  {currentUser?.permissions?.canViewDashboard !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -413,8 +414,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <LayoutDashboard className="w-3 h-3 text-emerald-400" />
                                     <span>Ringkasan Kecamatan</span>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewMonitoringTebusan !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -432,8 +435,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <Activity className="w-3 h-3 text-teal-400" />
                                     <span>Monitoring Tebusan</span>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewAudit !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -453,8 +458,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       <span>Audit Integritas NIK</span>
                                     </div>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewByNameNik !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -472,8 +479,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <UserCheck className="w-3 h-3 text-teal-400" />
                                     <span>By Name By NIK</span>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewRekapitulasi !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -491,8 +500,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <BarChart3 className="w-3 h-3 text-blue-400" />
                                     <span>Rekapitulasi Alokasi</span>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewMasterWilayah !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -510,8 +521,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <Store className="w-3 h-3 text-emerald-400" />
                                     <span>Wilayah Kerja PPTS</span>
                                   </button>
+)}
 
-                                  <button
+                                  {currentUser?.permissions?.canViewMasterData !== false && (
+<button
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -529,6 +542,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <TableProperties className="w-3 h-3 text-amber-400" />
                                     <span>Master Data e-RDKK</span>
                                   </button>
+)}
                                 </div>
                               )}
                             </div>
