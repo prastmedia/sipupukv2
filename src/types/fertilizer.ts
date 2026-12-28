@@ -191,6 +191,7 @@ export interface UserAccount {
   isActive: boolean;
   createdAt: string;
   lastLogin?: string;
+  mustChangePassword?: boolean;
   permissions: UserPermissions;
 }
 
