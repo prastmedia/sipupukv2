@@ -182,7 +182,7 @@ export function requireSipupukDatabasePush(req: Request, res: Response, next: Ne
 
 export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
-  if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Akses Super Admin diperlukan.' }); return; }
+  if (!user || user.role !== 'super_admin' || user.permissions?.canManageUsers === false) { res.status(403).json({ error: 'Izin Kelola Pengguna tidak diberikan untuk akun ini.' }); return; }
   next();
 }
 
@@ -327,7 +327,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin'
-      ? { ...ALL_PERMISSIONS, canPushDatabase: adminScope === 'central' || Boolean(input.permissions?.canPushDatabase) }
+      ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: adminScope === 'central' || Boolean(input.permissions?.canPushDatabase) }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
   };
