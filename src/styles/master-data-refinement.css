@@ -1,0 +1,75 @@
+/* Master Data Petani visual refinement — presentation only. */
+.sipupuk-master-data-module { gap: 1rem; }
+.sipupuk-master-data-module > div:first-of-type {
+  border:1px solid #dce7f2;
+  border-top:3px solid #1685e0;
+  border-radius:1rem;
+  padding:.9rem 1rem;
+  box-shadow:0 3px 12px rgba(20,55,90,.045);
+}
+.sipupuk-master-data-module > div:first-of-type h2 { color:#172b43; letter-spacing:-.01em; }
+.sipupuk-master-data-module > div:first-of-type button { min-height:2.35rem; }
+.sipupuk-master-data-module > div:nth-of-type(2) {
+  border-color:#dce7f2;
+  border-radius:1rem;
+  padding:1rem;
+  box-shadow:0 3px 12px rgba(20,55,90,.035);
+}
+.sipupuk-master-data-module input:not([type="checkbox"]),
+.sipupuk-master-data-module select {
+  min-height:2.35rem;
+  border-color:#d4dfeb;
+  border-radius:.65rem;
+  background:#fff;
+  color:#24364b;
+}
+.sipupuk-master-data-module input:focus,
+.sipupuk-master-data-module select:focus {
+  outline:2px solid rgba(22,133,224,.16);
+  border-color:#1685e0;
+}
+.sipupuk-master-data-module > div:nth-of-type(2) > div:last-child {
+  padding-top:.75rem;
+  margin-top:.15rem;
+}
+.sipupuk-master-data-module > div:nth-of-type(3) {
+  border:1px solid #dce7f2;
+  border-radius:1rem;
+  box-shadow:0 4px 16px rgba(20,55,90,.045);
+}
+.sipupuk-master-data-module > div:nth-of-type(3) > div {
+  scrollbar-width:thin;
+  scrollbar-color:#9db9d5 transparent;
+}
+.sipupuk-master-data-module table {
+  min-width:1900px;
+  font-variant-numeric:tabular-nums;
+}
+.sipupuk-master-data-module table thead th {
+  white-space:nowrap;
+  letter-spacing:.025em;
+  padding-top:.65rem;
+  padding-bottom:.65rem;
+}
+.sipupuk-master-data-module table tbody td {
+  border-bottom-color:#e8eef5;
+  padding-top:.55rem;
+  padding-bottom:.55rem;
+}
+.sipupuk-master-data-module table tbody tr:nth-child(even) { background-color:#f8fafc; }
+.sipupuk-master-data-module table tbody tr:hover { background-color:#edf6ff; }
+.sipupuk-master-data-module button:focus-visible,
+.sipupuk-master-data-module select:focus-visible,
+.sipupuk-master-data-module input:focus-visible {
+  outline:2px solid rgba(22,133,224,.45);
+  outline-offset:2px;
+}
+@media(max-width:768px) {
+ .sipupuk-master-data-module > div:first-of-type { align-items:stretch; padding:.85rem; }
+ .sipupuk-master-data-module > div:first-of-type > div:last-child { width:100%; }
+ .sipupuk-master-data-module > div:first-of-type button { justify-content:center; flex:1 1 auto; }
+ .sipupuk-master-data-module > div:nth-of-type(2) { padding:.8rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .sipupuk-master-data-module table tbody tr { transition:none; }
+}
