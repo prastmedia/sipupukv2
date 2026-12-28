@@ -823,77 +823,30 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   </div>
 
                   {/* Kecamatan Access Rights Field */}
-                  {!formData.assignedKabupaten?.includes('ALL') && !(formData.role === 'super_admin' && formData.adminScope === 'central') && (
-                    <div className="pt-2 border-t border-slate-200 mt-2 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-[11px] font-black text-slate-800 flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-amber-700" />
-                          <span>Hak Akses Kecamatan (Pembatasan Wilayah Tugas) *</span>
-                        </label>
-                        <span className="text-[10px] text-slate-500">
-                          Pengguna dibatasi hanya dapat mengakses kecamatan ini
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <select
-                          value={
-                            formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length
-                              ? 'ALL'
-                              : formData.assignedKecamatan[0]
-                          }
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === 'ALL') {
-                              setFormData((prev) => ({
-                                ...prev,
-                                assignedKecamatan: ['ALL'],
-                              }));
-                            } else {
-                              setFormData((prev) => ({
-                                ...prev,
-                                assignedKecamatan: [val],
-                              }));
-                            }
-                          }}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        >
-                          <option value="ALL">🌐 Semua Kecamatan (Seluruh Kabupaten Tugas)</option>
-                          {availableKecamatansForSelectedKab.length > 0 ? (
-                            <optgroup label={`Kecamatan Terdaftar di ${formData.assignedKabupaten[0]}`}>
-                              {availableKecamatansForSelectedKab.map((kec) => (
-                                <option key={kec} value={kec}>
-                                  📍 Kec. {kec}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ) : (
-                            <optgroup label="Pilih Kecamatan">
-                              {formData.assignedKecamatan
-                                ?.filter((k) => k !== 'ALL')
-                                .map((kec) => (
-                                  <option key={kec} value={kec}>
-                                    📍 Kec. {kec}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          )}
-                        </select>
-
-                        <div className="text-[11px] text-slate-600 flex items-center gap-1.5 px-2 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                          <span className="font-bold text-slate-800">Akses Kecamatan:</span>
-                          {formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length ? (
-                            <span className="text-emerald-700 font-bold">Semua Kecamatan di Kabupaten</span>
-                          ) : (
-                            <span className="text-amber-800 font-extrabold">
-                              Terkunci di Kec. {formData.assignedKecamatan.join(', ')}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+              {!formData.assignedKabupaten?.includes('ALL') && !(formData.role === 'super_admin' && formData.adminScope === 'central') && (
+                <div className="pt-2 border-t border-slate-200 mt-2 space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <label className="text-[11px] font-black text-slate-800 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-amber-700" />Hak Akses Kecamatan</label>
+                    <span className="text-[10px] text-slate-500">Pilih semua, satu, atau beberapa kecamatan.</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="px-3 py-2 rounded-lg border bg-slate-50 text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length} onChange={(e) => setFormData(prev => ({ ...prev, assignedKecamatan: e.target.checked ? ['ALL'] : [] }))} /> Semua Kecamatan
+                    </label>
+                    {availableKecamatansForSelectedKab.map((kec) => (
+                      <label key={kec} className="px-3 py-2 rounded-lg border bg-white text-xs flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked={!formData.assignedKecamatan?.includes('ALL') && formData.assignedKecamatan?.some(item => isSameKecamatan(item, kec))} onChange={(e) => setFormData(prev => {
+                          const current = (prev.assignedKecamatan || []).filter(item => item !== 'ALL');
+                          const next = e.target.checked ? [...current, kec] : current.filter(item => !isSameKecamatan(item, kec));
+                          return { ...prev, assignedKecamatan: next.length ? next : [] };
+                        })} /> Kec. {kec}
+                      </label>
+                    ))}
+                    {availableKecamatansForSelectedKab.length === 0 && <span className="text-[11px] text-slate-500">Belum ada daftar kecamatan untuk Kabupaten ini. Daftar akan tersedia setelah data wilayah dimuat.</span>}
+                  </div>
+                  <p className="text-[11px] text-slate-600">Akses tersimpan: <strong className="text-emerald-800">{formData.assignedKecamatan?.includes('ALL') || !formData.assignedKecamatan?.length ? 'Semua Kecamatan' : formData.assignedKecamatan.join(', ')}</strong></p>
                 </div>
+              )}
 
                 <div className="pt-1 flex items-center gap-2">
                   <input
@@ -909,56 +862,45 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                 </div>
               </div>
 
-              {/* Granular Permissions Checkboxes */}
+              {/* Hak akses berbentuk matriks centang */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    3. Rincian Hak Akses Modul (Granular Permissions)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        permissions: { ...ALL_PERMISSIONS_GRANTED },
-                      }))
-                    }
-                    className="text-[11px] font-bold text-emerald-700 hover:underline"
-                  >
-                    Beri Semua Hak Akses
-                  </button>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div><h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Matriks Hak Akses Pengguna</h4><p className="text-[10px] text-slate-500 mt-1">Centang izin menu dan tindakan yang boleh dilakukan akun ini.</p></div>
+                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, permissions: { ...ALL_PERMISSIONS_GRANTED } }))} className="text-[11px] font-bold text-emerald-700 hover:underline">Centang Semua</button>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {[
-                    { key: 'canViewDashboard' as const, label: 'Akses Dashboard Ringkasan Utama' },
-                    { key: 'canViewAudit' as const, label: 'Akses Audit & Deteksi Anomali NIK' },
-                    { key: 'canViewByNameNik' as const, label: 'Akses By Name By NIK' },
-                    { key: 'canViewRekapitulasi' as const, label: 'Akses Rekapitulasi Alokasi Pupuk' },
-                    { key: 'canViewMasterData' as const, label: 'Lihat Master Data Petani (e-RDKK)' },
-                    { key: 'canAddFarmer' as const, label: 'Tambah Baris Petani Baru' },
-                    { key: 'canEditFarmer' as const, label: 'Ubah Data Petani' },
-                    { key: 'canDeleteFarmer' as const, label: 'Hapus Data Petani' },
-                    { key: 'canImportExcel' as const, label: 'Impor Master Data Excel / CSV' },
-                    { key: 'canExportExcel' as const, label: 'Ekspor Laporan & Data ke Excel' },
-                    { key: 'canManageUsers' as const, label: 'Kelola Hak Akses & Pengguna' },
-                    { key: 'canManageDatabase' as const, label: 'Kelola Database (Backup, Restore, Hapus)' },
-                    ...(formData.role === 'super_admin' && formData.adminScope === 'kabupaten' ? [{ key: 'canPushDatabase' as const, label: 'Izin Push Database ke Server (Kabupaten aktif)' }] : []),
-                  ].map((perm) => (
-                    <label
-                      key={perm.key}
-                      className="p-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={formData.permissions[perm.key]}
-                        onChange={() => handleTogglePermission(perm.key)}
-                        className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                      />
-                      <span className="text-[11px] font-medium text-slate-800">{perm.label}</span>
-                    </label>
-                  ))}
+                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                  <table className="w-full min-w-[620px] text-xs text-left">
+                    <thead className="bg-slate-800 text-white"><tr><th className="p-2.5">Kelompok / Hak Akses</th><th className="p-2.5 text-center">Izinkan</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      <tr><td colSpan={2} className="p-2 bg-slate-100 font-black text-slate-700">MENU YANG BISA DIAKSES</td></tr>
+                      {[
+                        { key: 'canViewDashboard' as const, label: 'Dashboard Utama' },
+                        { key: 'canViewAudit' as const, label: 'Audit & Deteksi Anomali NIK' },
+                        { key: 'canViewByNameNik' as const, label: 'By Name By NIK' },
+                        { key: 'canViewRekapitulasi' as const, label: 'Rekapitulasi Alokasi' },
+                        { key: 'canViewMasterData' as const, label: 'Master Data e-RDKK' },
+                        { key: 'canViewWilayahKecamatan' as const, label: 'Wilayah Kecamatan' },
+                        { key: 'canViewMasterWilayah' as const, label: 'Master Wilayah' },
+                        { key: 'canViewTransaksiPetani' as const, label: 'Transaksi Kartu Tani & i-Pubers' },
+                        { key: 'canViewMonitoringTebusan' as const, label: 'Monitoring Tebusan' },
+                        { key: 'canViewKiosCoverage' as const, label: 'Cakupan Kios' },
+                        { key: 'canManageUsers' as const, label: 'Kelola Hak Akses User' },
+                        { key: 'canManageDatabase' as const, label: 'Kelola Database' },
+                      ].map(item => <tr key={item.key}><td className="p-2.5 font-medium text-slate-700">{item.label}</td><td className="p-2.5 text-center"><input aria-label={item.label} type="checkbox" checked={Boolean(formData.permissions[item.key])} onChange={() => handleTogglePermission(item.key)} className="w-4 h-4 rounded text-emerald-600" /></td></tr>)}
+                      <tr><td colSpan={2} className="p-2 bg-slate-100 font-black text-slate-700">TINDAKAN / OPERASIONAL</td></tr>
+                      {[
+                        { key: 'canAddFarmer' as const, label: 'Tambah Data Petani' },
+                        { key: 'canEditFarmer' as const, label: 'Edit Data Petani' },
+                        { key: 'canDeleteFarmer' as const, label: 'Hapus Data Petani' },
+                        { key: 'canImportExcel' as const, label: 'Impor Excel / CSV' },
+                        { key: 'canExportExcel' as const, label: 'Ekspor Data / Laporan' },
+                        { key: 'canManageWilayah' as const, label: 'Tambah / Edit / Hapus Wilayah' },
+                        { key: 'canPushDatabase' as const, label: 'Push Database ke Server' },
+                      ].map(item => <tr key={item.key}><td className="p-2.5 font-medium text-slate-700">{item.label}</td><td className="p-2.5 text-center"><input aria-label={item.label} type="checkbox" checked={Boolean(formData.permissions[item.key])} onChange={() => handleTogglePermission(item.key)} className="w-4 h-4 rounded text-emerald-600" /></td></tr>)}
+                    </tbody>
+                  </table>
                 </div>
+                <p className="text-[10px] text-slate-500">Izin Push Database tetap diverifikasi kembali oleh server sebelum proses Push dijalankan.</p>
               </div>
 
               {/* Modal Footer Buttons */}
