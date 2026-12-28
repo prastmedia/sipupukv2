@@ -13,6 +13,7 @@ import {
   Sprout,
   MapPin,
   Building2,
+  Store,
   ChevronDown,
   ChevronRight,
   X,
@@ -488,6 +489,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   >
                                     <BarChart3 className="w-3 h-3 text-blue-400" />
                                     <span>Rekapitulasi Alokasi</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectKecamatanSubmenu(
+                                        kab.namaKabupaten,
+                                        kec.namaKecamatan,
+                                        'wilayah_kerja_ppts'
+                                      )
+                                    }
+                                    className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
+                                      kecamatanSubTab === 'wilayah_kerja_ppts'
+                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                                    }`}
+                                  >
+                                    <Store className="w-3 h-3 text-emerald-400" />
+                                    <span>Wilayah Kerja PPTS</span>
                                   </button>
 
                                   <button
