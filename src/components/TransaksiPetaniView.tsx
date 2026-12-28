@@ -719,16 +719,16 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
       />
 
       {/* Top Banner & Submenu Selector (Compact with Top Border Accent) */}
-      <div className="bg-slate-900 rounded-xl p-3.5 text-white border-t-4 border-t-blue-500 border-x border-b border-slate-800 shadow-sm">
+      <div className="bg-white rounded-xl p-3.5 text-slate-800 border border-slate-200 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[10px] font-bold text-blue-400 uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-sky-700 uppercase tracking-wider">
               <ShoppingBag className="w-3.5 h-3.5 text-blue-300" />
               <span>Menu Transaksi Petani</span>
               <span>&bull;</span>
-              <span className="text-slate-300">Penebusan Pupuk Bersubsidi</span>
+              <span className="text-slate-500">Penebusan Pupuk Bersubsidi</span>
             </div>
-            <h2 className="text-sm sm:text-base font-black text-white tracking-tight">
+            <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight">
               {activeSubTab === 'kartu_tani'
                 ? 'Transaksi Kartu Tani'
                 : 'Transaksi i-Pubers (Kementan & Admin PUD)'}
@@ -736,7 +736,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           </div>
 
           {/* Submenu Pills */}
-          <div className="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/80 shrink-0">
+          <div className="flex items-center bg-slate-50 p-1 rounded-xl border border-slate-200 shrink-0">
             <button
               onClick={() => {
                 onSubTabChange('kartu_tani');
@@ -744,8 +744,8 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
               }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                 activeSubTab === 'kartu_tani'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/70'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white'
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
@@ -762,8 +762,8 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
               }}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
                 activeSubTab === 'ipubers'
-                  ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white'
               }`}
             >
               <Smartphone className="w-4 h-4" />

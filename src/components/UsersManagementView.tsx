@@ -473,7 +473,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
 
       {isUserGlobalAdmin(currentUser) && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
           <div>
             <h3 className="text-sm font-black text-slate-900">Impor Pengguna & Hak Akses dari Excel</h3>
             <p className="mt-1 text-xs text-slate-600">Khusus Super Admin Pusat. Import hanya membuat akun baru; username duplikat ditolak. Password awal Pupuk123 wajib diganti saat login pertama.</p>

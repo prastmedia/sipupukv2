@@ -585,10 +585,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                             Monitoring Realisasi &amp; Riwayat Transaksi Per Kios Pengecer (PPTS)
                           </span>
                         </h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Cek detail transaksi Kartu Tani &amp; i-Pubers di setiap kios tempat
-                          petani terdaftar maupun bertransaksi.
-                        </p>
+                        
                       </div>
                       <button
                         type="button"
