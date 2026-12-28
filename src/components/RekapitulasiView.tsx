@@ -224,7 +224,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const skDesaSummary = useMemo(() => {
     const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
     for (const row of activeRecords) {
-      const desa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan) || row.desa || 'Tanpa Desa';
+      const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
+      const desa = resolvedDesa && resolvedDesa !== '-' ? resolvedDesa : (row.desa || 'Tanpa Desa');
       const key = [row.kabupaten, row.kecamatan, desa].join('|').toLowerCase();
       const group = groups.get(key) || {
         kabupaten: String(row.kabupaten || ''), kecamatan: String(row.kecamatan || ''),
@@ -1218,28 +1219,28 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       {formatHa(wilayahSummary.reduce((acc, w) => acc + w.totalLuasHa, 0))}
                     </td>
                     <td className="p-2.5 text-right text-blue-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0) : skMtDistribution.annual.urea)}
                     </td>
                     <td className="p-2.5 text-right text-emerald-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0) : skMtDistribution.annual.npk)}
                     </td>
                     <td className="p-2.5 text-right text-purple-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0) : skMtDistribution.annual.sp36)}
                     </td>
                     <td className="p-2.5 text-right text-indigo-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0) : skMtDistribution.annual.za)}
                     </td>
                     <td className="p-2.5 text-right text-amber-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0) : skMtDistribution.annual.organik)}
                     </td>
                     <td className="p-2.5 text-right text-lime-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0) : skMtDistribution.annual.organikCair)}
                     </td>
                     <td className="p-2.5 text-right text-teal-300 bg-slate-900">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0) : skMtDistribution.annual.npkFormula)}
                     </td>
                     <td className="p-2.5 text-right bg-emerald-800 text-white font-black">
-                      {formatKg(wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0))}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0) : skMtDistribution.annual.total)}
                     </td>
                   </tr>
                 </tfoot>
