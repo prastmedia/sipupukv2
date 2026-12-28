@@ -295,7 +295,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="sipupuk-module space-y-6">
       {isSuperAdmin && (
         <section className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
