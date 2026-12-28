@@ -1338,7 +1338,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {paginatedFarmers.map((f) => {
-                  const skAllocation = getSkAllocationForRows(activeRecords.filter((r) => r.ktp === f.ktp)).annual;
+                  const skAllocation = getSkAllocationForRows(activeRecords.filter((r) => getFarmerAllocationKey(r) === getFarmerAllocationKey(f))).annual;
                   const displayAllocation = recapSource === 'erdkk' ? {
                     urea: f.totalUrea1Tahun, npk: f.totalNpk1Tahun, sp36: f.totalSp361Tahun || 0,
                     za: f.totalZa1Tahun, organik: f.totalOrganik1Tahun, organikCair: f.totalOrganikCair1Tahun || 0,
