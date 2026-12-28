@@ -228,7 +228,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
   };
 
   return (
-    <div className="sipupuk-module space-y-3.5">
+    <div className="sipupuk-module sipupuk-master-data-module space-y-3.5">
       {/* Top Action Header (Slim & Crisp with Accent Border) */}
       <div className="bg-white rounded-xl p-3 border-t-3 border-t-sky-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div>
