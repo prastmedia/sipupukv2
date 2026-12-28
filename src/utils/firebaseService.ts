@@ -718,6 +718,7 @@ async function saveLocalStagedChanges(payload: {
   usersList: UserAccount[];
   deletedUsernames: string[];
   isCleared: boolean;
+  skDinas?: AlokasiSKDinas[];
 }): Promise<void> {
   incrementPendingMongoPush(1);
   await saveSingleDatabaseToDB(payload);
@@ -733,6 +734,7 @@ export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Prom
     usersList: getStoredUsers(),
     deletedUsernames: getDeletedUsernames(),
     isCleared: isDatabaseCleared(),
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
@@ -826,6 +828,7 @@ export async function syncFullStateToCloud(payload: {
   usersList: UserAccount[];
   deletedUsernames?: string[];
   isCleared?: boolean;
+  skDinas?: AlokasiSKDinas[];
 }): Promise<void> {
   await saveLocalStagedChanges({
     records: payload.records,
@@ -836,5 +839,6 @@ export async function syncFullStateToCloud(payload: {
     usersList: payload.usersList,
     deletedUsernames: payload.deletedUsernames || getDeletedUsernames(),
     isCleared: Boolean(payload.isCleared) && payload.records.length === 0,
+    skDinas: payload.skDinas || getStoredAlokasiSKDinasList(),
   });
 }
