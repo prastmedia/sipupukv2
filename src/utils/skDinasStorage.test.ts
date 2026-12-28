@@ -26,6 +26,12 @@ test('SK Dinas upsert replaces the same Kabupaten/Kecamatan without duplicating 
   assert.equal(updated[0].urea, 250);
 });
 
+test('SK Dinas manual status is retained when saving a Kecamatan allocation', () => {
+  const updated = upsertAlokasiSKDinasInList([], entry({ statusSK: 'Menunggu pengesahan' }));
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].statusSK, 'Menunggu pengesahan');
+});
+
 test('SK Dinas lookup normalizes Kabupaten and Kecamatan names', () => {
   const found = findAlokasiSKDinasForKecamatan(
     [entry()],
