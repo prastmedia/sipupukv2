@@ -73,7 +73,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   // Allocation identity is NIK + source district + kiosk. Official kiosk code
   // wins; normalized kiosk name is used only when the code is unavailable.
   const farmerKioskMap = new Map<string, PetaniRecord[]>();
-  const kiosByNik = new Map<string, Set<string>>();
+  const kiosByNikDistrict = new Map<string, Set<string>>();
   const poktansByNik = new Map<string, Set<string>>();
   // Duplicate registration is checked per NIK + district + commodity across
   // distinct source e-RDKK rows. Repeating a commodity across MT columns in
@@ -99,9 +99,10 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const allocationKey = [cleanKtp, districtKey, kioskKey].join('::');
     const rows = farmerKioskMap.get(allocationKey);
     if (rows) rows.push(record); else farmerKioskMap.set(allocationKey, [record]);
-    const kios = kiosByNik.get(cleanKtp) || new Set<string>();
-    kios.add(`${districtKey}::${kioskKey}`);
-    kiosByNik.set(cleanKtp, kios);
+    const nikDistrictKey = [cleanKtp, districtKey].join('::');
+    const kios = kiosByNikDistrict.get(nikDistrictKey) || new Set<string>();
+    kios.add(kioskKey);
+    kiosByNikDistrict.set(nikDistrictKey, kios);
     if (cleanKtp && normalize(record.namaPoktan)) {
       const poktans = poktansByNik.get(cleanKtp) || new Set<string>();
       poktans.add(`${normalize(record.namaPoktan)}|${normalize(record.kodeDesa)}`);
@@ -122,7 +123,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
   const byNikMap = new Map<string, FarmerAggregated[]>();
 
   const multiPoktanCount = Array.from(poktansByNik.values()).filter((poktans) => poktans.size > 1).length;
-  const multiKiosCount = Array.from(kiosByNik.values()).filter((kios) => kios.size > 1).length;
+  const multiKiosCount = Array.from(kiosByNikDistrict.values()).filter((kios) => kios.size > 1).length;
   let duplicateRecordCount = 0;
   let exceedingLandCount = 0;
 
@@ -259,7 +260,9 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     // Anomalies
     const nikPoktanCount = poktansByNik.get(ktpKey)?.size || poktanIdentitySet.size;
     const isMultiPoktan = nikPoktanCount > 1;
-    const isMultiKios = (kiosByNik.get(ktpKey)?.size || 0) > 1;
+    const nikDistrictKey = [ktpKey, [normalize(first.kabupaten), normalize(first.kecamatan)].join('|')].join('::');
+    const kiosInDistrict = kiosByNikDistrict.get(nikDistrictKey)?.size || 0;
+    const isMultiKios = kiosInDistrict > 1;
     const isDuplicateEntry = farmerRecords.some((r) => {
       const commoditiesInSourceRow = new Set([
         normalize(r.komoditasMT1),
@@ -279,7 +282,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
       anomalyReasons.push(`Terdaftar pada ${nikPoktanCount} kombinasi Poktan/Desa pada seluruh alokasi NIK`);
     }
     if (isMultiKios) {
-      anomalyReasons.push(`NIK ini memiliki alokasi pada ${(kiosByNik.get(ktpKey)?.size || 0)} kombinasi Kecamatan/Kios`);
+      anomalyReasons.push(`NIK ini terdaftar pada ${kiosInDistrict} kios/pengecer berbeda dalam Kecamatan ${first.kecamatan || '-'}`);
       // Counted once per unique NIK above, not once per kiosk allocation.
     }
     if (isDuplicateEntry) {
