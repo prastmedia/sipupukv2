@@ -49,6 +49,7 @@ export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
   canManageWilayah: true,
   canManageUsers: true,
   canManageDatabase: true,
+  canPushDatabase: true,
 };
 
 export const VERIFIKATOR_PERMISSIONS: UserPermissions = {
@@ -65,6 +66,7 @@ export const VERIFIKATOR_PERMISSIONS: UserPermissions = {
   canManageWilayah: true,
   canManageUsers: false,
   canManageDatabase: false,
+  canPushDatabase: false,
 };
 
 export const AUDITOR_PERMISSIONS: UserPermissions = {
@@ -158,7 +160,7 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
   const basePerms = getRoleDefaultPermissions(effectiveRole);
   const effectivePermissions: UserPermissions =
     effectiveRole === 'super_admin'
-      ? { ...ALL_PERMISSIONS_GRANTED }
+      ? { ...ALL_PERMISSIONS_GRANTED, ...(u.permissions || {}), canPushDatabase: Boolean(u.permissions?.canPushDatabase) || (u.adminScope !== 'kabupaten') }
       : {
           ...basePerms,
           ...(u.permissions || {}),
