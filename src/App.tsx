@@ -110,6 +110,7 @@ import { ModalImport } from './components/ModalImport';
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { ModalMongoSync } from './components/ModalMongoSync';
+import { getStoredAlokasiSKDinasList } from './utils/skDinasStorage';
 import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -559,6 +560,7 @@ export default function App() {
           kartuTaniRecords,
           ipubersRecords,
           kiosCoverage,
+          skDinas: getStoredAlokasiSKDinasList(),
           usersList: users,
           deletedUsernames: getDeletedUsernames(),
           isCleared: isDatabaseCleared() && records.length === 0,
