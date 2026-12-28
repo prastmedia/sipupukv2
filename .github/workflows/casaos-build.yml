@@ -311,7 +311,7 @@ jobs:
           assert(emptyYearPayload.petani?.rows?.length === 0, '2027 tenant must not read 2026 tenant farmer rows');
           const forbiddenTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'local-admin-ci',
-            password: 'LocalAdmin123',
+            password: 'LocalAdmin456',
             selectedKabupaten: 'Other County',
             selectedYear: 2026
           });
