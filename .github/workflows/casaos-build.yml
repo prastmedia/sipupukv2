@@ -243,13 +243,22 @@ jobs:
 
           const regionalLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'regional-ci',
-            password: 'Klt1234',
+            password: 'Pupuk' + '123',
             selectedKabupaten: 'CI Test',
             selectedYear: 2026
           });
           assert(regionalLogin.ok, 'Default-password regional login failed');
           const regionalCookie = (regionalLogin.headers.get('set-cookie') || '').split(';')[0];
           assert(regionalCookie, 'Regional session cookie was not issued');
+          const regionalMe = await jsonRequest('/api/auth/me', 'GET', undefined, regionalCookie);
+          assert(regionalMe.ok && (await regionalMe.json()).user?.mustChangePassword === true, 'New account must be flagged for first-login password change');
+          const blockedRegionalRead = await jsonRequest('/api/single-db', 'GET', undefined, regionalCookie);
+          assert(blockedRegionalRead.status === 403, 'New account must not access app APIs before changing its password');
+          const regionalPasswordChange = await jsonRequest('/api/auth/change-password', 'POST', {
+            currentPassword: 'Pupuk' + '123',
+            newPassword: 'RegionalCI123'
+          }, regionalCookie);
+          assert(regionalPasswordChange.ok, 'New regional user must be able to change its initial password');
 
           const regionalSnapshotResponse = await jsonRequest('/api/single-db', 'GET', undefined, regionalCookie);
           assert(regionalSnapshotResponse.ok, 'Regional snapshot read failed');
@@ -285,6 +294,11 @@ jobs:
           assert(localAdminLogin.ok, 'Same Kabupaten account must be valid in another year');
           const localAdminCookie = (localAdminLogin.headers.get('set-cookie') || '').split(';')[0];
           assert(localAdminCookie, 'Local admin session cookie was not issued');
+          const localAdminPasswordChange = await jsonRequest('/api/auth/change-password', 'POST', {
+            currentPassword: 'LocalAdmin123',
+            newPassword: 'LocalAdmin456'
+          }, localAdminCookie);
+          assert(localAdminPasswordChange.ok, 'Kabupaten Super Admin must complete the initial password change');
           const localTenantCreate = await jsonRequest('/api/tenants', 'POST', {
             kabupaten: 'Forbidden County', year: 2028
           }, localAdminCookie);
@@ -297,7 +311,7 @@ jobs:
           assert(emptyYearPayload.petani?.rows?.length === 0, '2027 tenant must not read 2026 tenant farmer rows');
           const forbiddenTenantLogin = await jsonRequest('/api/auth/login', 'POST', {
             username: 'local-admin-ci',
-            password: 'LocalAdmin123',
+            password: 'LocalAdmin456',
             selectedKabupaten: 'Other County',
             selectedYear: 2026
           });

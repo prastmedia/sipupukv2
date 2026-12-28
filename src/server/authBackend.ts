@@ -7,7 +7,7 @@ import { getSipupukIdentityPool, resolveSipupukTenant, runWithSipupukTenant } fr
 
 const SESSION_COOKIE = 'sipupuk_session';
 const SESSION_TTL_HOURS = 8;
-const DEFAULT_USER_PASSWORD = 'Klt1234';
+const DEFAULT_USER_PASSWORD = 'Pupuk123';
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
 const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
 
@@ -159,6 +159,10 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
       return;
     }
     (req as any).sipupukUser = { ...user, activeYear };
+    if ((user as any).mustChangePassword && !['/api/auth/change-password', '/api/auth/logout', '/api/auth/me'].includes(req.path)) {
+      res.status(403).json({ error: 'Anda wajib mengganti password sebelum menggunakan aplikasi.', mustChangePassword: true });
+      return;
+    }
     runWithSipupukTenant(tenant, next);
   } catch (error) {
     console.error('[SIPUPUK] Pemeriksaan sesi gagal:', error);
@@ -266,7 +270,12 @@ export async function changeSipupukPassword(req: Request, res: Response): Promis
     res.status(400).json({ error: 'Password lama tidak sesuai.' }); return;
   }
   if (currentPassword === newPassword) { res.status(400).json({ error: 'Password baru harus berbeda dari password lama.' }); return; }
-  await db.execute('UPDATE sipupuk_users SET password_hash = ? WHERE id = ?', [passwordHash(newPassword), current.id]);
+  const [profileRows] = await db.execute<RowDataPacket[]>('SELECT profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [current.id]);
+  const profile = profileRows.length
+    ? (typeof profileRows[0].profile_json === 'string' ? JSON.parse(profileRows[0].profile_json) : profileRows[0].profile_json)
+    : {};
+  delete profile.mustChangePassword;
+  await db.execute('UPDATE sipupuk_users SET password_hash = ?, profile_json = ? WHERE id = ?', [passwordHash(newPassword), JSON.stringify(profile), current.id]);
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, message: 'Password berhasil diperbarui.' });
 }
@@ -347,12 +356,19 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
       ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: Boolean(input.permissions?.canPushDatabase) }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
+    mustChangePassword: idAlreadyExists
+      ? (typeof (input as any).mustChangePassword === 'boolean' ? (input as any).mustChangePassword : undefined)
+      : true,
   };
   if (idAlreadyExists) {
       if (current.id === id && input.isActive === false) {
       res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
     }
     const [existingRows] = await db.execute<RowDataPacket[]>('SELECT role, is_active, profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    if (existingRows.length) {
+      const existingProfile = typeof existingRows[0].profile_json === 'string' ? JSON.parse(existingRows[0].profile_json) : existingRows[0].profile_json;
+      if (existingProfile?.mustChangePassword) profile.mustChangePassword = true;
+    }
     if (localAdmin && existingRows.length) {
       const targetProfile = typeof existingRows[0].profile_json === 'string' ? JSON.parse(existingRows[0].profile_json) : existingRows[0].profile_json;
       const targetAssigned = Array.isArray(targetProfile?.assignedKabupaten) ? targetProfile.assignedKabupaten : [];
@@ -384,6 +400,82 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     );
   }
   res.json({ ok: true, user: { ...profile, id, username, password: '', role, isActive: input.isActive !== false } });
+}
+
+
+const IMPORT_PERMISSION_KEYS = Object.keys(ALL_PERMISSIONS);
+
+export async function importSipupukUsers(req: Request, res: Response): Promise<void> {
+  const current = (req as any).sipupukUser as AppUser | undefined;
+  if (!current || !isGlobal(current)) {
+    res.status(403).json({ error: 'Impor pengguna hanya dapat dilakukan oleh Super Admin Pusat.' });
+    return;
+  }
+  const rows = Array.isArray(req.body?.users) ? req.body.users : [];
+  if (!rows.length || rows.length > 500) {
+    res.status(400).json({ error: 'File harus berisi 1 sampai 500 baris pengguna.' });
+    return;
+  }
+
+  const db = getSipupukIdentityPool();
+  const results: Array<{ row: number; username: string; ok: boolean; error?: string }> = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const item = rows[index] || {};
+    const rowNumber = Number(item.rowNumber) || index + 3;
+    const username = String(item.username || '').trim();
+    const role = String(item.role || '') as Role;
+    const assignedKabupaten = Array.isArray(item.assignedKabupaten)
+      ? item.assignedKabupaten.map((v: unknown) => String(v || '').trim()).filter(Boolean)
+      : String(item.kabupaten || '').split(',').map((v: string) => v.trim()).filter(Boolean);
+    const assignedKecamatan = Array.isArray(item.assignedKecamatan)
+      ? item.assignedKecamatan.map((v: unknown) => String(v || '').trim()).filter(Boolean)
+      : String(item.kecamatan || 'ALL').split(',').map((v: string) => v.trim()).filter(Boolean);
+    const permissions = item.permissions || {};
+    let error = '';
+    if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) error = 'Username harus 3-80 karakter dan hanya berisi huruf, angka, titik, garis bawah, atau minus.';
+    else if (!['verifikator', 'penyuluh', 'auditor', 'super_admin'].includes(role)) error = 'Role tidak valid. Super Admin Pusat tidak dapat dibuat melalui impor.';
+    else if (assignedKabupaten.length !== 1 || assignedKabupaten[0] === 'ALL') error = 'Setiap akun impor wajib memiliki tepat satu Kabupaten.';
+    else if (!IMPORT_PERMISSION_KEYS.every((key) => typeof permissions[key] === 'boolean')) error = 'Semua 19 hak akses wajib diisi dengan nilai 1 atau 0.';
+    else if (IMPORT_PERMISSION_KEYS.some((key) => permissions[key] !== true && permissions[key] !== false)) error = 'Nilai hak akses hanya boleh 1 atau 0.';
+    if (error) { results.push({ row: rowNumber, username, ok: false, error }); continue; }
+
+    const id = 'usr_' + randomBytes(12).toString('hex');
+    const adminScope = role === 'super_admin' ? 'kabupaten' : undefined;
+    const profile = {
+      namaLengkap: String(item.namaLengkap || username).trim().slice(0, 160),
+      email: String(item.email || '').trim().slice(0, 160),
+      jabatan: String(item.jabatan || '').trim().slice(0, 160),
+      wilayahTugas: assignedKabupaten[0],
+      assignedKabupaten,
+      assignedKecamatan: assignedKecamatan.length ? assignedKecamatan : ['ALL'],
+      ...(adminScope ? { adminScope } : {}),
+      permissions: Object.fromEntries(IMPORT_PERMISSION_KEYS.map((key) => [key, permissions[key]])),
+      createdAt: new Date().toISOString(),
+      mustChangePassword: true,
+    };
+    try {
+      await db.execute(
+        'INSERT INTO sipupuk_users (id, username, password_hash, role, is_active, profile_json) VALUES (?, ?, ?, ?, 1, ?)',
+        [id, username, passwordHash(DEFAULT_USER_PASSWORD), role, JSON.stringify(profile)]
+      );
+      results.push({ row: rowNumber, username, ok: true });
+    } catch (cause) {
+      const message = String((cause as any)?.code || '');
+      results.push({
+        row: rowNumber,
+        username,
+        ok: false,
+        error: message === 'ER_DUP_ENTRY' ? 'Username sudah digunakan secara global.' : 'Gagal menyimpan akun ke database.',
+      });
+    }
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    created: results.filter((result) => result.ok).length,
+    failed: results.filter((result) => !result.ok).length,
+    results,
+  });
 }
 
 export async function deleteSipupukUser(req: Request, res: Response): Promise<void> {

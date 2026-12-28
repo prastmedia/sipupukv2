@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Users,
   Shield,
@@ -97,7 +98,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     username: '',
     namaLengkap: '',
     email: '',
-    password: 'Klt1234',
+    password: 'Pupuk123',
     role: 'verifikator',
     adminScope: 'kabupaten',
     jabatan: 'Petugas Verifikator Wilayah',
@@ -112,6 +113,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<UserAccount | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [importRows, setImportRows] = useState<any[]>([]);
+  const [importMessage, setImportMessage] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [importResultRows, setImportResultRows] = useState<Array<{ row: number; username: string; ok: boolean; error?: string }>>([]);
+  const [importCreatedCount, setImportCreatedCount] = useState(0);
 
   // Available kecamatan options for current selected kabupaten in modal
   const availableKecamatansForSelectedKab = useMemo(() => {
@@ -137,7 +143,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       username: '',
       namaLengkap: '',
       email: '',
-      password: 'Klt1234',
+      password: 'Pupuk123',
       role: 'verifikator',
       adminScope: isUserGlobalAdmin(currentUser) ? 'central' : 'kabupaten',
       jabatan: 'Petugas Verifikator e-RDKK',
@@ -317,6 +323,110 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     showToast(`Pengguna @${target.username} (${target.namaLengkap}) telah berhasil dihapus.`);
   };
 
+
+  const importPermissionKeys: Array<keyof UserPermissions> = [
+    'canViewDashboard', 'canViewAudit', 'canViewByNameNik', 'canViewRekapitulasi',
+    'canViewMasterData', 'canAddFarmer', 'canEditFarmer', 'canDeleteFarmer',
+    'canImportExcel', 'canExportExcel', 'canManageWilayah', 'canManageUsers',
+    'canManageDatabase', 'canPushDatabase', 'canViewWilayahKecamatan',
+    'canViewMasterWilayah', 'canViewTransaksiPetani', 'canViewMonitoringTebusan',
+    'canViewKiosCoverage',
+  ];
+  const importPermissionLabels = [
+    'Dashboard', 'Audit', 'Cari Nama / NIK', 'Rekapitulasi', 'Master Data',
+    'Tambah Petani', 'Edit Petani', 'Hapus Petani', 'Impor Excel', 'Ekspor Excel',
+    'Kelola Wilayah', 'Kelola Pengguna', 'Kelola Database', 'Push Database',
+    'Wilayah Kecamatan', 'Master Wilayah', 'Transaksi Petani',
+    'Monitoring Tebusan', 'Cakupan Kios',
+  ];
+
+  const handleDownloadImportTemplate = () => {
+    const identityHeaders = ['Username', 'Nama Lengkap', 'Email', 'Role', 'Kabupaten', 'Kecamatan', 'Jabatan'];
+    const groupRow = ['Identitas', '', '', '', '', '', '', 'Jenis Hak'];
+    const headerRow = [...identityHeaders, ...importPermissionLabels.map((label) => `Item Hak Akses - ${label}`)];
+    const sheet = XLSX.utils.aoa_to_sheet([groupRow, headerRow]);
+    sheet['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+      { s: { r: 0, c: 7 }, e: { r: 0, c: 25 } },
+    ];
+    sheet['!cols'] = [...identityHeaders.map(() => ({ wch: 22 })), ...importPermissionLabels.map(() => ({ wch: 22 }))];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Impor Pengguna');
+    XLSX.writeFile(book, 'Template_Impor_Pengguna_SIPUPUK.xlsx');
+  };
+
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    setImportRows([]);
+    setImportResultRows([]);
+    setImportCreatedCount(0);
+    setImportMessage('');
+    if (!file) return;
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
+      if (rows.length < 2 || String(rows[0]?.[7] || '').trim() !== 'Jenis Hak' || !String(rows[1]?.[7] || '').startsWith('Item Hak Akses - ')) {
+        throw new Error('Format Excel tidak sesuai template SIPUPUK. Unduh template resmi terlebih dahulu.');
+      }
+      const parsed = rows.slice(2).map((cells, index) => {
+        const permissions: Record<string, unknown> = {};
+        importPermissionKeys.forEach((key, permissionIndex) => {
+          const value = cells[7 + permissionIndex];
+          permissions[key] = value === 1 || String(value).trim() === '1'
+            ? true
+            : value === 0 || String(value).trim() === '0'
+              ? false
+              : value;
+        });
+        return {
+          rowNumber: index + 3,
+          username: String(cells[0] || '').trim(),
+          namaLengkap: String(cells[1] || '').trim(),
+          email: String(cells[2] || '').trim(),
+          role: String(cells[3] || '').trim().toLowerCase(),
+          kabupaten: String(cells[4] || '').trim(),
+          kecamatan: String(cells[5] || 'ALL').trim(),
+          jabatan: String(cells[6] || '').trim(),
+          permissions,
+        };
+      }).filter((item) => item.username || item.namaLengkap || item.kabupaten);
+      if (!parsed.length) throw new Error('Tidak ditemukan baris pengguna pada Excel.');
+      setImportRows(parsed);
+      setImportMessage(`${parsed.length} baris siap diperiksa dan diimpor.`);
+    } catch (error) {
+      setImportMessage(error instanceof Error ? error.message : 'Gagal membaca file Excel.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleSubmitBulkImport = async () => {
+    if (!importRows.length || isImporting) return;
+    setIsImporting(true);
+    setImportMessage('');
+    try {
+      const response = await fetch('/api/users/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ users: importRows }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Impor pengguna gagal.');
+      const failures = (result.results || []).filter((item: any) => !item.ok);
+      setImportResultRows(result.results || []);
+      setImportCreatedCount(Number(result.created) || 0);
+      setImportMessage(`Selesai: ${result.created || 0} akun dibuat, ${result.failed || 0} baris gagal.${failures.length ? ' Periksa username dan nomor baris pada hasil impor.' : ''}`);
+      setImportRows([]);
+      
+    } catch (error) {
+      setImportMessage(error instanceof Error ? error.message : 'Terjadi kesalahan saat impor.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   // Guaranteed deduplicated and filtered users
   const uniqueUsers: UserAccount[] = useMemo(() => deduplicateUsers(users), [users]);
   const filteredUsers: UserAccount[] = useMemo(() => {
@@ -363,6 +473,44 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
           </button>
         </div>
       </div>
+
+
+      {isUserGlobalAdmin(currentUser) && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-black text-slate-900">Impor Pengguna & Hak Akses dari Excel</h3>
+            <p className="mt-1 text-xs text-slate-600">Khusus Super Admin Pusat. Role: verifikator, penyuluh, auditor, atau super_admin (scope Kabupaten). Isi satu Kabupaten; Kecamatan dapat diisi ALL atau daftar dipisahkan koma. Setiap hak akses wajib 1 (diizinkan) atau 0 (ditolak). Akun baru memakai password awal Pupuk123 dan wajib menggantinya saat login pertama.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={handleDownloadImportTemplate} className="rounded-xl border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">Unduh Template Excel</button>
+            <label className="cursor-pointer rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">
+              Pilih File Excel
+              <input type="file" accept=".xlsx,.xls" onChange={handleImportFile} className="hidden" />
+            </label>
+            {importRows.length > 0 && <span className="text-xs font-semibold text-slate-700">{importRows.length} baris terdeteksi</span>}
+            <button type="button" disabled={!importRows.length || isImporting} onClick={handleSubmitBulkImport} className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{isImporting ? 'Mengimpor...' : 'Impor Pengguna'}</button>
+          </div>
+          {importMessage && <p className="text-xs font-semibold text-slate-700">{importMessage}</p>}
+          {importRows.length > 0 && <p className="text-[11px] text-slate-500">Pratinjau: {importRows.slice(0, 5).map((row) => row.username || '(username kosong)').join(', ')}{importRows.length > 5 ? ', ...' : ''}. Username yang sudah terdaftar akan ditolak dan tidak ditimpa.</p>}
+          {importResultRows.length > 0 && (
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3">
+              <p className="mb-2 text-xs font-bold text-slate-700">Rincian hasil per baris</p>
+              <ul className="space-y-1 text-[11px]">
+                {importResultRows.map((item) => (
+                  <li key={`${item.row}-${item.username}`} className={item.ok ? 'text-emerald-700' : 'text-rose-700'}>
+                    Baris {item.row} · {item.username || '(username kosong)'} — {item.ok ? 'Berhasil dibuat' : item.error || 'Gagal'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {importCreatedCount > 0 && (
+            <button type="button" onClick={() => window.location.reload()} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+              Muat Ulang Daftar Pengguna
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Filter and User Count */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -634,7 +782,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         required={!editingUser}
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Default: Klt1234 (min. 6 karakter, huruf besar/kecil & angka)'}
+                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Default: Pupuk123 (min. 6 karakter, huruf besar/kecil & angka)'}
                         className="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button

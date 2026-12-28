@@ -14,7 +14,7 @@ import {
 import {
   initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin, requireSipupukDatabasePush,
   loginSipupuk, currentSipupukUser, logoutSipupuk, changeSipupukPassword,
-  listSipupukUsers, saveSipupukUser, deleteSipupukUser, readAnnouncement, saveAnnouncement,
+  listSipupukUsers, saveSipupukUser, deleteSipupukUser, importSipupukUsers, readAnnouncement, saveAnnouncement,
 } from './src/server/authBackend.ts';
 
 async function startServer() {
@@ -103,6 +103,10 @@ async function startServer() {
   app.post('/api/users', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try { await saveSipupukUser(req, res); }
     catch (error) { console.error('[SIPUPUK] Simpan pengguna gagal:', error); res.status(400).json({ error: 'Gagal menyimpan pengguna. Pastikan username belum digunakan.' }); }
+  });
+  app.post('/api/users/import', requireSipupukUser, requireSipupukCentralAdmin, async (req: Request, res: Response) => {
+    try { await importSipupukUsers(req, res); }
+    catch (error) { console.error('[SIPUPUK] Impor pengguna gagal:', error); res.status(503).json({ error: 'Gagal memproses impor pengguna.' }); }
   });
   app.put('/api/users/:id', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try { await saveSipupukUser(req, res); }
