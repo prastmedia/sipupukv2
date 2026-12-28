@@ -8,12 +8,10 @@ import {
   AlertCircle,
   Sprout,
   CheckCircle2,
-  Building2,
   MapPin,
   ArrowRight,
   ChevronDown,
   Database,
-  FileSpreadsheet,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -187,374 +185,158 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-slate-950 flex items-center justify-center p-3 sm:p-6 lg:p-8 relative overflow-x-hidden selection:bg-emerald-500 selection:text-white">
-      {/* Background Ambient Glows */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-teal-600/15 rounded-full blur-3xl pointer-events-none" />
+    <main
+      className="sipupuk-login-screen min-h-screen w-full flex items-center justify-center px-4 py-6 sm:px-6"
+      style={{ backgroundImage: "linear-gradient(110deg, rgba(2, 24, 21, .22), rgba(2, 24, 21, .38)), url('/sipupuk-login-bg.webp')" }}
+    >
+      <section className="w-full max-w-[420px] rounded-3xl border border-white/30 bg-slate-950/50 p-5 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-6">
+        <header className="mb-5 flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/30 bg-emerald-500/25 text-emerald-100 shadow-lg">
+            <Sprout className="h-6 w-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl font-black tracking-tight text-white">sipupuk</h1>
+            <p className="text-[11px] font-medium text-emerald-100/85">Masuk ke akun Anda</p>
+          </div>
+          <span className="ml-auto rounded-full border border-emerald-200/30 bg-emerald-300/15 px-2.5 py-1 text-[10px] font-bold text-emerald-50">SIPUPUK</span>
+        </header>
 
-      {/* Main Single-Screen Login Card */}
-      <div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col lg:flex-row relative z-10 my-auto">
-        {/* ============================================================ */}
-        {/* LEFT COLUMN: FORM LOGIN (DISEBELAH KIRI)                    */}
-        {/* ============================================================ */}
-        <div className="w-full lg:w-7/12 p-6 sm:p-8 lg:p-10 flex flex-col justify-between bg-white">
-          <div>
-            {/* Header / Brand */}
-            <div className="flex items-center justify-between gap-3 mb-5">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-700 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-800/20">
-                  <Sprout className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-lg font-black tracking-tight text-slate-900 leading-none">
-                      SI-PUPUK
-                    </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                      ADMIN PUD
-                    </span>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">
-                    e-rdkk & manajemen petani bersubsidi
-                  </span>
-                </div>
-              </div>
+        <div className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[10px] font-semibold ${
+          isSyncing ? 'border-amber-200/40 bg-amber-300/15 text-amber-50' : 'border-emerald-200/40 bg-emerald-300/15 text-emerald-50'
+        }`}>
+          <span className="flex min-w-0 items-center gap-2">
+            {isSyncing ? <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-300" />}
+            <span className="truncate">{isSyncing ? 'Menghubungkan database...' : `Database aktif · ${totalCloudRecords.toLocaleString('id-ID')} data`}</span>
+          </span>
+          <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5">MariaDB</span>
+        </div>
 
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 hidden sm:inline-block">
-                Multi-Kabupaten
-              </span>
-            </div>
+        {errorMsg && (
+          <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-300/50 bg-rose-950/55 p-3 text-xs text-rose-50">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
-            <div className="mb-4">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Masuk ke Sistem
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Pilih tahun database dan Kabupaten, lalu masukkan kredensial akun petugas Anda.
-              </p>
-            </div>
-
-            {/* Automatic Real-Time Single Unified Database Status Banner */}
-            <div
-              className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-center justify-between gap-2 transition ${
-                isSyncing
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {isSyncing ? (
-                  <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
-                ) : (
-                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500 animate-pulse" />
-                )}
-                <span className="truncate">
-                  {isSyncing
-                    ? 'Menghubungkan ke database SIPUPUK...'
-                    : `MariaDB SIPUPUK Aktif (${totalCloudRecords.toLocaleString('id-ID')} Data Siap)`}
-                </span>
-              </div>
-              <span className="px-2 py-0.5 rounded-md bg-white/80 border border-current/15 text-[10px] font-extrabold shrink-0">
-                MariaDB
-              </span>
-            </div>
-
-            {/* Error Message */}
-            {errorMsg && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs text-rose-800 flex items-start gap-2.5 animate-shake shadow-sm">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <div className="font-medium leading-relaxed">{errorMsg}</div>
-              </div>
-            )}
-
-            {/* Login Form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Step 1: Operational Year Selection */}
-              <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2">
-                <label className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">1</span>
-                  <span>Tahun Database:</span>
-                </label>
-                <div className="relative">
-                  <Database className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <select
-                    value={selectedYear}
-                    onChange={(e) => setSelectedYear(Number(e.target.value))}
-                    className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer appearance-none shadow-xs"
-                  >
-                    {availableYears.map((year) => (
-                      <option key={year} value={year}>Tahun {year}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-                <p className="text-[10px] text-slate-500">Data operasional setiap tahun disimpan pada database terpisah.</p>
-              </div>
-
-              {/* Step 2: Kabupaten Selection (Mandatory) */}
-              <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">
-                      2
-                    </span>
-                    <span>Wilayah Kabupaten Kerja:</span>
-                  </label>
-                  {!isMatchedUserRestricted ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsCustomKabupaten(!isCustomKabupaten)}
-                      className="text-[11px] text-emerald-700 font-bold hover:underline cursor-pointer"
-                    >
-                      {isCustomKabupaten ? '← Pilih dari Daftar' : '+ Kabupaten Lain'}
-                    </button>
-                  ) : (
-                    <span className="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
-                      <Lock className="w-3 h-3" />
-                      <span>Terkunci Sesuai Akun</span>
-                    </span>
-                  )}
-                </div>
-
-                {!isCustomKabupaten || isMatchedUserRestricted ? (
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <select
-                      value={effectiveSelectedKabupaten}
-                      onChange={(e) => setSelectedKabupaten(e.target.value)}
-                      disabled={isMatchedUserRestricted && matchedUserAllowedKabs.length === 1}
-                      className="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer disabled:bg-emerald-50/70 disabled:text-emerald-950 disabled:border-emerald-300 appearance-none shadow-xs"
-                    >
-                      {isMatchedUserRestricted ? (
-                        <optgroup label="Hak Akses Kabupaten Akun Ini">
-                          {matchedUserAllowedKabs.map((kab) => (
-                            <option key={kab} value={kab}>
-                              {kab}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ) : (
-                        <>
-                          {knownKabupatens.length > 0 && (
-                            <optgroup label="Kabupaten Terdaftar">
-                              {knownKabupatens.map((kab) => (
-                                <option key={kab} value={kab}>
-                                  {kab}
-                                </option>
-                              ))}
-                            </optgroup>
-                          )}
-                        </>
-                      )}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                ) : (
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={customKabupatenInput}
-                      onChange={(e) => setCustomKabupatenInput(e.target.value)}
-                      placeholder="Ketik nama kabupaten (cth: Kabupaten Paser)"
-                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-emerald-400 rounded-xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
-                    />
-                  </div>
-                )}
-
-                <div className="text-[11px] text-slate-600 flex items-center justify-between gap-1.5 pt-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>
-                      Cakupan akses data: <strong>{activeKabupatenTarget || '-'}</strong>
-                    </span>
-                  </div>
-                  {isMatchedUserRestricted && (
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
-                      Hak Akses: {matchedUserAllowedKabs.join(', ')}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Step 2: Username Input */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-slate-700 text-white text-[10px] font-bold flex items-center justify-center">
-                    3
-                  </span>
-                  <span>Username Pengguna</span>
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    autoComplete="off"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Masukkan username akun Anda"
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition shadow-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Step 3: Password Input */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-slate-700 text-white text-[10px] font-bold flex items-center justify-center">
-                    4
-                  </span>
-                  <span>Kata Sandi (Password)</span>
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan kata sandi"
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition shadow-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Forgot Password: contact Central Admin via WhatsApp */}
-              <div className="flex justify-end -mt-2">
-                <a
-                  href={`https://wa.me/6285647123039?text=${encodeURIComponent(`Halo Admin Pusat SIPUPUK, saya lupa password akun saya. Username: ${username.trim() || '(belum diisi)'}. Mohon bantuan verifikasi dan pemulihan akses akun. Terima kasih.`) }`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 transition"
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block text-[11px] font-bold text-white/90">
+              Tahun Database
+              <span className="relative mt-1 block">
+                <Database className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-700" />
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="w-full appearance-none rounded-xl border border-white/45 bg-white/95 py-2.5 pl-9 pr-7 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-400"
                 >
-                  Lupa Password? Hubungi Admin Pusat
-                </a>
-              </div>
+                  {availableYears.map((year) => <option key={year} value={year}>Tahun {year}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              </span>
+            </label>
 
-              {/* Submit Button */}
-              <div className="pt-2 space-y-3">
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black shadow-md shadow-emerald-700/30 flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer"
-                >
-                  {isLoading ? (
-                    <span>Memvalidasi Akses Wilayah...</span>
-                  ) : (
-                    <>
-                      <span>Masuk ke Sistem SI-PUPUK</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
+            <label className="block text-[11px] font-bold text-white/90">
+              Kabupaten
+              {!isMatchedUserRestricted && (
+                <button type="button" onClick={() => setIsCustomKabupaten(!isCustomKabupaten)} className="ml-1 text-[10px] font-bold text-emerald-200 underline underline-offset-2">
+                  {isCustomKabupaten ? 'Daftar' : 'Lain'}
                 </button>
-
-                <div className="text-center pt-1">
-                  <span className="text-xs text-slate-500">Belum memiliki akun petugas? </span>
-                  <a
-                    href="https://wa.me/+6282374444249"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 transition"
+              )}
+              {!isCustomKabupaten || isMatchedUserRestricted ? (
+                <span className="relative mt-1 block">
+                  <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-700" />
+                  <select
+                    value={effectiveSelectedKabupaten}
+                    onChange={(e) => setSelectedKabupaten(e.target.value)}
+                    disabled={isMatchedUserRestricted && matchedUserAllowedKabs.length === 1}
+                    className="w-full appearance-none rounded-xl border border-white/45 bg-white/95 py-2.5 pl-9 pr-7 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-400 disabled:bg-emerald-50"
                   >
-                    Hubungi developer untuk mendapatkan akses
-                  </a>
-                </div>
-              </div>
-            </form>
+                    {isMatchedUserRestricted ? (
+                      <optgroup label="Kabupaten sesuai hak akses">
+                        {matchedUserAllowedKabs.map((kab) => <option key={kab} value={kab}>{kab}</option>)}
+                      </optgroup>
+                    ) : (
+                      knownKabupatens.map((kab) => <option key={kab} value={kab}>{kab}</option>)
+                    )}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                </span>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={customKabupatenInput}
+                  onChange={(e) => setCustomKabupatenInput(e.target.value)}
+                  placeholder="Nama kabupaten"
+                  className="mt-1 w-full rounded-xl border border-white/45 bg-white/95 px-3 py-2.5 text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-400"
+                />
+              )}
+            </label>
           </div>
 
-          {/* Left Footer: Security Note */}
-          <div className="pt-4 mt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span className="flex items-center gap-1.5 text-emerald-800 font-bold">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Isolasi Data Terenkripsi per Kabupaten
+          <label className="block text-[11px] font-bold text-white/90">
+            Username
+            <span className="relative mt-1 block">
+              <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Masukkan username"
+                className="w-full rounded-xl border border-white/45 bg-white/95 py-2.5 pl-9 pr-3 text-xs font-semibold text-slate-900 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-400"
+              />
             </span>
-            <span className="text-slate-400">Modul Bantu PUD & PPTS</span>
-          </div>
-        </div>
+          </label>
 
-        {/* ============================================================ */}
-        {/* RIGHT COLUMN: DESKRIPSI TENTANG SISTEM (SEBELAH KANAN)      */}
-        {/* ============================================================ */}
-        <div className="w-full lg:w-5/12 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden">
-          {/* Subtle Ambient Shapes */}
-          <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-teal-500/10 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="relative z-10 space-y-5">
-            <div>
-              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 uppercase tracking-widest inline-block mb-3">
-                Informasi Sistem & Fitur Utama
-              </span>
-              <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
-                Sistem Informasi Penyaluran Pupuk Bersubsidi & e-RDKK
-              </h3>
-              <p className="text-xs sm:text-sm text-emerald-100/85 mt-2 leading-relaxed">
-                Platform terpadu untuk monitoring pupuk bersubsidi, rekonsiliasi kuota e-RDKK, By Name By NIK, serta penyimpanan utama <strong>MariaDB di CasaOS (Terkompresi GZIP) &amp; Local Storage</strong>.
-              </p>
-            </div>
-
-            {/* Feature Cards / Description */}
-            <div className="space-y-3 pt-1">
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">MASTER ERDKK 2026</h4>
-                  <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Database terhubung langsung ke MariaDB pada server SIPUPUK.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
-                <div className="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
-                  <Database className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">MariaDB CasaOS &amp; Penyimpanan Terpusat</h4>
-                  <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Data aplikasi disimpan terpusat di MariaDB. Super Admin mengelola sinkronisasi snapshot dari server.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3 shadow-sm">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
-                  <FileSpreadsheet className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white tracking-wide">Validasi NIK & Duplikasi</h4>
-                  <p className="text-[11px] text-emerald-100/80 leading-relaxed mt-0.5">
-                    Deteksi otomatis duplikasi NIK, alokasi ganda antar poktan/kios, serta rekapitulasi alokasi MT1 - MT3.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Footer Status */}
-          <div className="relative z-10 pt-4 mt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-200/90 font-medium">
-            <span className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm" />
-              MariaDB CasaOS
+          <label className="block text-[11px] font-bold text-white/90">
+            Password
+            <span className="relative mt-1 block">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="w-full rounded-xl border border-white/45 bg-white/95 py-2.5 pl-9 pr-10 text-xs font-semibold text-slate-900 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-400"
+              />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-emerald-700">
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </span>
-            <span>&copy; {new Date().getFullYear()} Admin PUD</span>
+          </label>
+
+          <div className="flex justify-end">
+            <a
+              href={`https://wa.me/6285647123039?text=${encodeURIComponent(`Halo Admin Pusat SIPUPUK, saya lupa password akun saya. Username: ${username.trim() || '(belum diisi)'}. Mohon bantuan verifikasi dan pemulihan akses akun. Terima kasih.`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] font-semibold text-emerald-100 underline underline-offset-2 hover:text-white"
+            >
+              Lupa password?
+            </a>
           </div>
-        </div>
-      </div>
-    </div>
+
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-black text-white shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isLoading ? 'Memvalidasi akses...' : <>Masuk <ArrowRight className="h-4 w-4" /></>}
+          </button>
+        </form>
+
+        <footer className="mt-5 border-t border-white/20 pt-4 text-center">
+          <p className="text-lg font-black tracking-wide text-white">sipupuk</p>
+          <p className="mt-0.5 text-[11px] font-semibold text-emerald-100">sistem informasi pupuk subsidi</p>
+          <p className="mx-auto mt-1 max-w-sm text-[10px] leading-relaxed text-white/85">aplikasi pembantu manajeman alokasi dan monitoring transaksi pupuk subsidi</p>
+          <p className="mt-2 text-[10px] font-semibold text-emerald-200">by Prastmedia@admin_PUD Klaten</p>
+        </footer>
+      </section>
+    </main>
   );
 };
 
