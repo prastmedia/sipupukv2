@@ -378,6 +378,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
 
+  const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : skMtDistribution;
+
   // Aggregate by Commodity
   const commodityList = useMemo(() => aggregateCommodities(activeRecords), [activeRecords]);
 
@@ -1509,6 +1511,42 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </div>
         </div>
       )}
+
+
+          <div className="space-y-2 pt-3">
+            <div>
+              <h4 className="text-xs font-black text-slate-900">Rincian Alokasi per Desa</h4>
+              <p className="text-[10px] text-slate-500">Angka SK Dinas dibagikan proporsional terhadap alokasi e-RDKK setiap jenis pupuk pada kecamatan terkait.</p>
+            </div>
+            <div className="max-h-[55vh] overflow-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-800 text-white sticky top-0 z-10 text-[10px]">
+                  <tr>
+                    <th className="p-2.5">Kabupaten</th><th className="p-2.5">Kecamatan</th><th className="p-2.5">Desa</th>
+                    <th className="p-2.5 text-right">Urea</th><th className="p-2.5 text-right">NPK</th>
+                    <th className="p-2.5 text-right">SP-36</th><th className="p-2.5 text-right">ZA</th>
+                    <th className="p-2.5 text-right">Organik</th><th className="p-2.5 text-right">Org Cair</th>
+                    <th className="p-2.5 text-right">NPK Khusus</th><th className="p-2.5 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {skDesaSummary.map((d, idx) => {
+                    const value = recapSource === 'erdkk' ? d.erdkk : d.sk;
+                    return <tr key={idx} className="hover:bg-slate-50">
+                      <td className="p-2.5 font-semibold">{d.kabupaten}</td><td className="p-2.5">{d.kecamatan}</td>
+                      <td className="p-2.5 font-bold text-emerald-800">{d.desa}</td>
+                      <td className="p-2.5 text-right">{formatKg(value.urea)}</td><td className="p-2.5 text-right">{formatKg(value.npk)}</td>
+                      <td className="p-2.5 text-right">{formatKg(value.sp36)}</td><td className="p-2.5 text-right">{formatKg(value.za)}</td>
+                      <td className="p-2.5 text-right">{formatKg(value.organik)}</td><td className="p-2.5 text-right">{formatKg(value.organikCair)}</td>
+                      <td className="p-2.5 text-right">{formatKg(value.npkFormula)}</td>
+                      <td className="p-2.5 text-right font-black text-emerald-900">{formatKg(value.total)}</td>
+                    </tr>;
+                  })}
+                  {skDesaSummary.length === 0 && <tr><td colSpan={11} className="p-5 text-center text-slate-400">Tidak ada data desa.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
       {/* Sub-tab 3: Rekap per Komoditas with Sticky Table Header */}
       {activeSubTab === 'per_komoditas' && (
