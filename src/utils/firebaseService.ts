@@ -751,6 +751,7 @@ export async function syncUsersToCloud(
     usersList,
     deletedUsernames,
     isCleared: isDatabaseCleared(),
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
@@ -784,6 +785,7 @@ export async function syncDesaToCloud(
     usersList: getStoredUsers(),
     deletedUsernames: getDeletedUsernames(),
     isCleared: isDatabaseCleared(),
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
@@ -800,6 +802,7 @@ export async function syncKartuTaniToCloud(
     usersList: getStoredUsers(),
     deletedUsernames: getDeletedUsernames(),
     isCleared: isDatabaseCleared(),
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
@@ -816,6 +819,7 @@ export async function syncIpubersToCloud(
     usersList: getStoredUsers(),
     deletedUsernames: getDeletedUsernames(),
     isCleared: isDatabaseCleared(),
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
