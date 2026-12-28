@@ -264,9 +264,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
     for (const row of activeRecords) {
       const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
-      const desa = resolvedDesa && resolvedDesa !== '-' ? resolvedDesa : (row.desa || 'Tanpa Desa');
+      const desa = resolvedDesa && resolvedDesa !== '-' ? resolvedDesa : (row.kodeDesa || 'Tanpa Desa');
       const key = [row.kabupaten, row.kecamatan, desa].join('|').toLowerCase();
-      const group = groups.get(key) || {
+      const group: { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] } = groups.get(key) || {
         kabupaten: String(row.kabupaten || ''), kecamatan: String(row.kecamatan || ''),
         desa, kodeDesa: String(row.kodeDesa || ''), rows: [],
       };
