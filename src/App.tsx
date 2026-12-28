@@ -2000,7 +2000,7 @@ export default function App() {
                 compressionStats={compressionStats}
                 pendingMongoChanges={pendingMongoChanges}
                 onOpenMongoPush={
-                  isGlobalAdmin
+                  currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase
                     ? () => {
                         refreshPendingPushState();
                         setMongoModalMode('push_confirm');
