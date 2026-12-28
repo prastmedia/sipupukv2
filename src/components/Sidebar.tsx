@@ -731,8 +731,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 )}
 
-{currentUser?.permissions?.canViewAudit !== false && (isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
-              {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
+{currentUser?.permissions?.canViewAudit !== false && (
                 <button
                   type="button"
                   onClick={() => handleSelectGlobalTab('audit')}
@@ -763,7 +762,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   )}
                 </button>
 )}
-              )}
 
 {currentUser?.permissions?.canViewByNameNik !== false && (
               <button
