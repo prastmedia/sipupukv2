@@ -312,7 +312,9 @@ export async function pullDatabaseFromMongo(
     ipubers:
       serverSnap.ipubers?.v === 3 ? serverSnap.ipubers : packIpubersCompact(ipRecords),
     ...(serverSnap.kiosCoverage ? { kiosCoverage: serverSnap.kiosCoverage as KiosCoverageState } : {}),
-    skDinas: Array.isArray(serverSnap.skDinas) ? serverSnap.skDinas as AlokasiSKDinas[] : getStoredAlokasiSKDinasList(),
+    // The server snapshot is authoritative for the active tenant. Never fall back
+    // to a browser-global SK list: that can leak another Kabupaten/year into this tenant.
+    skDinas: Array.isArray(serverSnap.skDinas) ? serverSnap.skDinas as AlokasiSKDinas[] : [],
   };
 
   const savedChecksum = await saveRawSingleDatabaseSnapshotToDB(rawSnapshot, {
