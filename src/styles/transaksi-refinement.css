@@ -1,0 +1,32 @@
+/* Transaksi Petani visual refinement — presentation only. */
+.sipupuk-transaksi-module { gap: 1.15rem; }
+.sipupuk-transaksi-module > div:first-of-type { border-color:#dce7f2; border-top:3px solid #1685e0; border-radius:1rem; padding:1rem 1.1rem; box-shadow:0 3px 12px rgba(20,55,90,.045); }
+.sipupuk-transaksi-module > div:first-of-type h2 { color:#172b43; font-size:clamp(.95rem,1.3vw,1.1rem); }
+.sipupuk-transaksi-module > div:first-of-type button { min-height:2.45rem; }
+.sipupuk-transaksi-module > div:nth-of-type(2) { gap:.85rem; }
+.sipupuk-transaksi-module > div:nth-of-type(2) > div { min-width:0; border-color:#dfe8f2; border-radius:.95rem; padding:1rem 1.1rem; box-shadow:0 3px 12px rgba(20,55,90,.04); }
+.sipupuk-transaksi-module > div:nth-of-type(2) > div > div:first-child { letter-spacing:.055em; font-size:10px; }
+.sipupuk-transaksi-module > div:nth-of-type(2) > div > div:nth-child(2) { font-variant-numeric:tabular-nums; letter-spacing:-.025em; }
+.sipupuk-transaksi-module > div:nth-of-type(2) > div:nth-child(-n+2) { border-top:3px solid #1685e0; background:linear-gradient(145deg,#f1f7fe 0%,#fff 75%); }
+.sipupuk-transaksi-module > div:nth-of-type(3) { border-color:#dce7f2; border-radius:1rem; box-shadow:0 4px 16px rgba(20,55,90,.045); }
+.sipupuk-transaksi-module > div:nth-of-type(3) > div:first-child { background:#f5f9fd; border-color:#e1eaf3; }
+.sipupuk-transaksi-module input:not([type="checkbox"]), .sipupuk-transaksi-module select { min-height:2.45rem; border-color:#d4dfeb; border-radius:.65rem; background:#fff; color:#24364b; }
+.sipupuk-transaksi-module input:not([type="checkbox"]):focus, .sipupuk-transaksi-module select:focus { outline:2px solid rgba(22,133,224,.16); border-color:#1685e0; }
+.sipupuk-transaksi-module table { min-width:1050px; font-variant-numeric:tabular-nums; }
+.sipupuk-transaksi-module table thead th { position:sticky; top:0; z-index:2; padding-top:.8rem; padding-bottom:.8rem; background:#edf3f9; color:#40536a; border-bottom-color:#d6e1ec; white-space:nowrap; }
+.sipupuk-transaksi-module table tbody tr { transition:background-color .15s ease; }
+.sipupuk-transaksi-module table tbody tr:hover { background-color:#f2f7fc; }
+.sipupuk-transaksi-module > div:nth-of-type(3) > div:last-child { background:#f7f9fc; }
+.sipupuk-transaksi-module button:focus-visible, .sipupuk-transaksi-module select:focus-visible, .sipupuk-transaksi-module input:focus-visible { outline:2px solid rgba(22,133,224,.45); outline-offset:2px; }
+.sipupuk-transaksi-module button.bg-sky-600, .sipupuk-transaksi-module button.bg-emerald-600 { background-color:#1685e0; }
+.sipupuk-transaksi-module button.bg-sky-600:hover, .sipupuk-transaksi-module button.bg-emerald-600:hover { background-color:#116fbe; }
+@media(max-width:768px) {
+ .sipupuk-transaksi-module > div:first-of-type { padding:.85rem; }
+ .sipupuk-transaksi-module > div:first-of-type > div { align-items:stretch; }
+ .sipupuk-transaksi-module > div:first-of-type > div > div:last-child { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .sipupuk-transaksi-module > div:first-of-type button { justify-content:center; min-width:0; padding-left:.55rem; padding-right:.55rem; }
+ .sipupuk-transaksi-module > div:nth-of-type(2) > div { padding:.9rem; }
+ .sipupuk-transaksi-module > div:nth-of-type(3) > div:first-child { padding:.85rem; }
+ .sipupuk-transaksi-module > div:nth-of-type(3) > div:first-child > div { min-width:0; }
+}
+@media(prefers-reduced-motion:reduce) { .sipupuk-transaksi-module table tbody tr { transition:none; } }
