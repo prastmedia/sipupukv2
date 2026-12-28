@@ -680,7 +680,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 )}
 
 {currentUser?.permissions?.canViewKiosCoverage !== false && isGlobalAdmin && (
-              {isGlobalAdmin && (
                 <button
                   type="button"
                   onClick={() => handleSelectGlobalTab('kios_coverage')}
@@ -695,7 +694,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="text-xs truncate">Manajemen Cakupan Kios</span>
                   </div>
                 </button>
-)}
               )}
 
 {currentUser?.permissions?.canViewMonitoringTebusan !== false && (
