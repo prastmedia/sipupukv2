@@ -327,7 +327,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin'
-      ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: adminScope === 'central' || Boolean(input.permissions?.canPushDatabase) }
+      ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: Boolean(input.permissions?.canPushDatabase) }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
   };
