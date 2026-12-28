@@ -332,7 +332,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <footer className="mt-5 border-t border-white/20 pt-4 text-center">
           <p className="text-lg font-black tracking-wide text-white">sipupuk</p>
           <p className="mt-0.5 text-[11px] font-semibold text-emerald-100">sistem informasi pupuk subsidi</p>
-          <p className="mx-auto mt-1 max-w-sm text-[10px] leading-relaxed text-white/85">aplikasi pembantu manajeman alokasi dan monitoring transaksi pupuk subsidi</p>
+          <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-white/85">aplikasi pembantu manajeman alokasi dan monitoring transaksi pupuk subsidi</p>
           <p className="mt-2 text-[10px] font-semibold text-emerald-200">by Prastmedia@admin_PUD Klaten</p>
         </footer>
       </section>
