@@ -184,7 +184,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="sipupuk-module space-y-4">
       {/* Top Search & Filter Bar (Compact with Accent Border) */}
       <div className="bg-white rounded-xl p-3 border-t-3 border-t-emerald-500 border-x border-b border-slate-200/90 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
