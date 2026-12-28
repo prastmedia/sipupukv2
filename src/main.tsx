@@ -7,6 +7,7 @@ import './styles/dashboard-refinement.css';
 import './styles/rekapitulasi-refinement.css';
 import './styles/transaksi-refinement.css';
 import './styles/master-data-refinement.css';
+import './styles/kios-coverage-refinement.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
