@@ -49,6 +49,9 @@ import { AuditDashboard } from './AuditDashboard';
 import { ByNameByNik } from './ByNameByNik';
 import { RekapitulasiView } from './RekapitulasiView';
 import { MonitoringTransaksiPetaniView } from './MonitoringTransaksiPetaniView';
+import { WilayahKerjaPPTSView } from './WilayahKerjaPPTSView';
+import type { KiosCoverageState } from '../utils/kiosCoverage';
+import type { AlokasiSKDinas } from '../utils/skDinasStorage';
 
 export type KecamatanSubTab =
   | 'dashboard'
@@ -56,6 +59,7 @@ export type KecamatanSubTab =
   | 'by_name_nik'
   | 'rekapitulasi'
   | 'monitoring_transaksi'
+  | 'wilayah_kerja_ppts'
   | 'master_data';
 
 interface KecamatanDataViewProps {
@@ -78,6 +82,8 @@ interface KecamatanDataViewProps {
   registeredWilayah?: RegisteredWilayah[];
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
+  kiosCoverage?: KiosCoverageState;
+  skDinasList?: AlokasiSKDinas[];
 }
 
 export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
@@ -100,6 +106,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   registeredWilayah,
   kartuTaniRecords = [],
   ipubersRecords = [],
+  kiosCoverage,
+  skDinasList = [],
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<KecamatanSubTab>(activeSubTab);
   const currentSubTab = onSubTabChange ? activeSubTab : internalSubTab;
@@ -592,6 +600,16 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
             selectedKecamatan={activeKecamatan}
           />
         </div>
+      )}
+
+      {currentSubTab === 'wilayah_kerja_ppts' && (
+        <WilayahKerjaPPTSView
+          records={kecamatanRecords}
+          kabupaten={activeKabupaten}
+          kecamatan={activeKecamatan}
+          kiosCoverage={kiosCoverage || { version: 1, officialKiosks: [], assignments: [], migrations: [], unmappedTransactions: [], newFarmers: [] }}
+          skDinasList={skDinasList}
+        />
       )}
 
       {/* ============================================================ */}
