@@ -22,7 +22,7 @@ import {
   getStoredUsers,
 } from '../utils/auth';
 import { UserAccount } from '../types/fertilizer';
-import { getAllKnownKabupatenList, isSameKabupaten } from '../utils/wilayahUtils';
+import { isSameKabupaten } from '../utils/wilayahUtils';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void | Promise<void>;
@@ -44,7 +44,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [knownKabupatens, setKnownKabupatens] = useState<string[]>(() =>
     availableKabupatens && availableKabupatens.length > 0
       ? availableKabupatens
-      : getAllKnownKabupatenList()
+      : []
   );
   const [availableYears, setAvailableYears] = useState<number[]>([2026, 2027]);
   const [selectedYear, setSelectedYear] = useState<number>(2026);
