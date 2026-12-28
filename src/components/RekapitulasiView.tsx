@@ -1,4 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
+import {
+  AlokasiSKDinas,
+  getStoredAlokasiSKDinasList,
+  saveStoredAlokasiSKDinasList,
+  upsertAlokasiSKDinasInList,
+  removeAlokasiSKDinasFromList,
+  findAlokasiSKDinasForKecamatan,
+} from '../utils/skDinasStorage';
 import {
   BarChart3,
   Calendar,
@@ -114,6 +123,35 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   const safeKartuTaniRecords = Array.isArray(kartuTaniRecords) ? kartuTaniRecords.filter(Boolean) : [];
   const safeIpubersRecords = Array.isArray(ipubersRecords) ? ipubersRecords.filter(Boolean) : [];
+
+  const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() => getStoredAlokasiSKDinasList());
+  const [isSkModalOpen, setIsSkModalOpen] = useState(false);
+  const [skModalKecamatan, setSkModalKecamatan] = useState('');
+  const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
+
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
+      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+    };
+    window.addEventListener('sipupuk:sk-dinas-updated', refresh);
+    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+  }, []);
+
+  const selectedSkDinas = useMemo(
+    () => findAlokasiSKDinasForKecamatan(skDinasList, filterKabupaten, skModalKecamatan || filterKecamatan),
+    [skDinasList, filterKabupaten, filterKecamatan, skModalKecamatan]
+  );
+  const getSkRatio = (kabupaten: string, kecamatan: string, key: keyof FertilizerBreakdown) => {
+    const sk = findAlokasiSKDinasForKecamatan(skDinasList, kabupaten, kecamatan);
+    const summary = computeKecamatanMonitoringData(
+      safeFarmers, safeRecords.filter((r) => r.kabupaten === kabupaten && r.kecamatan === kecamatan),
+      [], [], kabupaten, kecamatan
+    );
+    const total = summary.reduce((sum, row) => sum + Number(row.alokasiTahunan?.[key] || 0), 0);
+    const official = key === 'total' ? 0 : Number(sk?.[key as keyof AlokasiSKDinas] || 0);
+    return { ratio: total > 0 ? official / total : 0, official, erdkk: total, found: Boolean(sk) };
+  };
 
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
