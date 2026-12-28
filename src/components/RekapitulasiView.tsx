@@ -153,6 +153,55 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     return { ratio: total > 0 ? official / total : 0, official, erdkk: total, found: Boolean(sk) };
   };
 
+  const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() => getStoredAlokasiSKDinasList());
+  const [isSkModalOpen, setIsSkModalOpen] = useState(false);
+  const [skModalKecamatan, setSkModalKecamatan] = useState('');
+
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
+      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+    };
+    window.addEventListener('sipupuk:sk-dinas-updated', refresh);
+    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+  }, []);
+
+  const getSkFor = (kabupaten: string, kecamatan: string) =>
+    findAlokasiSKDinasForKecamatan(skDinasList, kabupaten, kecamatan);
+
+  const getSkStatsFor = (kabupaten: string, kecamatan: string) => {
+    const rows = safeRecords.filter((r) => r.kabupaten === kabupaten && r.kecamatan === kecamatan);
+    return rows.reduce((acc, r) => {
+      acc.totalUrea += Number(r.pupukUreaMT1 || 0) + Number(r.pupukUreaMT2 || 0) + Number(r.pupukUreaMT3 || 0);
+      acc.totalNpk += Number(r.pupukNpkMT1 || 0) + Number(r.pupukNpkMT2 || 0) + Number(r.pupukNpkMT3 || 0);
+      acc.totalNpkFormula += Number(r.pupukNpkFormulaMT1 || 0) + Number(r.pupukNpkFormulaMT2 || 0) + Number(r.pupukNpkFormulaMT3 || 0);
+      acc.totalOrganik += Number(r.pupukOrganikMT1 || 0) + Number(r.pupukOrganikMT2 || 0) + Number(r.pupukOrganikMT3 || 0);
+      acc.totalZa += Number(r.pupukZaMT1 || 0) + Number(r.pupukZaMT2 || 0) + Number(r.pupukZaMT3 || 0);
+      acc.totalSp36 += Number(r.pupukSp36MT1 || 0) + Number(r.pupukSp36MT2 || 0) + Number(r.pupukSp36MT3 || 0);
+      acc.totalOrganikCair += Number(r.pupukOrganikCairMT1 || 0) + Number(r.pupukOrganikCairMT2 || 0) + Number(r.pupukOrganikCairMT3 || 0);
+      return acc;
+    }, { totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0, totalZa: 0, totalSp36: 0, totalOrganikCair: 0 });
+  };
+
+  const getSkRatioFor = (kabupaten: string, kecamatan: string, fertilizer: 'urea' | 'npk' | 'npkFormula' | 'organik' | 'za' | 'sp36' | 'organikCair') => {
+    const sk = getSkFor(kabupaten, kecamatan);
+    const erdkk = getSkStatsFor(kabupaten, kecamatan);
+    const key = fertilizer === 'urea' ? 'totalUrea'
+      : fertilizer === 'npk' ? 'totalNpk'
+      : fertilizer === 'npkFormula' ? 'totalNpkFormula'
+      : fertilizer === 'organik' ? 'totalOrganik'
+      : fertilizer === 'za' ? 'totalZa'
+      : fertilizer === 'sp36' ? 'totalSp36' : 'totalOrganikCair';
+    const skValue = Number(sk?.[fertilizer] || 0);
+    const erdkkValue = Number(erdkk[key] || 0);
+    return { sk, erdkk: erdkkValue, skValue, ratio: erdkkValue > 0 ? skValue / erdkkValue : 0 };
+  };
+
+  const openSkEditor = (kabupaten: string, kecamatan: string) => {
+    setSkModalKecamatan(kecamatan);
+    setIsSkModalOpen(true);
+  };
+
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
   const [filterKecamatan, setFilterKecamatan] = useState(initialKecamatan);
@@ -889,8 +938,13 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           )}
         </div>
 
-        <div className="text-[11px] font-medium text-slate-500 shrink-0">
-          {activeFarmers.length} Petani Terpilih
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="text-[11px] font-bold text-slate-600">Tampilkan rekapitulasi berdasarkan:</label>
+          <select value={recapSource} onChange={(e) => setRecapSource(e.target.value as 'erdkk' | 'sk_dinas')} className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800">
+            <option value="erdkk">e-RDKK</option>
+            <option value="sk_dinas">SK Dinas</option>
+          </select>
+          <span className="text-[11px] font-medium text-slate-500">{activeFarmers.length} Petani Terpilih</span>
         </div>
       </div>
 
@@ -995,6 +1049,19 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <div className="max-h-[65vh] overflow-y-auto border border-slate-200 rounded-xl shadow-xs">
             <table className="w-full text-xs text-left border-collapse">
               <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700 sticky top-0 z-20 shadow-xs text-[10px]">
+                <tr className="bg-teal-950 text-teal-100">
+                  <th colSpan={16} className="p-2.5 text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Persentase SK Dinas dibanding total e-RDKK per jenis pupuk — proporsi diturunkan ke rincian berdasarkan alokasi e-RDKK.</span>
+                      {filterKabupaten && filterKecamatan && (
+                        <button type="button" onClick={() => openSkEditor(filterKabupaten, filterKecamatan)} className="px-2.5 py-1 rounded-lg bg-white text-teal-900 text-[10px] font-black">
+                          {getSkFor(filterKabupaten, filterKecamatan) ? 'Edit SK Dinas' : 'Input SK Dinas'}
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                </tr>
+
                 <tr>
                   <th className="p-2.5 bg-slate-800">No</th>
                   <th className="p-2.5 bg-slate-800">Kabupaten</th>
@@ -1912,6 +1979,16 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </div>
         </div>
       )}
+      <ModalAlokasiSKDinas
+        isOpen={isSkModalOpen}
+        onClose={() => setIsSkModalOpen(false)}
+        kabupaten={filterKabupaten}
+        kecamatan={skModalKecamatan}
+        existingData={getSkFor(filterKabupaten, skModalKecamatan)}
+        erdkkStats={{ ...getSkStatsFor(filterKabupaten, skModalKecamatan), grandTotalPupuk: Object.values(getSkStatsFor(filterKabupaten, skModalKecamatan)).reduce((sum, value) => sum + Number(value || 0), 0) }}
+        onSave={(entry) => setSkDinasList(upsertAlokasiSKDinasInList(skDinasList, entry))}
+        onDelete={(kabupaten, kecamatan) => setSkDinasList(removeAlokasiSKDinasFromList(skDinasList, kabupaten, kecamatan))}
+      />
     </div>
   );
 };
