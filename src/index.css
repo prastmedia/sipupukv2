@@ -555,3 +555,46 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
   .sipupuk-module .overflow-x-auto { -webkit-overflow-scrolling: touch; }
   .sipupuk-module button { max-width: 100%; }
 }
+
+
+/* Final control polish: action controls use the SIPUPUK blue brand.
+   Status chips and informational colors remain semantic (valid/warning/error). */
+.sipupuk-module button[class*="bg-emerald-"],
+.sipupuk-module button[class*="bg-teal-"] {
+  background-color: var(--sipupuk-primary) !important;
+  border-color: var(--sipupuk-primary) !important;
+  color: #fff !important;
+}
+.sipupuk-module button[class*="bg-emerald-"]:hover,
+.sipupuk-module button[class*="bg-teal-"]:hover {
+  background-color: var(--sipupuk-primary-hover) !important;
+  border-color: var(--sipupuk-primary-hover) !important;
+}
+.sipupuk-module button[class*="text-emerald-"],
+.sipupuk-module button[class*="text-teal-"] {
+  color: var(--sipupuk-primary) !important;
+}
+.sipupuk-module button[class*="text-emerald-"]:hover,
+.sipupuk-module button[class*="text-teal-"]:hover {
+  color: var(--sipupuk-primary-hover) !important;
+}
+.sipupuk-module select,
+.sipupuk-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.sipupuk-module textarea {
+  background-color: #fff;
+}
+.sipupuk-module button:focus-visible,
+.sipupuk-module a:focus-visible {
+  outline: 2px solid var(--sipupuk-primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipupuk-module *,
+  .sipupuk-module *::before,
+  .sipupuk-module *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
