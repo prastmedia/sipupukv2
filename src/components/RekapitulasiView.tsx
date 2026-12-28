@@ -1192,7 +1192,15 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">
                         {recapSource === 'erdkk' ? formatKg(w.totalPupukKg) : (sk ? formatKg(skTotal) : '—')}
                         {sk && <div className="text-[9px] text-teal-700 font-bold mt-1">SK: {formatKg(skTotal)} Kg</div>}
-                        {sk && <div className="text-[9px] text-slate-500">{sk.urea && skStats.totalUrea > 0 ? ((sk.urea / skStats.totalUrea) * 100).toFixed(2) : '—'}% Urea · {sk.npk && skStats.totalNpk > 0 ? ((sk.npk / skStats.totalNpk) * 100).toFixed(2) : '—'}% NPK</div>}
+                        {sk && <div className="text-[9px] text-slate-500 leading-relaxed">
+                          Urea {skStats.totalUrea > 0 ? ((sk.urea / skStats.totalUrea) * 100).toFixed(2) : '—'}% ·
+                          NPK {skStats.totalNpk > 0 ? ((sk.npk / skStats.totalNpk) * 100).toFixed(2) : '—'}% ·
+                          SP-36 {skStats.totalSp36 > 0 ? ((Number(sk.sp36 || 0) / skStats.totalSp36) * 100).toFixed(2) : '—'}% ·
+                          ZA {skStats.totalZa > 0 ? ((sk.za / skStats.totalZa) * 100).toFixed(2) : '—'}% ·
+                          Organik {skStats.totalOrganik > 0 ? ((sk.organik / skStats.totalOrganik) * 100).toFixed(2) : '—'}% ·
+                          Org Cair {skStats.totalOrganikCair > 0 ? ((Number(sk.organikCair || 0) / skStats.totalOrganikCair) * 100).toFixed(2) : '—'}% ·
+                          NPK Khusus {skStats.totalNpkFormula > 0 ? ((Number(sk.npkFormula || 0) / skStats.totalNpkFormula) * 100).toFixed(2) : '—'}%
+                        </div>}
                       </td>
                     </tr>
                     );
