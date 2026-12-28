@@ -98,7 +98,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     username: '',
     namaLengkap: '',
     email: '',
-    password: 'Klt1234',
+    password: 'Pupuk123',
     role: 'verifikator',
     adminScope: 'kabupaten',
     jabatan: 'Petugas Verifikator Wilayah',
@@ -141,7 +141,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       username: '',
       namaLengkap: '',
       email: '',
-      password: 'Klt1234',
+      password: 'Pupuk123',
       role: 'verifikator',
       adminScope: isUserGlobalAdmin(currentUser) ? 'central' : 'kabupaten',
       jabatan: 'Petugas Verifikator e-RDKK',
@@ -758,7 +758,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         required={!editingUser}
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Default: Klt1234 (min. 6 karakter, huruf besar/kecil & angka)'}
+                        placeholder={editingUser ? 'Kosongkan jika tidak mengubah password' : 'Default: Pupuk123 (min. 6 karakter, huruf besar/kecil & angka)'}
                         className="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
