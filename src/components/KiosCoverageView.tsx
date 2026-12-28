@@ -52,7 +52,7 @@ export const KiosCoverageView: React.FC<Props> = ({ state, records, onChange }) 
   }, [state.assignments]);
 
   return (
-    <div className="space-y-5">
+    <div className="sipupuk-module space-y-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-xl font-black text-slate-800">Manajemen Cakupan Kios</h2>
         
