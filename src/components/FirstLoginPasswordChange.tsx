@@ -19,7 +19,7 @@ export const FirstLoginPasswordChange: React.FC<FirstLoginPasswordChangeProps> =
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}$/.test(newPassword)) {
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/.test(newPassword)) {
       setError('Password baru minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.');
       return;
     }
