@@ -293,3 +293,9 @@
     min-width: max-content;
   }
 }
+
+/* Header announcement marquee */
+.sipupuk-announcement-marquee { display: inline-flex; align-items: center; width: max-content; min-width: 100%; animation: sipupuk-announcement-scroll 34s linear infinite; }
+.sipupuk-announcement-marquee:hover { animation-play-state: paused; }
+@keyframes sipupuk-announcement-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .sipupuk-announcement-marquee { animation: none; white-space: normal; width: 100%; } }
