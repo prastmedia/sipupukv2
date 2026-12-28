@@ -92,11 +92,8 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
         : aText.localeCompare(bText, 'id', { numeric: true, sensitivity: 'base' });
       return comparison * multiplier;
     });
-    const positions = sortable.map((row) => bodyRows.indexOf(row)).sort((a, b) => a - b);
-    positions.forEach((position, index) => {
-      const reference = bodyRows[position];
-      body.insertBefore(sorted[index], reference);
-    });
+    sortable.forEach((row) => row.remove());
+    sorted.forEach((row) => body.appendChild(row));
   });
 }
 
@@ -168,8 +165,7 @@ function enhanceTable(table: HTMLTableElement) {
 
   details.appendChild(menu);
   toolbar.appendChild(details);
-  if (host) host.insertBefore(toolbar, table);
-  else table.parentElement?.insertBefore(toolbar, table);
+  table.parentElement?.insertBefore(toolbar, table);
 }
 
 export default function TableEnhancements() {
