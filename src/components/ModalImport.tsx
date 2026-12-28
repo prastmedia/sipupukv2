@@ -128,6 +128,8 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   }, [registeredKecamatans, namaKecamatan, defaultKecamatan, isOpen, isCustomWilayah]);
 
   const [file, setFile] = useState<File | null>(null);
+  const [isBatchImport, setIsBatchImport] = useState(false);
+  const [batchSummary, setBatchSummary] = useState<{ fileName: string; kecamatan: string; count: number }[]>([]);
   const [previewRecords, setPreviewRecords] = useState<PetaniRecord[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSavingImport, setIsSavingImport] = useState(false);
@@ -179,7 +181,41 @@ export const ModalImport: React.FC<ModalImportProps> = ({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
+    const selectedFiles = Array.from(e.target.files || []);
+    if (!selectedFiles.length) return;
+    setErrorMsg(''); setPreviewRecords([]); setBatchSummary([]);
+    setIsBatchImport(selectedFiles.length > 1);
+    if (selectedFiles.length > 1) {
+      setFile(null); setIsProcessing(true);
+      setParseProgress({ processed: 0, total: selectedFiles.length, phase: 'Memvalidasi nama dan membaca batch e-RDKK...' });
+      try {
+        const kab = (namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || '').trim();
+        if (!kab) throw new Error('Kabupaten target belum ditentukan.');
+        const kecamatanList = registeredWilayah.filter(w => isSameKabupaten(w.namaKabupaten, kab)).map(w => w.namaKecamatan.trim()).filter(Boolean);
+        const seen = new Set<string>(); const allRecords: PetaniRecord[] = [];
+        const summaries: { fileName: string; kecamatan: string; count: number }[] = [];
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const currentFile = selectedFiles[i];
+          const stem = currentFile.name.replace(/\.(xlsx|xls|csv)$/i, '');
+          const matchedKecamatan = kecamatanList.find(k => k.toLocaleLowerCase('id-ID') === stem.toLocaleLowerCase('id-ID'));
+          if (!matchedKecamatan) throw new Error('Nama file "' + currentFile.name + '" tidak sama dengan nama kecamatan terdaftar di ' + kab + '.');
+          const key = matchedKecamatan.toLocaleLowerCase('id-ID');
+          if (seen.has(key)) throw new Error('Terdapat lebih dari satu file untuk Kecamatan ' + matchedKecamatan + '.');
+          seen.add(key);
+          const parsed = await parseExcelOrCsvFile(currentFile, kab, matchedKecamatan);
+          if (!parsed.length) throw new Error('File ' + currentFile.name + ' tidak memiliki data petani valid.');
+          allRecords.push(...parsed.map(record => ({ ...record, kabupaten: kab, kecamatan: matchedKecamatan })));
+          summaries.push({ fileName: currentFile.name, kecamatan: matchedKecamatan, count: parsed.length });
+          setParseProgress({ processed: i + 1, total: selectedFiles.length, phase: 'Selesai membaca ' + currentFile.name });
+        }
+        setBatchSummary(summaries); setPreviewRecords(allRecords);
+      } catch (err: any) {
+        setErrorMsg(err?.message || 'Batch import gagal divalidasi. Tidak ada data yang disimpan.');
+        setBatchSummary([]); setPreviewRecords([]);
+      } finally { setIsProcessing(false); setParseProgress(null); e.target.value = ''; }
+      return;
+    }
+    const selected = selectedFiles[0];
     if (!selected) return;
     setFile(selected);
     const effectiveKab = namaKabupaten.trim() || registeredKabupatens[0] || defaultKabupaten || '';
@@ -212,7 +248,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
     const finalizedRecords = previewRecords.map((r) => {
       const targetKab = explicitKab || r.kabupaten || fallbackKab;
-      const targetKec = explicitKec || r.kecamatan || fallbackKec;
+      const targetKec = isBatchImport ? (r.kecamatan || '') : (explicitKec || r.kecamatan || fallbackKec);
 
       let resolvedKodeDesa = r.kodeDesa || '';
       if (resolvedKodeDesa && registeredDesa.length > 0) {
@@ -246,7 +282,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
       };
     });
 
-    onImportComplete(finalizedRecords, replaceMode);
+    onImportComplete(finalizedRecords, isBatchImport ? false : replaceMode);
     setIsSavingImport(false);
     onClose();
   };
@@ -438,6 +474,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
               ref={fileInputRef}
               type="file"
               accept=".xlsx, .xls, .csv"
+              multiple
               onChange={handleFileChange}
               className="hidden"
             />
@@ -445,10 +482,10 @@ export const ModalImport: React.FC<ModalImportProps> = ({
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div className="text-sm font-bold text-slate-800">
-              {file ? file.name : 'Pilih File Excel e-RDKK (.xlsx, .xls) atau CSV'}
+              {file ? file.name : 'Pilih satu file atau beberapa file Excel e-RDKK sekaligus'}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              File memuat 34 kolom standar e-RDKK: Nama Petani, KTP, Poktan, Kios Pengecer (PPTS), Kode Desa, dan alokasi MT1-MT3.
+              Batch: setiap nama file wajib sama persis dengan nama Kecamatan terdaftar (huruf besar/kecil diabaikan), contoh Bayat.xlsx. Isi file menggunakan format e-RDKK standar.
             </p>
           </div>
 
@@ -489,13 +526,14 @@ export const ModalImport: React.FC<ModalImportProps> = ({
           {/* Preview success message */}
           {previewRecords.length > 0 && (
             <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+              {isBatchImport && <div className="rounded-lg border border-emerald-200 bg-white p-3 space-y-1"><div className="text-xs font-bold text-emerald-900">Ringkasan batch: {batchSummary.length} kecamatan tervalidasi</div>{batchSummary.map(item => <div key={item.fileName} className="flex justify-between gap-3 text-[11px] text-slate-700"><span>{item.fileName} → {item.kecamatan}</span><strong>{item.count.toLocaleString("id-ID")} data</strong></div>)}</div>}
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>Berhasil Membaca {previewRecords.length} Baris Data Petani!</span>
                 </div>
                 <div className="text-[11px] px-2.5 py-1 rounded-md bg-emerald-200/70 text-emerald-900 font-semibold">
-                  Wilayah Target: {namaKabupaten || '-'} &bull; {namaKecamatan || '-'}
+                  {isBatchImport ? 'Kabupaten: ' + (namaKabupaten || '-') + ' • ' + batchSummary.length + ' Kecamatan' : 'Wilayah Target: ' + (namaKabupaten || '-') + ' • ' + (namaKecamatan || '-')}
                 </div>
               </div>
 
@@ -543,11 +581,12 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                   type="checkbox"
                   id="replaceMode"
                   checked={replaceMode}
+                  disabled={isBatchImport}
                   onChange={(e) => setReplaceMode(e.target.checked)}
                   className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                 />
                 <label htmlFor="replaceMode" className="cursor-pointer font-medium text-slate-700">
-                  Gantikan seluruh data master sebelumnya (Hapus data lama dan ganti dengan batch ini saja)
+                  Gantikan seluruh data master sebelumnya (hanya tersedia untuk satu file; batch selalu menambahkan data)
                 </label>
               </div>
             </div>
@@ -557,7 +596,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
         {/* Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
           <div className="text-[11px] text-slate-500 hidden sm:block">
-            {previewRecords.length > 0 && `${previewRecords.length} record siap disimpan`}
+            {previewRecords.length > 0 && `${previewRecords.length.toLocaleString('id-ID')} record siap disimpan`}
           </div>
           <div className="flex items-center gap-2 ml-auto">
             <button
@@ -572,7 +611,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                 isProcessing ||
                 isSavingImport ||
                 !namaKabupaten.trim() ||
-                !namaKecamatan.trim()
+                (!isBatchImport && !namaKecamatan.trim())
               }
               onClick={handleConfirmImport}
               className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
@@ -585,7 +624,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
               ) : (
                 <>
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Masukkan {previewRecords.length} Data ke Sistem</span>
+                  <span>Masukkan {previewRecords.length.toLocaleString('id-ID')} Data ke Sistem</span>
                 </>
               )}
             </button>

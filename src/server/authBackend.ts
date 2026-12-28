@@ -254,6 +254,23 @@ export async function saveAnnouncement(req: Request, res: Response): Promise<voi
   res.json({ ok: true, text: value });
 }
 
+export async function changeSipupukPassword(req: Request, res: Response): Promise<void> {
+  const current = (req as any).sipupukUser as AppUser;
+  const currentPassword = String(req.body?.currentPassword || '');
+  const newPassword = String(req.body?.newPassword || '');
+  if (!currentPassword || !newPassword) { res.status(400).json({ error: 'Password lama dan password baru wajib diisi.' }); return; }
+  if (!PASSWORD_POLICY.test(newPassword)) { res.status(400).json({ error: 'Password baru minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.' }); return; }
+  const db = getSipupukIdentityPool();
+  const [rows] = await db.execute<RowDataPacket[]>('SELECT password_hash FROM sipupuk_users WHERE id = ? LIMIT 1', [current.id]);
+  if (!rows.length || !passwordMatches(currentPassword, String(rows[0].password_hash || ''))) {
+    res.status(400).json({ error: 'Password lama tidak sesuai.' }); return;
+  }
+  if (currentPassword === newPassword) { res.status(400).json({ error: 'Password baru harus berbeda dari password lama.' }); return; }
+  await db.execute('UPDATE sipupuk_users SET password_hash = ? WHERE id = ?', [passwordHash(newPassword), current.id]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, message: 'Password berhasil diperbarui.' });
+}
+
 export async function currentSipupukUser(req: Request, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, user: (req as any).sipupukUser });

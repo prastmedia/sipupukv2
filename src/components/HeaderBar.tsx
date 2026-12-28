@@ -19,6 +19,8 @@ import {
   Zap,
   PanelLeftClose,
   PanelLeftOpen,
+  UserRound,
+  KeyRound,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
@@ -116,6 +118,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isAnnouncementEditorOpen, setIsAnnouncementEditorOpen] = useState(false);
   const [isAnnouncementSaving, setIsAnnouncementSaving] = useState(false);
   const [announcementError, setAnnouncementError] = useState('');
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
+  const [isPasswordSaving, setIsPasswordSaving] = useState(false);
 
   // Compute latest cut off automatically from transaction records
   const computedAutoCutOff = useMemo(() => {
@@ -246,6 +255,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     await saveTrxCutOffToServer(newSetting, currentUser?.role);
     setIsSaving(false);
     setIsEditModalOpen(false);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileError(''); setProfileSuccess('');
+    if (newPassword !== confirmPassword) { setProfileError('Konfirmasi password baru tidak sama.'); return; }
+    setIsPasswordSaving(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Gagal mengubah password.');
+      setProfileSuccess(payload.message || 'Password berhasil diperbarui.');
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Gagal mengubah password.');
+    } finally { setIsPasswordSaving(false); }
   };
 
   return (
@@ -389,9 +418,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </div>
               </div>
 
-              <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                {currentUser?.username?.slice(0, 2).toUpperCase() || 'PI'}
-              </div>
+              <button type="button" onClick={() => { setProfileError(''); setProfileSuccess(''); setIsProfileOpen(true); }} title="Profil Pengguna" className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-xs hover:bg-emerald-800 transition">
+                <UserRound className="w-4 h-4" />
+              </button>
 
               <button
                 type="button"
@@ -407,6 +436,35 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </header>
 
+      {typeof document !== 'undefined' && isProfileOpen && createPortal(
+        <div className="fixed inset-0 z-[10001] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs" onClick={() => !isPasswordSaving && setIsProfileOpen(false)}>
+          <section className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="px-5 py-4 bg-emerald-900 text-white flex items-center justify-between">
+              <div><h3 className="font-bold">Profil Pengguna</h3><p className="text-xs text-emerald-200 mt-0.5">Informasi akun dan keamanan akses</p></div>
+              <button type="button" onClick={() => setIsProfileOpen(false)} className="p-2 rounded-lg hover:bg-emerald-800"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Nama pengguna</span><strong>{currentUser?.namaLengkap || '-'}</strong></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Username</span><strong>@{currentUser?.username || '-'}</strong></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Jabatan / Peran</span><strong>{currentUser?.jabatan || currentUser?.role || '-'}</strong></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Kabupaten aktif</span><strong>{activeKab || '-'}</strong></div>
+              </div>
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><KeyRound className="w-4 h-4 text-emerald-700" /> Ganti Password</div>
+              <form onSubmit={handleChangePassword} className="space-y-3">
+                <input type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Password lama" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <input type="password" autoComplete="new-password" required minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Password baru (min. 6 karakter)" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <input type="password" autoComplete="new-password" required minLength={6} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Ulangi password baru" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <p className="text-[11px] text-slate-500">Password minimal 6 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka.</p>
+                {profileError && <p className="text-xs text-rose-700 font-semibold">{profileError}</p>}
+                {profileSuccess && <p className="text-xs text-emerald-700 font-semibold">{profileSuccess}</p>}
+                <button type="submit" disabled={isPasswordSaving || !currentPassword || !newPassword || !confirmPassword} className="w-full rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 text-xs font-bold disabled:opacity-50">{isPasswordSaving ? 'Menyimpan...' : 'Simpan Password Baru'}</button>
+              </form>
+              <a href="https://wa.me/+6285647123039" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 py-2.5 text-xs font-bold"><MessageCircle className="w-4 h-4" /> Kontak administrator</a>
+            </div>
+          </section>
+        </div>, document.body
+      )}
       {typeof document !== 'undefined' && isAnnouncementEditorOpen && createPortal(
         <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs" onClick={() => !isAnnouncementSaving && setIsAnnouncementEditorOpen(false)}>
           <form onSubmit={handleSaveAnnouncement} onClick={(e) => e.stopPropagation()} className="w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
