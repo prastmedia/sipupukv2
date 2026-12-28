@@ -154,6 +154,100 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       return acc;
     }, { totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0, totalZa: 0, totalSp36: 0, totalOrganikCair: 0 });
   };
+  type SkBreakdown = {
+    urea: number; npk: number; npkFormula: number; organik: number;
+    za: number; sp36: number; organikCair: number; total: number;
+  };
+  type SkDistribution = { annual: SkBreakdown; mt1: SkBreakdown; mt2: SkBreakdown; mt3: SkBreakdown };
+  const emptySkBreakdown = (): SkBreakdown => ({
+    urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, total: 0,
+  });
+  const finishSkBreakdown = (value: SkBreakdown): SkBreakdown => ({
+    ...value,
+    total: value.urea + value.npk + value.npkFormula + value.organik + value.za + value.sp36 + value.organikCair,
+  });
+
+  // Distribusi SK memakai rasio SK/e-RDKK per kecamatan dan per jenis pupuk.
+  // Nilai sumber e-RDKK tidak ditulis ulang; helper ini hanya membentuk angka tampilan SK.
+  const getSkAllocationForRows = (rows: PetaniRecord[]): SkDistribution => {
+    const result: SkDistribution = {
+      annual: emptySkBreakdown(), mt1: emptySkBreakdown(), mt2: emptySkBreakdown(), mt3: emptySkBreakdown(),
+    };
+    const fertilizerFields = [
+      { key: 'urea', record: 'pupukUrea', sk: 'urea', denominator: 'totalUrea' },
+      { key: 'npk', record: 'pupukNpk', sk: 'npk', denominator: 'totalNpk' },
+      { key: 'npkFormula', record: 'pupukNpkFormula', sk: 'npkFormula', denominator: 'totalNpkFormula' },
+      { key: 'organik', record: 'pupukOrganik', sk: 'organik', denominator: 'totalOrganik' },
+      { key: 'za', record: 'pupukZa', sk: 'za', denominator: 'totalZa' },
+      { key: 'sp36', record: 'pupukSp36', sk: 'sp36', denominator: 'totalSp36' },
+      { key: 'organikCair', record: 'pupukOrganikCair', sk: 'organikCair', denominator: 'totalOrganikCair' },
+    ] as const;
+
+    for (const row of rows) {
+      const sk = getSkFor(String(row.kabupaten || ''), String(row.kecamatan || ''));
+      if (!sk) continue;
+      const stats = getSkStatsFor(String(row.kabupaten || ''), String(row.kecamatan || ''));
+      for (const field of fertilizerFields) {
+        const denominator = Number(stats[field.denominator]) || 0;
+        const ratio = denominator > 0 ? (Number(sk[field.sk]) || 0) / denominator : 0;
+        for (let mt = 1; mt <= 3; mt++) {
+          const recordValue = Number((row as unknown as Record<string, unknown>)[field.record + 'MT' + mt]) || 0;
+          const amount = recordValue * ratio;
+          result[('mt' + mt) as 'mt1' | 'mt2' | 'mt3'][field.key] += amount;
+          result.annual[field.key] += amount;
+        }
+      }
+    }
+    result.annual = finishSkBreakdown(result.annual);
+    result.mt1 = finishSkBreakdown(result.mt1);
+    result.mt2 = finishSkBreakdown(result.mt2);
+    result.mt3 = finishSkBreakdown(result.mt3);
+    return result;
+  };
+
+  const scaleBreakdownForScope = (source: FertilizerBreakdown, kabupaten: string, kecamatan: string): SkBreakdown => {
+    const sk = getSkFor(kabupaten, kecamatan);
+    const stats = getSkStatsFor(kabupaten, kecamatan);
+    const ratio = (value: number, skValue: number, total: number) => total > 0 ? value * skValue / total : 0;
+    return finishSkBreakdown({
+      urea: ratio(source.urea, Number(sk?.urea || 0), stats.totalUrea),
+      npk: ratio(source.npk, Number(sk?.npk || 0), stats.totalNpk),
+      npkFormula: ratio(source.npkFormula, Number(sk?.npkFormula || 0), stats.totalNpkFormula),
+      organik: ratio(source.organik, Number(sk?.organik || 0), stats.totalOrganik),
+      za: ratio(source.za, Number(sk?.za || 0), stats.totalZa),
+      sp36: ratio(source.sp36, Number(sk?.sp36 || 0), stats.totalSp36),
+      organikCair: ratio(source.organikCair, Number(sk?.organikCair || 0), stats.totalOrganikCair),
+      total: 0,
+    });
+  };
+
+  const skDesaSummary = useMemo(() => {
+    const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
+    for (const row of activeRecords) {
+      const desa = getResolvedNamaDesa(row) || row.desa || 'Tanpa Desa';
+      const key = [row.kabupaten, row.kecamatan, desa].join('|').toLowerCase();
+      const group = groups.get(key) || {
+        kabupaten: String(row.kabupaten || ''), kecamatan: String(row.kecamatan || ''),
+        desa, kodeDesa: String(row.kodeDesa || ''), rows: [],
+      };
+      group.rows.push(row);
+      groups.set(key, group);
+    }
+    return Array.from(groups.values()).map((group) => {
+      const erdkk = emptySkBreakdown();
+      for (const row of group.rows) {
+        erdkk.urea += Number(row.pupukUreaMT1 || 0) + Number(row.pupukUreaMT2 || 0) + Number(row.pupukUreaMT3 || 0);
+        erdkk.npk += Number(row.pupukNpkMT1 || 0) + Number(row.pupukNpkMT2 || 0) + Number(row.pupukNpkMT3 || 0);
+        erdkk.npkFormula += Number(row.pupukNpkFormulaMT1 || 0) + Number(row.pupukNpkFormulaMT2 || 0) + Number(row.pupukNpkFormulaMT3 || 0);
+        erdkk.organik += Number(row.pupukOrganikMT1 || 0) + Number(row.pupukOrganikMT2 || 0) + Number(row.pupukOrganikMT3 || 0);
+        erdkk.za += Number(row.pupukZaMT1 || 0) + Number(row.pupukZaMT2 || 0) + Number(row.pupukZaMT3 || 0);
+        erdkk.sp36 += Number(row.pupukSp36MT1 || 0) + Number(row.pupukSp36MT2 || 0) + Number(row.pupukSp36MT3 || 0);
+        erdkk.organikCair += Number(row.pupukOrganikCairMT1 || 0) + Number(row.pupukOrganikCairMT2 || 0) + Number(row.pupukOrganikCairMT3 || 0);
+      }
+      return { ...group, erdkk: finishSkBreakdown(erdkk), sk: getSkAllocationForRows(group.rows).annual };
+    }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
+  }, [activeRecords, skDinasList]);
+
 
   const openSkEditor = (kabupaten: string, kecamatan: string) => {
     setSkModalKecamatan(kecamatan);
