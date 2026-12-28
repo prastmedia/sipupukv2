@@ -29,6 +29,35 @@ interface AuditDashboardProps {
 
 type FilterCategory = 'all_anomalies' | 'multi_poktan' | 'multi_kios' | 'duplicate_record' | 'exceeding_land';
 
+
+function getKiosAuditGroups(records: PetaniRecord[]) {
+  const groups = new Map<string, PetaniRecord[]>();
+  records.forEach((record) => {
+    const key = String(record.kodeKios || record.namaKios || 'TANPA_KIOS').trim().toLowerCase();
+    groups.set(key, [...(groups.get(key) || []), record]);
+  });
+  return Array.from(groups.entries()).map(([key, kiosRecords]) => {
+    const sum = (field: keyof PetaniRecord) => kiosRecords.reduce((total, record) => total + (Number(record[field]) || 0), 0);
+    const unique = (values: string[]) => Array.from(new Set(values.map((value) => String(value || '').trim()).filter(Boolean)));
+    return {
+      key,
+      name: resolveKiosName(kiosRecords[0].kodeKios, kiosRecords[0].namaKios) || 'Kios tidak diketahui',
+      code: kiosRecords[0].kodeKios || '-',
+      records: kiosRecords,
+      poktan: unique(kiosRecords.map((record) => record.namaPoktan)),
+      desa: unique(kiosRecords.map((record) => record.kodeDesa)),
+      land: sum('luasLahanMT1') + sum('luasLahanMT2') + sum('luasLahanMT3'),
+      urea: sum('pupukUreaMT1') + sum('pupukUreaMT2') + sum('pupukUreaMT3'),
+      npk: sum('pupukNpkMT1') + sum('pupukNpkMT2') + sum('pupukNpkMT3'),
+      npkFormula: sum('pupukNpkFormulaMT1') + sum('pupukNpkFormulaMT2') + sum('pupukNpkFormulaMT3'),
+      organik: sum('pupukOrganikMT1') + sum('pupukOrganikMT2') + sum('pupukOrganikMT3'),
+      za: sum('pupukZaMT1') + sum('pupukZaMT2') + sum('pupukZaMT3'),
+      sp36: sum('pupukSp36MT1') + sum('pupukSp36MT2') + sum('pupukSp36MT3'),
+      organikCair: sum('pupukOrganikCairMT1') + sum('pupukOrganikCairMT2') + sum('pupukOrganikCairMT3'),
+    };
+  });
+}
+
 export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   farmers,
   records,
@@ -177,7 +206,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Banner (Compact with Top Border Accent) */}
-      <div className="bg-slate-900 text-white rounded-xl p-3.5 shadow-sm border-t-4 border-t-rose-500 border-x border-b border-slate-800">
+      <div className="bg-white text-slate-900 rounded-xl p-3.5 shadow-xs border border-slate-200">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="flex items-start gap-2.5">
             <div className="p-2 bg-rose-500/20 border border-rose-500/30 rounded-lg text-rose-400 shrink-0">
@@ -192,8 +221,8 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                   Anti-Fraud e-RDKK
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 mt-0.5 max-w-2xl leading-relaxed">
-                Modul deteksi dini otomatis untuk menyaring NIK petani terdaftar ganda di &gt;1 Poktan, &gt;1 Kios Pengecer, duplikasi data, dan alokasi luas lahan &gt;2 Ha.
+              <p className="text-[11px] text-slate-500 mt-0.5 max-w-2xl leading-relaxed">
+                
               </p>
             </div>
           </div>
@@ -218,8 +247,8 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
 
         {/* Quick Audit Metrics inside Banner */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-800 text-xs">
-          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
-            <div className="text-[10px] text-slate-400 font-medium">Total NIK Terindikasi</div>
+          <div className="bg-slate-50 border border-slate-200 p-2 rounded-lg">
+            <div className="text-[10px] text-slate-500 font-medium">Total NIK Terindikasi</div>
             <div className="text-base font-black text-rose-400 mt-0.5">{allAnomaliesList.length}</div>
           </div>
           <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
@@ -439,78 +468,69 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Audit Analysis Details (Compact) */}
-                <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {/* Poktan Breakdown */}
-                  <div className="p-2.5 rounded-lg bg-amber-50/50 border border-amber-200/60">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-amber-900 mb-1">
-                      <span className="flex items-center gap-1">
-                        <Users className="w-3 h-3 text-amber-700" />
-                        Kelompok Tani (Poktan)
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 text-[9px]">
-                        {farmer.poktanList.length}
-                      </span>
+                {/* Rincian per kios: kolom berdampingan untuk membandingkan alokasi */}
+                {farmer.isMultiKios ? (
+                  <div className="mt-3 rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="px-3 py-2 bg-sky-50 border-b border-sky-100 flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-slate-800">Perbandingan Data per Kios Pengecer</h4>
+                      <span className="text-[10px] font-semibold text-sky-700">{farmer.kiosList.length} kios terkait</span>
                     </div>
-                    <ul className="text-[11px] text-amber-950 space-y-0.5">
-                      {farmer.poktanList.map((pok, i) => (
-                        <li key={i} className="flex items-start gap-1 font-medium truncate">
-                          <span className="text-amber-500 font-bold">&bull;</span>
-                          <span className="truncate">{pok}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Kios Pengecer Breakdown */}
-                  <div className="p-2.5 rounded-lg bg-purple-50/50 border border-purple-200/60">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-purple-900 mb-1">
-                      <span className="flex items-center gap-1">
-                        <Store className="w-3 h-3 text-purple-700" />
-                        Kios Pengecer Resmi (PPTS)
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-purple-200 text-purple-900 text-[9px]">
-                        {farmer.kiosList.length}
-                      </span>
-                    </div>
-                    <ul className="text-[11px] text-purple-950 space-y-0.5">
-                      {farmer.kiosList.map((k, i) => (
-                        <li key={i} className="flex items-start gap-1 font-medium truncate">
-                          <span className="text-purple-500 font-bold">&bull;</span>
-                          <span className="truncate">
-                            {k.nama} <span className="text-[9px] text-purple-600">({k.kode})</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Total Alokasi Summary */}
-                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
-                    <div className="flex items-center justify-between font-bold text-slate-800 mb-1">
-                      <span>Total Alokasi 1 Tahun</span>
-                      <span className="font-extrabold text-emerald-700">
-                        {formatKg(farmer.grandTotalPupuk1Tahun)} Kg
-                      </span>
-                    </div>
-                    <div className="text-slate-600 space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Urea:</span>
-                        <span className="font-semibold text-slate-800">{formatKg(farmer.totalUrea1Tahun)} Kg</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>NPK + Formula:</span>
-                        <span className="font-semibold text-slate-800">
-                          {formatKg(farmer.totalNpk1Tahun + farmer.totalNpkFormula1Tahun)} Kg
-                        </span>
-                      </div>
-                      <div className="flex justify-between pt-1 border-t border-slate-200 text-rose-700 font-medium">
-                        <span>Maks Lahan:</span>
-                        <span>{formatHa(farmer.maxLuasLahanMT)} Ha</span>
-                      </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[760px] text-[11px] border-collapse">
+                        <thead className="bg-slate-100 text-slate-700">
+                          <tr>
+                            <th className="p-2.5 text-left font-bold border-r border-slate-200 w-36">Rincian</th>
+                            {getKiosAuditGroups(farmer.records).map((kios) => (
+                              <th key={kios.key} className="p-2.5 text-left font-bold border-r border-slate-200 min-w-[210px] bg-sky-100">
+                                <div className="text-slate-900">{kios.name}</div>
+                                <div className="text-[10px] font-medium text-slate-500">{kios.code}</div>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {([
+                            ['Poktan', (k: ReturnType<typeof getKiosAuditGroups>[number]) => k.poktan.join(', ') || '-'],
+                            ['Desa', (k: ReturnType<typeof getKiosAuditGroups>[number]) => k.desa.join(', ') || '-'],
+                            ['Luas Lahan (Ha)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatHa(k.land)],
+                            ['Urea (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.urea)],
+                            ['NPK (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.npk)],
+                            ['NPK Formula (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.npkFormula)],
+                            ['Organik (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.organik)],
+                            ['ZA (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.za)],
+                            ['SP-36 (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.sp36)],
+                            ['Organik Cair (L)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.organikCair)],
+                            ['Jumlah Baris', (k: ReturnType<typeof getKiosAuditGroups>[number]) => String(k.records.length)],
+                          ] as Array<[string, (k: ReturnType<typeof getKiosAuditGroups>[number]) => string]>).map(([label, value]) => (
+                            <tr key={label}>
+                              <th className="p-2.5 text-left font-semibold text-slate-600 bg-slate-50 border-r border-slate-200">{label}</th>
+                              {getKiosAuditGroups(farmer.records).map((kios) => (
+                                <td key={kios.key} className="p-2.5 text-slate-800 border-r border-slate-100 align-top">{value(kios)}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="p-2.5 rounded-lg bg-amber-50/60 border border-amber-100">
+                      <div className="text-[11px] font-bold text-slate-700 mb-1">Kelompok Tani</div>
+                      <div className="text-[11px] text-slate-700">{farmer.poktanList.join(', ') || '-'}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-sky-50/60 border border-sky-100">
+                      <div className="text-[11px] font-bold text-slate-700 mb-1">Kios Pengecer</div>
+                      <div className="text-[11px] text-slate-700">{farmer.kiosList.map((k) => k.nama).join(', ') || '-'}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
+                      <div className="font-bold text-slate-800 mb-1">Total Alokasi 1 Tahun</div>
+                      <div className="font-extrabold text-emerald-700">{formatKg(farmer.grandTotalPupuk1Tahun)} Kg</div>
+                      <div className="text-slate-600 mt-1">Urea {formatKg(farmer.totalUrea1Tahun)} Kg · NPK {formatKg(farmer.totalNpk1Tahun)} Kg</div>
+                      <div className="text-slate-600">Luas lahan {formatHa(farmer.maxLuasLahanMT)} Ha</div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Specific Warning Reasons */}
                 <div className="mt-2.5 p-2 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-1.5">

@@ -205,78 +205,38 @@ export function exportAuditReportToExcel(
   filterInfo?: string
 ) {
   const headers = [
-    'NIK / No KTP',
-    'Nama Petani',
-    'Status Anomali',
-    'Jumlah Poktan',
-    'Daftar Poktan',
-    'Jumlah Kios',
-    'Daftar Kios Pengecer',
-    'Jumlah Record Duplikat',
-    'Maks Luas Lahan (Ha)',
-    'Total Urea 1 Thn (Kg)',
-    'Total NPK 1 Thn (Kg)',
-    'Total NPK Formula 1 Thn (Kg)',
-    'Total Organik 1 Thn (Kg)',
-    'Total ZA 1 Thn (Kg)',
-    'Grand Total Pupuk (Kg)',
-    'Rincian Catatan Indikasi Anomali',
+    'Nama Petani', 'NIK', 'Poktan', 'Nama Kios',
+    'Total Urea (Kg)', 'Total NPK (Kg)', 'Total NPK Formula (Kg)',
+    'Total Organik (Kg)', 'Total ZA (Kg)', 'Total SP-36 (Kg)',
+    'Total Organik Cair (L)', 'Total Alokasi Pupuk (Kg)',
+    'Luas Lahan (Ha)', 'Dobel Reg', 'Status Catatan Duplikat',
   ];
-
-  let sumMaxLuas = 0, sumUrea = 0, sumNpk = 0, sumNpkFormula = 0, sumOrganik = 0, sumZa = 0, sumGrandTotal = 0;
-
   const rows = farmers.map((f) => {
-    let statusText = 'Normal';
-    if (f.isMultiPoktan && f.isMultiKios) statusText = 'Multi-Poktan & Multi-Kios';
-    else if (f.isMultiPoktan) statusText = 'Multi-Poktan';
-    else if (f.isMultiKios) statusText = 'Multi-Kios';
-    else if (f.isDuplicateEntry) statusText = 'Duplikasi Data';
-    else if (f.isExceedingMaxLand) statusText = 'Lahan > 2 Ha';
-
-    sumMaxLuas += Number(f.maxLuasLahanMT) || 0;
-    sumUrea += Number(f.totalUrea1Tahun) || 0;
-    sumNpk += Number(f.totalNpk1Tahun) || 0;
-    sumNpkFormula += Number(f.totalNpkFormula1Tahun) || 0;
-    sumOrganik += Number(f.totalOrganik1Tahun) || 0;
-    sumZa += Number(f.totalZa1Tahun) || 0;
-    sumGrandTotal += Number(f.grandTotalPupuk1Tahun) || 0;
-
+    const duplicateRows = Math.max(0, f.records.length - 1);
+    const status = `Terdaftar di ${f.poktanList.length} Poktan, ${f.kiosList.length} Kios; ${f.records.length} baris NIK`;
     return [
-      f.ktp,
-      f.namaPetani,
-      statusText,
-      f.poktanList.length,
-      f.poktanList.join('; '),
-      f.kiosList.length,
-      f.kiosList.map((k) => `${k.nama} (${k.kode})`).join('; '),
-      f.records.length,
-      f.maxLuasLahanMT,
-      f.totalUrea1Tahun,
-      f.totalNpk1Tahun,
-      f.totalNpkFormula1Tahun,
-      f.totalOrganik1Tahun,
-      f.totalZa1Tahun,
-      f.grandTotalPupuk1Tahun,
-      f.anomalyReasons.join(' | ') || 'Data terverifikasi valid',
+      f.namaPetani, f.ktp, f.poktanList.join(', '),
+      f.kiosList.map((k) => k.nama).join(', '),
+      Number(f.totalUrea1Tahun) || 0,
+      Number(f.totalNpk1Tahun) || 0,
+      Number(f.totalNpkFormula1Tahun) || 0,
+      Number(f.totalOrganik1Tahun) || 0,
+      Number(f.totalZa1Tahun) || 0,
+      Number(f.totalSp361Tahun) || 0,
+      Number(f.totalOrganikCair1Tahun) || 0,
+      Number(f.grandTotalPupuk1Tahun) || 0,
+      Number(f.maxLuasLahanMT) || 0,
+      duplicateRows,
+      status,
     ];
   });
-
-  const totalRow = [
-    'JUMLAH TOTAL (SUM)', '', '', '', '', '', '', '',
-    sumMaxLuas, sumUrea, sumNpk, sumNpkFormula, sumOrganik, sumZa, sumGrandTotal, ''
-  ];
-
   const titleHeader = buildReportTitleHeader('AUDIT INTEGRITAS & ANOMALI NIK PETANI', filterInfo);
-  const allSheetRows = [
-    ...titleHeader,
-    headers,
-    ...rows,
-    totalRow,
-    [''],
-    BRAND_FOOTER_ROW,
+  const worksheet = XLSX.utils.aoa_to_sheet([...titleHeader, headers, ...rows, [''], BRAND_FOOTER_ROW]);
+  worksheet['!cols'] = [
+    { wch: 26 }, { wch: 20 }, { wch: 34 }, { wch: 32 },
+    ...Array.from({ length: 8 }, () => ({ wch: 18 })),
+    { wch: 16 }, { wch: 12 }, { wch: 42 },
   ];
-
-  const worksheet = XLSX.utils.aoa_to_sheet(allSheetRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Hasil Audit Integritas Data');
   XLSX.writeFile(workbook, fileName);

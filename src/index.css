@@ -163,20 +163,31 @@
 }
 
 .sipupuk-table-scroll-host thead th {
+  position: static;
+  top: auto;
+  z-index: auto;
+  background-color: #eaf1f8 !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  color: #243447;
+  isolation: isolate;
+}
+.sipupuk-table-scroll-host thead tr:first-child th {
   position: sticky;
   top: 0;
-  z-index: 20;
-  background-clip: padding-box;
+  z-index: 30;
+  background-color: #eaf1f8 !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  box-shadow: 0 1px 0 #cbd5e1;
 }
-
-.sipupuk-table-scroll-host thead tr:nth-child(2) th {
-  top: 30px;
+.sipupuk-table-scroll-host thead tr:nth-child(n + 2) th {
+  position: static !important;
+  top: auto !important;
 }
-
-.sipupuk-table-scroll-host thead tr:nth-child(3) th {
-  top: 60px;
+.sipupuk-table-scroll-host thead tr:first-child th [class*="bg-"] {
+  background-color: transparent !important;
 }
-
 .sipupuk-table-toolbar {
   display: flex;
   align-items: center;
@@ -299,3 +310,24 @@
 .sipupuk-announcement-marquee:hover { animation-play-state: paused; }
 @keyframes sipupuk-announcement-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .sipupuk-announcement-marquee { animation: none; white-space: normal; width: 100%; } }
+
+/* Consistent, opaque single-row sticky headers across every module. */
+table thead tr:first-child th {
+  background-color: #eaf1f8;
+  background-image: none;
+  opacity: 1;
+  background-clip: padding-box;
+}
+table thead tr:nth-child(n + 2) th {
+  position: static !important;
+  top: auto !important;
+}
+.sipupuk-table-scroll-host table thead tr:first-child th {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: #eaf1f8 !important;
+  color: #243447;
+  background-image: none !important;
+  opacity: 1 !important;
+}
