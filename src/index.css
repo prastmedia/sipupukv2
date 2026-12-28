@@ -497,5 +497,61 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
 .sipupuk-main-content .border-t-emerald-500 { border-top-color: var(--sipupuk-primary); }
 @media (max-width: 768px) {
   .sipupuk-main-content { padding-left: .75rem; padding-right: .75rem; }
-  .sipupuk-main-content .flex.flex-col.md\\:flex-row { align-items: stretch; }
+  .sipupuk-main-content [class*="md:flex-row"] { align-items: stretch; }
+}
+
+
+/* Shared visual language across all major SIPUPUKv2 modules */
+.sipupuk-module { color: #24364B; }
+.sipupuk-module > * { min-width: 0; }
+.sipupuk-module h1,
+.sipupuk-module h2,
+.sipupuk-module h3,
+.sipupuk-module h4 { letter-spacing: -.018em; }
+.sipupuk-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.sipupuk-module select,
+.sipupuk-module textarea {
+  min-height: 2.35rem;
+  border-radius: .625rem;
+  border-color: #D8E2ED;
+  background-color: #FFFFFF;
+  color: #20364F;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.sipupuk-module input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.sipupuk-module select:focus,
+.sipupuk-module textarea:focus {
+  border-color: #1685E0;
+  box-shadow: 0 0 0 3px rgba(22,133,224,.12);
+  outline: none;
+}
+.sipupuk-module input::placeholder,
+.sipupuk-module textarea::placeholder { color: #94A3B8; }
+.sipupuk-module table { border-color: #E3EAF2; }
+.sipupuk-module table th { letter-spacing: .035em; }
+.sipupuk-module table td { border-color: #E8EEF5; }
+.sipupuk-module .bg-slate-50 { background-color: #F6F9FC; }
+.sipupuk-module .border-slate-200,
+.sipupuk-module .border-slate-300 { border-color: #E0E8F0; }
+.sipupuk-module .text-slate-900 { color: #172B43; }
+.sipupuk-module .text-slate-500 { color: #64748B; }
+ .sipupuk-module [class*="focus:ring-emerald-500"]:focus { --tw-ring-color: rgba(22,133,224,.25); }
+.sipupuk-module [class*="focus:border-emerald-500"]:focus { border-color: #1685E0; }
+.sipupuk-module .hover\\:bg-emerald-50:hover,
+.sipupuk-module .hover\\:bg-teal-50:hover { background-color: #EFF7FE; }
+.sipupuk-module .border-t-emerald-500,
+.sipupuk-module .border-t-teal-500,
+.sipupuk-module .border-t-purple-500 { border-top-color: #1685E0; }
+.sipupuk-module .text-indigo-600,
+.sipupuk-module .text-purple-700 { color: #1685E0; }
+.sipupuk-module .bg-indigo-50,
+.sipupuk-module .bg-purple-50 { background-color: #EAF4FE; }
+.sipupuk-module .border-indigo-200,
+.sipupuk-module .border-purple-200 { border-color: #B9D9F7; }
+.sipupuk-module .shadow-xs,
+.sipupuk-module .shadow-2xs { box-shadow: 0 1px 2px rgba(15,35,60,.035), 0 4px 14px rgba(15,35,60,.035); }
+@media (max-width: 640px) {
+  .sipupuk-module { gap: 1rem; }
+  .sipupuk-module .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  .sipupuk-module button { max-width: 100%; }
 }

@@ -285,7 +285,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="sipupuk-module space-y-4">
       {/* Header Banner (Compact with Top Border Accent) */}
       <div className="bg-white text-slate-900 rounded-xl p-3.5 shadow-xs border border-slate-200">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
