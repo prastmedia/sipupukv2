@@ -376,6 +376,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     };
   }, [activeRecords]);
 
+  const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
+
   // Aggregate by Commodity
   const commodityList = useMemo(() => aggregateCommodities(activeRecords), [activeRecords]);
 
@@ -1290,7 +1292,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {paginatedFarmers.map((f) => (
+                {paginatedFarmers.map((f) => {
+                  const skAllocation = getSkAllocationForRows(activeRecords.filter((r) => r.ktp === f.ktp)).annual;
+                  const displayAllocation = recapSource === 'erdkk' ? {
+                    urea: f.totalUrea1Tahun, npk: f.totalNpk1Tahun, sp36: f.totalSp361Tahun || 0,
+                    za: f.totalZa1Tahun, organik: f.totalOrganik1Tahun, organikCair: f.totalOrganikCair1Tahun || 0,
+                    npkFormula: f.totalNpkFormula1Tahun, total: f.grandTotalPupuk1Tahun,
+                  } : skAllocation;
+                  return (
                   <tr key={getFarmerAllocationKey(f)} className="hover:bg-slate-50">
                     <td className="p-2.5 font-mono font-medium text-slate-700">{f.ktp}</td>
                     <td className="p-2.5 font-bold text-slate-900">{f.namaPetani}</td>
@@ -1304,14 +1313,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     </td>
                     <td className="p-2.5 text-slate-600">{f.komoditasList.join(', ') || '-'}</td>
                     <td className="p-2.5 text-right font-medium">{formatHa(f.maxLuasLahanMT)}</td>
-                    <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(f.totalUrea1Tahun)}</td>
-                    <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(f.totalNpk1Tahun)}</td>
-                    <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(f.totalSp361Tahun || 0)}</td>
-                    <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(f.totalZa1Tahun)}</td>
-                    <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(f.totalOrganik1Tahun)}</td>
-                    <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(f.totalOrganikCair1Tahun || 0)}</td>
-                    <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(f.totalNpkFormula1Tahun)}</td>
-                    <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{formatKg(f.grandTotalPupuk1Tahun)}</td>
+                    <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(displayAllocation.urea)}</td>
+                    <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(displayAllocation.npk)}</td>
+                    <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(displayAllocation.sp36)}</td>
+                    <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(displayAllocation.za)}</td>
+                    <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(displayAllocation.organik)}</td>
+                    <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(displayAllocation.organikCair)}</td>
+                    <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(displayAllocation.npkFormula)}</td>
+                    <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{formatKg(displayAllocation.total)}</td>
                     <td className="p-2.5 text-center">
                       <button
                         onClick={() => onSelectFarmer(f)}
@@ -1321,7 +1330,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1691,6 +1701,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {filteredPoktanList.map((p, idx) => {
+                  const displayAllocation = recapSource === 'erdkk' ? p.alokasi : scaleBreakdownForScope(p.alokasi, p.namaKabupaten, p.namaKecamatan);
                   const penyerapan = p.alokasi.total > 0 ? (p.tebus.total / p.alokasi.total) * 100 : 0;
                   return (
                     <React.Fragment key={idx}>
@@ -1742,14 +1753,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                           <td className="p-2.5 text-slate-600">{p.gapoktan}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{p.petani.size} NIK</td>
                           <td className="p-2.5 text-right font-medium">{formatHa(p.luasLahan)}</td>
-                          <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(p.alokasi.urea)}</td>
-                          <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(p.alokasi.npk)}</td>
-                          <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(p.alokasi.sp36)}</td>
-                          <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(p.alokasi.za)}</td>
-                          <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(p.alokasi.organik)}</td>
-                          <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(p.alokasi.organikCair)}</td>
-                          <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(p.alokasi.npkFormula)}</td>
-                          <td className="p-2.5 text-right font-black text-blue-900 bg-blue-50">{formatKg(p.alokasi.total)}</td>
+                          <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(displayAllocation.urea)}</td>
+                          <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(displayAllocation.npk)}</td>
+                          <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(displayAllocation.sp36)}</td>
+                          <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(displayAllocation.za)}</td>
+                          <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(displayAllocation.organik)}</td>
+                          <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(displayAllocation.organikCair)}</td>
+                          <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(displayAllocation.npkFormula)}</td>
+                          <td className="p-2.5 text-right font-black text-blue-900 bg-blue-50">{formatKg(displayAllocation.total)}</td>
                         </tr>
                       )}
 
@@ -1945,6 +1956,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <tbody className="divide-y divide-slate-200">
                 {filteredKiosList.map((k, idx) => {
                   const displayName = resolveKiosName(k.kode, k.nama);
+                  const displayAllocation = recapSource === 'erdkk' ? k.alokasi : scaleBreakdownForScope(k.alokasi, k.kabupaten, k.kecamatan);
                   const penyerapan = k.alokasi.total > 0 ? (k.tebus.total / k.alokasi.total) * 100 : 0;
                   return (
                     <React.Fragment key={idx}>
@@ -2002,14 +2014,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                             )}
                           </td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{k.petani.size} NIK</td>
-                          <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(k.alokasi.urea)}</td>
-                          <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(k.alokasi.npk)}</td>
-                          <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(k.alokasi.sp36)}</td>
-                          <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(k.alokasi.za)}</td>
-                          <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(k.alokasi.organik)}</td>
-                          <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(k.alokasi.organikCair)}</td>
-                          <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(k.alokasi.npkFormula)}</td>
-                          <td className="p-2.5 text-right font-black text-blue-900 bg-blue-50">{formatKg(k.alokasi.total)}</td>
+                          <td className="p-2.5 text-right font-semibold text-blue-700">{formatKg(displayAllocation.urea)}</td>
+                          <td className="p-2.5 text-right font-semibold text-emerald-700">{formatKg(displayAllocation.npk)}</td>
+                          <td className="p-2.5 text-right font-semibold text-purple-700">{formatKg(displayAllocation.sp36)}</td>
+                          <td className="p-2.5 text-right font-semibold text-indigo-700">{formatKg(displayAllocation.za)}</td>
+                          <td className="p-2.5 text-right font-semibold text-amber-700">{formatKg(displayAllocation.organik)}</td>
+                          <td className="p-2.5 text-right font-semibold text-lime-700">{formatKg(displayAllocation.organikCair)}</td>
+                          <td className="p-2.5 text-right font-semibold text-teal-700">{formatKg(displayAllocation.npkFormula)}</td>
+                          <td className="p-2.5 text-right font-black text-blue-900 bg-blue-50">{formatKg(displayAllocation.total)}</td>
                         </tr>
                       )}
 
