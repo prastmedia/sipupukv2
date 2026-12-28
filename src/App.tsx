@@ -1682,7 +1682,7 @@ export default function App() {
     stats.exceedingLandCount;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex selection:bg-emerald-500 selection:text-white">
+    <div className="sipupuk-app-shell min-h-screen bg-[#F4F7FB] flex selection:bg-sky-200 selection:text-slate-900">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2 animate-bounce">
@@ -1759,7 +1759,7 @@ export default function App() {
         />
 
         {/* Main Content Area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+        <main className="sipupuk-main-content flex-1 p-3 sm:p-5 lg:p-7 space-y-5">
           {/* Banner Rekomendasi Muat Ulang Database Cloud (jika terdeteksi update) */}
           {hasCloudUpdates && (
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
