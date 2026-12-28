@@ -1,0 +1,113 @@
+/* Rekapitulasi visual refinement — presentation only. */
+.sipupuk-module:has(> div:first-child h2) > div:first-child {
+  border: 1px solid #dce7f2;
+  border-top: 3px solid #1685e0;
+  border-radius: 1rem;
+  padding: 1rem 1.1rem;
+  box-shadow: 0 3px 12px rgba(20, 55, 90, .045);
+}
+.sipupuk-module:has(> div:first-child h2) > div:first-child h2 {
+  color: #172b43;
+  font-size: clamp(.9rem, 1.3vw, 1.05rem);
+  letter-spacing: -.01em;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(2) {
+  align-items: center;
+  gap: .85rem;
+  background: linear-gradient(135deg, #f3f8fe 0%, #fff 70%);
+  border: 1px solid #dce7f2;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(2) select,
+.sipupuk-module:has(> div:first-child h2) input {
+  min-height: 2.45rem;
+  border-color: #d4dfeb;
+  border-radius: .7rem;
+  background-color: #fff;
+  color: #24364b;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(2) select:focus,
+.sipupuk-module:has(> div:first-child h2) input:focus {
+  outline: 2px solid rgba(22, 133, 224, .18);
+  border-color: #1685e0;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(3) {
+  gap: .25rem;
+  border-bottom: 1px solid #dce7f2;
+  scrollbar-width: thin;
+  scrollbar-color: #9db9d5 transparent;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(3) button {
+  min-height: 2.65rem;
+  padding-left: .9rem;
+  padding-right: .9rem;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) table {
+  min-width: 760px;
+  font-variant-numeric: tabular-nums;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  white-space: nowrap;
+  letter-spacing: .035em;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) table tbody tr {
+  transition: background-color .15s ease;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) table tbody tr:hover {
+  background-color: #f1f7fd;
+}
+.sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) input {
+  min-height: 2.4rem;
+}
+.sipupuk-module:has(> div:first-child h2) button:focus-visible,
+.sipupuk-module:has(> div:first-child h2) select:focus-visible,
+.sipupuk-module:has(> div:first-child h2) input:focus-visible {
+  outline: 2px solid rgba(22, 133, 224, .45);
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  .sipupuk-module:has(> div:first-child h2) > div:first-child {
+    align-items: stretch;
+    padding: .85rem;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:first-child > div:last-child {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:first-child > div:last-child button {
+    justify-content: center;
+    min-height: 2.5rem;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(2) {
+    padding: .8rem;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(2) > div {
+    width: 100%;
+    max-width: none;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(2) > div:last-child {
+    align-items: stretch;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(3) button {
+    padding-left: .75rem;
+    padding-right: .75rem;
+  }
+}
+@media (max-width: 480px) {
+  .sipupuk-module:has(> div:first-child h2) > div:first-child > div:last-child {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(2) {
+    gap: .65rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipupuk-module:has(> div:first-child h2) > div:nth-child(n+4) table tbody tr {
+    transition: none;
+  }
+}
