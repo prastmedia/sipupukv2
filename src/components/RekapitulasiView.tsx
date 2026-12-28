@@ -1079,6 +1079,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                   <th className="p-2.5 bg-slate-800 text-right text-amber-300">Organik</th>
                   <th className="p-2.5 bg-slate-800 text-right text-lime-300">Org Cair</th>
                   <th className="p-2.5 bg-slate-800 text-right text-teal-300">NPK Khusus</th>
+                  <th className="p-2.5 bg-slate-800 text-right text-teal-100">Basis: {recapSource === 'erdkk' ? 'e-RDKK' : 'SK Dinas'}</th>
                   <th className="p-2.5 bg-slate-800 text-right bg-emerald-950 text-emerald-200 font-black">
                     e-RDKK / SK Dinas
                   </th>
@@ -1108,7 +1109,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     <tr key={idx} className="hover:bg-slate-50 transition">
                       <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
                       <td className="p-2.5 font-extrabold text-emerald-900">{w.kabupaten}</td>
-                      <td className="p-2.5 font-bold text-teal-900">{w.kecamatan}</td>
+                      <td className="p-2.5 font-bold text-teal-900">
+                        {w.kecamatan}
+                        <div className="mt-1 text-[9px]">
+                          <button type="button" onClick={() => openSkEditor(w.kabupaten, w.kecamatan)} className="text-teal-700 underline font-bold">
+                            {sk ? 'Edit SK Dinas' : 'Input SK Dinas'}
+                          </button>
+                        </div>
+                      </td>
                       <td className="p-2.5 text-center font-semibold text-slate-700">{w.totalDesa}</td>
                       <td className="p-2.5 text-center font-semibold text-slate-700">{w.totalPoktan}</td>
                       <td className="p-2.5 text-center font-semibold text-purple-700">{w.totalKios}</td>
@@ -1116,15 +1124,15 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                         {w.totalPetani} NIK
                       </td>
                       <td className="p-2.5 text-right font-semibold text-slate-800">{formatHa(w.totalLuasHa)}</td>
-                      <td className="p-2.5 text-right font-medium text-blue-700">{formatKg(w.ureaKg)}</td>
-                      <td className="p-2.5 text-right font-medium text-emerald-700">{formatKg(w.npkKg)}</td>
-                      <td className="p-2.5 text-right font-medium text-purple-700">{formatKg(w.sp36Kg)}</td>
-                      <td className="p-2.5 text-right font-medium text-indigo-700">{formatKg(w.zaKg)}</td>
-                      <td className="p-2.5 text-right font-medium text-amber-700">{formatKg(w.organikKg)}</td>
-                      <td className="p-2.5 text-right font-medium text-lime-700">{formatKg(w.organikCairKg)}</td>
-                      <td className="p-2.5 text-right font-medium text-teal-700">{formatKg(w.npkFormulaKg)}</td>
+                      <td className="p-2.5 text-right font-medium text-blue-700">{recapSource === 'erdkk' ? formatKg(w.ureaKg) : (sk ? formatKg(skUrea) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-emerald-700">{recapSource === 'erdkk' ? formatKg(w.npkKg) : (sk ? formatKg(skNpk) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-purple-700">{recapSource === 'erdkk' ? formatKg(w.sp36Kg) : (sk ? formatKg(skSp36) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-indigo-700">{recapSource === 'erdkk' ? formatKg(w.zaKg) : (sk ? formatKg(skZa) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-amber-700">{recapSource === 'erdkk' ? formatKg(w.organikKg) : (sk ? formatKg(skOrganik) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-lime-700">{recapSource === 'erdkk' ? formatKg(w.organikCairKg) : (sk ? formatKg(skOrganikCair) : '—')}</td>
+                      <td className="p-2.5 text-right font-medium text-teal-700">{recapSource === 'erdkk' ? formatKg(w.npkFormulaKg) : (sk ? formatKg(skNpkFormula) : '—')}</td>
                       <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">
-                        {formatKg(w.totalPupukKg)}
+                        {recapSource === 'erdkk' ? formatKg(w.totalPupukKg) : (sk ? formatKg(skTotal) : '—')}
                         {sk && <div className="text-[9px] text-teal-700 font-bold mt-1">SK: {formatKg(skTotal)} Kg</div>}
                         {sk && <div className="text-[9px] text-slate-500">{sk.urea && skStats.totalUrea > 0 ? ((sk.urea / skStats.totalUrea) * 100).toFixed(2) : '—'}% Urea · {sk.npk && skStats.totalNpk > 0 ? ((sk.npk / skStats.totalNpk) * 100).toFixed(2) : '—'}% NPK</div>}
                       </td>
