@@ -233,6 +233,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Menus (Scrollable) */}
         <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
+{currentUser?.permissions?.canViewWilayahKecamatan !== false && (
           {/* 1. WILAYAH KECAMATAN & KABUPATEN */}
           <div>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
@@ -541,6 +542,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
+
+)}
+
+{currentUser?.permissions?.canViewTransaksiPetani !== false && (
           {/* 2. TRANSAKSI PENYALURAN */}
           <div>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
@@ -623,12 +628,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
+
+)}
+
           {/* 3. MENU UTAMA & ANALISIS */}
           <div>
             <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
               Menu Utama &amp; Analisis
             </div>
             <div className="space-y-1">
+{currentUser?.permissions?.canViewDashboard !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('dashboard')}
@@ -647,7 +656,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-xs truncate">Dashboard Utama</span>
                 </div>
               </button>
+)}
 
+{currentUser?.permissions?.canViewTransaksiPetani !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('transaksi_petani')}
@@ -666,7 +677,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-xs truncate">Monitoring Transaksi</span>
                 </div>
               </button>
+)}
 
+{currentUser?.permissions?.canViewKiosCoverage !== false && isGlobalAdmin && (
               {isGlobalAdmin && (
                 <button
                   type="button"
@@ -682,8 +695,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="text-xs truncate">Manajemen Cakupan Kios</span>
                   </div>
                 </button>
+)}
               )}
 
+{currentUser?.permissions?.canViewMonitoringTebusan !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('monitoring_tebusan')}
@@ -702,7 +717,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-xs truncate">Monitoring Tebusan</span>
                 </div>
               </button>
+)}
 
+{currentUser?.permissions?.canViewAudit !== false && (isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
               {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
                 <button
                   type="button"
@@ -733,8 +750,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   )}
                 </button>
+)}
               )}
 
+{currentUser?.permissions?.canViewByNameNik !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('by_name_nik')}
@@ -753,7 +772,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-xs truncate">By Name By NIK</span>
                 </div>
               </button>
+)}
 
+{currentUser?.permissions?.canViewRekapitulasi !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('rekapitulasi')}
@@ -772,7 +793,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="text-xs truncate">Rekapitulasi Alokasi</span>
                 </div>
               </button>
+)}
 
+{currentUser?.permissions?.canViewMasterData !== false && (
               <button
                 type="button"
                 onClick={() => handleSelectGlobalTab('master_data')}
@@ -798,6 +821,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {totalRecords.toLocaleString('id-ID')}
                 </span>
               </button>
+)}
             </div>
           </div>
 
@@ -811,7 +835,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Administrasi &amp; Database
               </div>
               <div className="space-y-1">
-                {(isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
+                {(isGlobalAdmin || currentUser?.permissions?.canViewMasterWilayah !== false && currentUser?.permissions?.canManageWilayah) && (
                   <button
                     type="button"
                     onClick={() => handleSelectGlobalTab('master_wilayah')}
