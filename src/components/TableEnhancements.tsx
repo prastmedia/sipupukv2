@@ -134,7 +134,7 @@ function enhanceTable(table: HTMLTableElement) {
   const details = document.createElement('details');
   details.className = 'sipupuk-column-menu';
   const summary = document.createElement('summary');
-  summary.textContent = 'Hide / Show Column';
+  summary.textContent = 'Tampilkan / Sembunyikan Kolom';
   details.appendChild(summary);
 
   const menu = document.createElement('div');
@@ -165,7 +165,7 @@ function enhanceTable(table: HTMLTableElement) {
     sortButton.textContent = '↕';
     sortButton.title = `Urutkan ${name} A–Z / Z–A`;
     sortButton.setAttribute('aria-label', `Urutkan kolom ${name} A-Z atau Z-A`);
-    let direction: 'asc' | 'desc' = 'asc';
+    let direction: 'asc' | 'desc' = 'desc';
     sortButton.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
