@@ -25,7 +25,7 @@ const ALL_PERMISSIONS = {
   canViewRekapitulasi:true, canViewMasterData:true, canAddFarmer:true,
   canEditFarmer:true, canDeleteFarmer:true, canImportExcel:true,
   canExportExcel:true, canManageWilayah:true, canManageUsers:true,
-  canManageDatabase:true,
+  canManageDatabase:true, canPushDatabase:true,
 };
 const ROLE_PERMISSIONS: Record<Role, Record<string, boolean>> = {
   super_admin: ALL_PERMISSIONS,
@@ -162,6 +162,14 @@ export function requireSipupukCentralAdmin(req: Request, res: Response, next: Ne
   next();
 }
 
+export function requireSipupukDatabasePush(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as any).sipupukUser as AppUser | undefined;
+  if (!user || user.role !== 'super_admin' || !user.permissions?.canPushDatabase) {
+    res.status(403).json({ error: 'Izin Push Database tidak diberikan untuk akun ini.' }); return;
+  }
+  next();
+}
+
 export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
   if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Akses Super Admin diperlukan.' }); return; }
@@ -287,7 +295,9 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     assignedKabupaten: adminScope === 'central' ? ['ALL'] : assignedKabupaten,
     ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
-    permissions: role === 'super_admin' ? ALL_PERMISSIONS : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
+    permissions: role === 'super_admin'
+      ? { ...ALL_PERMISSIONS, canPushDatabase: adminScope === 'central' || Boolean(input.permissions?.canPushDatabase) }
+      : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
   };
   if (idAlreadyExists) {
