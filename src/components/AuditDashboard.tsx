@@ -150,8 +150,6 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
       </div>
     `;
 
-    const totalPupukSum = displayedFarmers.reduce((acc, f) => acc + (f.grandTotalPupuk1Tahun || 0), 0);
-
     const escapeHtml = (value: unknown) => String(value ?? '-').replace(/[&<>"']/g, (char) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[char] || char));
@@ -222,15 +220,13 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xs sm:text-sm font-black tracking-tight text-slate-900">
-                  Pusat Pengawasan & Audit Integritas NIK
+                  Audit Integritas NIK
                 </h2>
                 <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-rose-600 text-white">
                   Anti-Fraud e-RDKK
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5 max-w-2xl leading-relaxed">
-                
-              </p>
+              
             </div>
           </div>
 
