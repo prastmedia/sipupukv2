@@ -769,6 +769,7 @@ export async function syncPetaniToCloud(
     usersList: getStoredUsers(),
     deletedUsernames: getDeletedUsernames(),
     isCleared: isCleared && records.length === 0,
+    skDinas: getStoredAlokasiSKDinasList(),
   });
 }
 
