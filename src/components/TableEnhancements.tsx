@@ -44,7 +44,7 @@ function getHeaderColumns(table: HTMLTableElement) {
 }
 
 function cellText(cell: HTMLTableCellElement | undefined) {
-  return (cell?.innerText || cell?.textContent || '').replace(/\\s+/g, ' ').trim();
+  return (cell?.innerText || cell?.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
 function applyHiddenColumns(table: HTMLTableElement, hidden: Set<number>) {
