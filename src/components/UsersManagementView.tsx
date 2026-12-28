@@ -177,7 +177,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       assignedKabupaten: effectiveAssigned,
       assignedKecamatan: allowedKecs,
       isActive: user.isActive,
-      permissions: { ...user.permissions },
+      permissions: { ...getRoleDefaultPermissions(user.role), ...(user.permissions || {}) },
     });
     setIsModalOpen(true);
   };
@@ -242,6 +242,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
     if (exists) {
       setFormError(`Username "${formData.username}" sudah digunakan pengguna lain.`);
+      return;
+    }
+
+    if (!formData.assignedKecamatan?.length && !(formData.role === 'super_admin' && formData.adminScope === 'central')) {
+      setFormError('Pilih minimal satu kecamatan atau centang Semua Kecamatan.');
       return;
     }
 
