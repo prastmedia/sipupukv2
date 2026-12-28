@@ -365,6 +365,10 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
       res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun yang sedang digunakan.' }); return;
     }
     const [existingRows] = await db.execute<RowDataPacket[]>('SELECT role, is_active, profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [id]);
+    if (existingRows.length) {
+      const existingProfile = typeof existingRows[0].profile_json === 'string' ? JSON.parse(existingRows[0].profile_json) : existingRows[0].profile_json;
+      if (existingProfile?.mustChangePassword) profile.mustChangePassword = true;
+    }
     if (localAdmin && existingRows.length) {
       const targetProfile = typeof existingRows[0].profile_json === 'string' ? JSON.parse(existingRows[0].profile_json) : existingRows[0].profile_json;
       const targetAssigned = Array.isArray(targetProfile?.assignedKabupaten) ? targetProfile.assignedKabupaten : [];
