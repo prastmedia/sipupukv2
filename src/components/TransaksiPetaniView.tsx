@@ -701,7 +701,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
   };
 
   return (
-    <div className="sipupuk-module space-y-6">
+    <div className="sipupuk-module sipupuk-transaksi-module space-y-6">
       {/* Hidden File Inputs for Import */}
       <input
         type="file"
