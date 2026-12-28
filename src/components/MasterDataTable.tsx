@@ -26,6 +26,12 @@ interface MasterDataTableProps {
   onEdit: (record: PetaniRecord) => void;
   onDelete: (id: string) => void;
   onSelectByNik: (ktp: string) => void;
+  onAddNew?: () => void;
+  canAdd?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canImport?: boolean;
+  canExport?: boolean;
 }
 
 export const MasterDataTable: React.FC<MasterDataTableProps> = ({
@@ -34,6 +40,12 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
   onEdit,
   onDelete,
   onSelectByNik,
+  onAddNew,
+  canAdd = true,
+  canEdit = true,
+  canDelete = true,
+  canImport = true,
+  canExport = true,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterKabupaten, setFilterKabupaten] = useState('');
@@ -231,7 +243,8 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5 self-start md:self-auto shrink-0">
-          {onOpenImport && (
+          {canAdd && onAddNew && <button onClick={onAddNew} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"><span>+ Tambah Petani</span></button>}
+          {canImport && onOpenImport && (
             <button
               onClick={onOpenImport}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
@@ -241,7 +254,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
               <span>Import Excel e-RDKK</span>
             </button>
           )}
-          <button
+          {canExport && <button
             onClick={handleExport}
             disabled={isExporting}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
@@ -257,7 +270,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
                 <span>Export Excel</span>
               </>
             )}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -607,20 +620,20 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
                       {/* Actions */}
                       <td className="p-2 text-center bg-white sticky right-0 z-10 border-l border-slate-200">
                         <div className="flex items-center justify-center gap-1">
-                          <button
+                          {canEdit && <button
                             onClick={() => onEdit(r)}
                             title="Edit Record"
                             className="p-1 rounded text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
+                          </button>}
+                          {canDelete && <button
                             onClick={() => onDelete(r.id)}
                             title="Hapus Record"
                             className="p-1 rounded text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
