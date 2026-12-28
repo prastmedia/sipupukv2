@@ -901,7 +901,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         { key: 'canImportExcel' as const, label: 'Impor Excel / CSV' },
                         { key: 'canExportExcel' as const, label: 'Ekspor Data / Laporan' },
                         { key: 'canManageWilayah' as const, label: 'Tambah / Edit / Hapus Wilayah' },
-                        { key: 'canPushDatabase' as const, label: 'Push Database ke Server' },
+                        ...(formData.role === 'super_admin' ? [{ key: 'canPushDatabase' as const, label: 'Push Database ke Server' }] : []),
                       ].map(item => <tr key={item.key}><td className="p-2.5 font-medium text-slate-700">{item.label}</td><td className="p-2.5 text-center"><input aria-label={item.label} type="checkbox" checked={Boolean(formData.permissions[item.key])} onChange={() => handleTogglePermission(item.key)} className="w-4 h-4 rounded text-emerald-600" /></td></tr>)}
                     </tbody>
                   </table>
