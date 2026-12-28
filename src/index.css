@@ -497,7 +497,7 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
 .sipupuk-main-content .border-t-emerald-500 { border-top-color: var(--sipupuk-primary); }
 @media (max-width: 768px) {
   .sipupuk-main-content { padding-left: .75rem; padding-right: .75rem; }
-  .sipupuk-main-content .flex.flex-col.md\\:flex-row { align-items: stretch; }
+  .sipupuk-main-content [class*="md:flex-row"] { align-items: stretch; }
 }
 
 
@@ -535,8 +535,8 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
 .sipupuk-module .border-slate-300 { border-color: #E0E8F0; }
 .sipupuk-module .text-slate-900 { color: #172B43; }
 .sipupuk-module .text-slate-500 { color: #64748B; }
-.sipupuk-module .focus\\:ring-emerald-500:focus { --tw-ring-color: rgba(22,133,224,.25); }
-.sipupuk-module .focus\\:border-emerald-500:focus { border-color: #1685E0; }
+ .sipupuk-module [class*="focus:ring-emerald-500"]:focus { --tw-ring-color: rgba(22,133,224,.25); }
+.sipupuk-module [class*="focus:border-emerald-500"]:focus { border-color: #1685E0; }
 .sipupuk-module .hover\\:bg-emerald-50:hover,
 .sipupuk-module .hover\\:bg-teal-50:hover { background-color: #EFF7FE; }
 .sipupuk-module .border-t-emerald-500,
