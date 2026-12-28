@@ -162,7 +162,7 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
   );
 
   return (
-    <div className="sipupuk-module space-y-5">
+    <div className="sipupuk-module space-y-5 sipupuk-ppts-module">
       <div className="flex flex-col gap-1">
         <h3 className="text-lg font-black text-slate-900 flex items-center gap-2"><Store className="w-5 h-5 text-emerald-700" /> Wilayah Kerja PPTS</h3>
         <p className="text-sm text-slate-500">Pivot cakupan PPTS/Kios menurut Desa dan Poktan di Kecamatan {kecamatan}.</p>

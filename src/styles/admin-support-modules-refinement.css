@@ -1,0 +1,89 @@
+/* Admin and supporting modules — isolated presentation only. */
+.sipupuk-users-module,
+.sipupuk-sk-dinas-module,
+.sipupuk-database-module,
+.sipupuk-ppts-module {
+  --admin-module-accent: #1685e0;
+}
+.sipupuk-users-module > .bg-white:first-child,
+.sipupuk-sk-dinas-module > .flex:first-child,
+.sipupuk-database-module > section:first-child,
+.sipupuk-ppts-module > .flex:first-child {
+  scroll-margin-top: 1rem;
+}
+.sipupuk-users-module input:focus,
+.sipupuk-users-module select:focus,
+.sipupuk-users-module textarea:focus,
+.sipupuk-users-module button:focus-visible,
+.sipupuk-sk-dinas-module input:focus,
+.sipupuk-sk-dinas-module select:focus,
+.sipupuk-sk-dinas-module textarea:focus,
+.sipupuk-sk-dinas-module button:focus-visible,
+.sipupuk-database-module input:focus,
+.sipupuk-database-module select:focus,
+.sipupuk-database-module textarea:focus,
+.sipupuk-database-module button:focus-visible,
+.sipupuk-ppts-module input:focus,
+.sipupuk-ppts-module select:focus,
+.sipupuk-ppts-module textarea:focus,
+.sipupuk-ppts-module button:focus-visible {
+  outline: 2px solid rgba(22, 133, 224, .55);
+  outline-offset: 2px;
+}
+.sipupuk-users-module .overflow-x-auto,
+.sipupuk-sk-dinas-module .overflow-x-auto,
+.sipupuk-database-module .overflow-x-auto,
+.sipupuk-ppts-module .overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #b8c9d9 transparent;
+}
+.sipupuk-users-module table thead th,
+.sipupuk-sk-dinas-module table thead th,
+.sipupuk-database-module table thead th,
+.sipupuk-ppts-module table thead th {
+  white-space: nowrap;
+}
+.sipupuk-users-module .rounded-xl.border,
+.sipupuk-sk-dinas-module .rounded-xl.border,
+.sipupuk-database-module .rounded-xl.border,
+.sipupuk-ppts-module .rounded-xl.border {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+}
+@media (max-width: 768px) {
+  .sipupuk-users-module,
+  .sipupuk-sk-dinas-module,
+  .sipupuk-database-module,
+  .sipupuk-ppts-module {
+    min-width: 0;
+    font-size: .94rem;
+  }
+  .sipupuk-users-module .overflow-x-auto table,
+  .sipupuk-sk-dinas-module .overflow-x-auto table,
+  .sipupuk-database-module .overflow-x-auto table,
+  .sipupuk-ppts-module .overflow-x-auto table {
+    min-width: 680px;
+  }
+  .sipupuk-users-module .flex.items-center.justify-between,
+  .sipupuk-sk-dinas-module .flex.items-center.justify-between,
+  .sipupuk-database-module .flex.items-center.justify-between,
+  .sipupuk-ppts-module .flex.items-center.justify-between {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 480px) {
+  .sipupuk-sk-dinas-module,
+  .sipupuk-ppts-module {
+    padding-left: .75rem;
+    padding-right: .75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipupuk-users-module *,
+  .sipupuk-sk-dinas-module *,
+  .sipupuk-database-module *,
+  .sipupuk-ppts-module * {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}

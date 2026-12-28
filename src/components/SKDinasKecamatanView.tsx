@@ -147,7 +147,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   const dirtyCount = kecamatanList.filter((name) => dirty[rowKey(selectedKabupaten, name)]).length;
 
   return (
-    <div className="sipupuk-module p-4 md:p-6 space-y-4">
+    <div className="sipupuk-module p-4 md:p-6 space-y-4 sipupuk-sk-dinas-module">
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-emerald-800">
