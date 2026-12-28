@@ -826,9 +826,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         <table>
           <thead><tr><th>Musim Tanam</th><th>Luas (Ha)</th><th>Urea</th><th>NPK</th><th>Total</th></tr></thead>
           <tbody>
-            <tr><td>MT1</td><td>${formatHa(mtSummary.mt1.luas)}</td><td>${formatKg(mtSummary.mt1.urea)}</td><td>${formatKg(mtSummary.mt1.npk)}</td><td>${formatKg(mtSummary.mt1.total)}</td></tr>
-            <tr><td>MT2</td><td>${formatHa(mtSummary.mt2.luas)}</td><td>${formatKg(mtSummary.mt2.urea)}</td><td>${formatKg(mtSummary.mt2.npk)}</td><td>${formatKg(mtSummary.mt2.total)}</td></tr>
-            <tr><td>MT3</td><td>${formatHa(mtSummary.mt3.luas)}</td><td>${formatKg(mtSummary.mt3.urea)}</td><td>${formatKg(mtSummary.mt3.npk)}</td><td>${formatKg(mtSummary.mt3.total)}</td></tr>
+            <tr><td>MT1</td><td>${formatHa(mtSummary.mt1.luas)}</td><td>${formatKg(displayMtDistribution.mt1.urea)}</td><td>${formatKg(displayMtDistribution.mt1.npk)}</td><td>${formatKg(displayMtDistribution.mt1.total)}</td></tr>
+            <tr><td>MT2</td><td>${formatHa(mtSummary.mt2.luas)}</td><td>${formatKg(displayMtDistribution.mt2.urea)}</td><td>${formatKg(displayMtDistribution.mt2.npk)}</td><td>${formatKg(displayMtDistribution.mt2.total)}</td></tr>
+            <tr><td>MT3</td><td>${formatHa(mtSummary.mt3.luas)}</td><td>${formatKg(displayMtDistribution.mt3.urea)}</td><td>${formatKg(displayMtDistribution.mt3.npk)}</td><td>${formatKg(displayMtDistribution.mt3.total)}</td></tr>
           </tbody>
           <tfoot>
             <tr style="background:#d1fae5;font-weight:bold;"><td>JUMLAH TOTAL (SUM):</td><td>${formatHa(totalLuas)} Ha</td><td>${formatKg(totalUrea)} Kg</td><td>${formatKg(totalNpk)} Kg</td><td>${formatKg(totalAll)} Kg</td></tr>
@@ -1429,35 +1429,35 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{formatKg(mtSummary.mt1.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{formatKg(displayMtDistribution.mt1.urea)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{formatKg(mtSummary.mt1.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{formatKg(displayMtDistribution.mt1.npk)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{formatKg(mtSummary.mt1.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{formatKg(displayMtDistribution.mt1.sp36)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{formatKg(mtSummary.mt1.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{formatKg(displayMtDistribution.mt1.za)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{formatKg(mtSummary.mt1.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{formatKg(displayMtDistribution.mt1.organik)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
-                  <span className="font-bold text-lime-700">{formatKg(mtSummary.mt1.organikCair)} L</span>
+                  <span className="font-bold text-lime-700">{formatKg(displayMtDistribution.mt1.organikCair)} L</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{formatKg(mtSummary.mt1.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{formatKg(displayMtDistribution.mt1.npkFormula)} Kg</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-emerald-950 border-t border-emerald-200">
                   <span>Total MT1:</span>
-                  <span>{formatKg(mtSummary.mt1.total)} Kg</span>
+                  <span>{formatKg(displayMtDistribution.mt1.total)} Kg</span>
                 </div>
               </div>
             </div>
@@ -1474,35 +1474,35 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{formatKg(mtSummary.mt2.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{formatKg(displayMtDistribution.mt2.urea)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{formatKg(mtSummary.mt2.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{formatKg(displayMtDistribution.mt2.npk)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{formatKg(mtSummary.mt2.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{formatKg(displayMtDistribution.mt2.sp36)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{formatKg(mtSummary.mt2.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{formatKg(displayMtDistribution.mt2.za)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{formatKg(mtSummary.mt2.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{formatKg(displayMtDistribution.mt2.organik)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
-                  <span className="font-bold text-lime-700">{formatKg(mtSummary.mt2.organikCair)} L</span>
+                  <span className="font-bold text-lime-700">{formatKg(displayMtDistribution.mt2.organikCair)} L</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{formatKg(mtSummary.mt2.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{formatKg(displayMtDistribution.mt2.npkFormula)} Kg</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-teal-950 border-t border-teal-200">
                   <span>Total MT2:</span>
-                  <span>{formatKg(mtSummary.mt2.total)} Kg</span>
+                  <span>{formatKg(displayMtDistribution.mt2.total)} Kg</span>
                 </div>
               </div>
             </div>
@@ -1519,35 +1519,35 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{formatKg(mtSummary.mt3.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{formatKg(displayMtDistribution.mt3.urea)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{formatKg(mtSummary.mt3.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{formatKg(displayMtDistribution.mt3.npk)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{formatKg(mtSummary.mt3.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{formatKg(displayMtDistribution.mt3.sp36)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{formatKg(mtSummary.mt3.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{formatKg(displayMtDistribution.mt3.za)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{formatKg(mtSummary.mt3.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{formatKg(displayMtDistribution.mt3.organik)} Kg</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
-                  <span className="font-bold text-lime-700">{formatKg(mtSummary.mt3.organikCair)} L</span>
+                  <span className="font-bold text-lime-700">{formatKg(displayMtDistribution.mt3.organikCair)} L</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{formatKg(mtSummary.mt3.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{formatKg(displayMtDistribution.mt3.npkFormula)} Kg</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-amber-950 border-t border-amber-200">
                   <span>Total MT3:</span>
-                  <span>{formatKg(mtSummary.mt3.total)} Kg</span>
+                  <span>{formatKg(displayMtDistribution.mt3.total)} Kg</span>
                 </div>
               </div>
             </div>
@@ -1900,7 +1900,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                📊 Alokasi e-RDKK
+                📊 Alokasi {recapSource === 'erdkk' ? 'e-RDKK' : 'SK Dinas'}
               </button>
               <button
                 type="button"
