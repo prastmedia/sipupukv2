@@ -1080,7 +1080,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                   <th className="p-2.5 bg-slate-800 text-right text-lime-300">Org Cair</th>
                   <th className="p-2.5 bg-slate-800 text-right text-teal-300">NPK Khusus</th>
                   <th className="p-2.5 bg-slate-800 text-right bg-emerald-950 text-emerald-200 font-black">
-                    Grand Total
+                    e-RDKK / SK Dinas
                   </th>
                 </tr>
               </thead>
@@ -1125,6 +1125,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       <td className="p-2.5 text-right font-medium text-teal-700">{formatKg(w.npkFormulaKg)}</td>
                       <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">
                         {formatKg(w.totalPupukKg)}
+                        {sk && <div className="text-[9px] text-teal-700 font-bold mt-1">SK: {formatKg(skTotal)} Kg</div>}
+                        {sk && <div className="text-[9px] text-slate-500">{sk.urea && skStats.totalUrea > 0 ? ((sk.urea / skStats.totalUrea) * 100).toFixed(2) : '—'}% Urea · {sk.npk && skStats.totalNpk > 0 ? ((sk.npk / skStats.totalNpk) * 100).toFixed(2) : '—'}% NPK</div>}
                       </td>
                     </tr>
                     );
