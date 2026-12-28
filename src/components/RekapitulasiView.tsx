@@ -221,33 +221,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     });
   };
 
-  const skDesaSummary = useMemo(() => {
-    const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
-    for (const row of activeRecords) {
-      const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
-      const desa = resolvedDesa && resolvedDesa !== '-' ? resolvedDesa : (row.desa || 'Tanpa Desa');
-      const key = [row.kabupaten, row.kecamatan, desa].join('|').toLowerCase();
-      const group = groups.get(key) || {
-        kabupaten: String(row.kabupaten || ''), kecamatan: String(row.kecamatan || ''),
-        desa, kodeDesa: String(row.kodeDesa || ''), rows: [],
-      };
-      group.rows.push(row);
-      groups.set(key, group);
-    }
-    return Array.from(groups.values()).map((group) => {
-      const erdkk = emptySkBreakdown();
-      for (const row of group.rows) {
-        erdkk.urea += Number(row.pupukUreaMT1 || 0) + Number(row.pupukUreaMT2 || 0) + Number(row.pupukUreaMT3 || 0);
-        erdkk.npk += Number(row.pupukNpkMT1 || 0) + Number(row.pupukNpkMT2 || 0) + Number(row.pupukNpkMT3 || 0);
-        erdkk.npkFormula += Number(row.pupukNpkFormulaMT1 || 0) + Number(row.pupukNpkFormulaMT2 || 0) + Number(row.pupukNpkFormulaMT3 || 0);
-        erdkk.organik += Number(row.pupukOrganikMT1 || 0) + Number(row.pupukOrganikMT2 || 0) + Number(row.pupukOrganikMT3 || 0);
-        erdkk.za += Number(row.pupukZaMT1 || 0) + Number(row.pupukZaMT2 || 0) + Number(row.pupukZaMT3 || 0);
-        erdkk.sp36 += Number(row.pupukSp36MT1 || 0) + Number(row.pupukSp36MT2 || 0) + Number(row.pupukSp36MT3 || 0);
-        erdkk.organikCair += Number(row.pupukOrganikCairMT1 || 0) + Number(row.pupukOrganikCairMT2 || 0) + Number(row.pupukOrganikCairMT3 || 0);
-      }
-      return { ...group, erdkk: finishSkBreakdown(erdkk), sk: getSkAllocationForRows(group.rows).annual };
-    }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
-  }, [activeRecords, skDinasList]);
+
 
 
   const openSkEditor = (kabupaten: string, kecamatan: string) => {
@@ -285,6 +259,34 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       return matchKab && matchKec;
     });
   }, [safeRecords, filterKabupaten, filterKecamatan]);
+
+  const skDesaSummary = useMemo(() => {
+    const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
+    for (const row of activeRecords) {
+      const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
+      const desa = resolvedDesa && resolvedDesa !== '-' ? resolvedDesa : (row.desa || 'Tanpa Desa');
+      const key = [row.kabupaten, row.kecamatan, desa].join('|').toLowerCase();
+      const group = groups.get(key) || {
+        kabupaten: String(row.kabupaten || ''), kecamatan: String(row.kecamatan || ''),
+        desa, kodeDesa: String(row.kodeDesa || ''), rows: [],
+      };
+      group.rows.push(row);
+      groups.set(key, group);
+    }
+    return Array.from(groups.values()).map((group) => {
+      const erdkk = emptySkBreakdown();
+      for (const row of group.rows) {
+        erdkk.urea += Number(row.pupukUreaMT1 || 0) + Number(row.pupukUreaMT2 || 0) + Number(row.pupukUreaMT3 || 0);
+        erdkk.npk += Number(row.pupukNpkMT1 || 0) + Number(row.pupukNpkMT2 || 0) + Number(row.pupukNpkMT3 || 0);
+        erdkk.npkFormula += Number(row.pupukNpkFormulaMT1 || 0) + Number(row.pupukNpkFormulaMT2 || 0) + Number(row.pupukNpkFormulaMT3 || 0);
+        erdkk.organik += Number(row.pupukOrganikMT1 || 0) + Number(row.pupukOrganikMT2 || 0) + Number(row.pupukOrganikMT3 || 0);
+        erdkk.za += Number(row.pupukZaMT1 || 0) + Number(row.pupukZaMT2 || 0) + Number(row.pupukZaMT3 || 0);
+        erdkk.sp36 += Number(row.pupukSp36MT1 || 0) + Number(row.pupukSp36MT2 || 0) + Number(row.pupukSp36MT3 || 0);
+        erdkk.organikCair += Number(row.pupukOrganikCairMT1 || 0) + Number(row.pupukOrganikCairMT2 || 0) + Number(row.pupukOrganikCairMT3 || 0);
+      }
+      return { ...group, erdkk: finishSkBreakdown(erdkk), sk: getSkAllocationForRows(group.rows).annual };
+    }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
+  }, [activeRecords, skDinasList]);
 
   const activeFarmers = useMemo(() => {
     return safeFarmers.filter((f) => {
@@ -1250,6 +1252,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </div>
       )}
 
+          {activeSubTab === 'per_wilayah' && (
           <div className="space-y-2 pt-3">
             <div>
               <h4 className="text-xs font-black text-slate-900">Rincian Alokasi per Desa</h4>
@@ -1284,6 +1287,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </table>
             </div>
           </div>
+          )}
+
+
 
 
       {/* Sub-tab 1: Rekap per Petani with Sticky Table Header */}
