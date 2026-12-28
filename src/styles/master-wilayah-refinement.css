@@ -1,0 +1,89 @@
+/* Master Wilayah — visual-only refinement. */
+.sipupuk-master-wilayah-module { gap:1.1rem; }
+.sipupuk-master-wilayah-module > div:first-child {
+  gap:.85rem;
+}
+.sipupuk-master-wilayah-module > div:first-child > div {
+  min-width:0;
+  border:1px solid #dce7f2;
+  border-top:3px solid #1685e0;
+  border-radius:.9rem;
+  box-shadow:0 3px 12px rgba(20,55,90,.04);
+}
+.sipupuk-master-wilayah-module > div:first-child > div > div:last-child {
+  color:#52677e;
+  letter-spacing:.01em;
+}
+.sipupuk-master-wilayah-module > div:nth-child(2) {
+  gap:.4rem;
+  padding-bottom:.65rem;
+  border-color:#dce7f2;
+  scrollbar-width:thin;
+}
+.sipupuk-master-wilayah-module > div:nth-child(2) button {
+  min-height:2.55rem;
+  border:1px solid transparent;
+  border-radius:.75rem;
+  transition:background-color .15s ease,border-color .15s ease;
+}
+.sipupuk-master-wilayah-module > div:nth-child(2) button.bg-emerald-700 {
+  background:#1685e0;
+  box-shadow:0 2px 7px rgba(22,133,224,.16);
+}
+.sipupuk-master-wilayah-module > div:nth-child(2) button:not(.bg-emerald-700):hover {
+  background:#f1f7fe;
+  border-color:#dce7f2;
+}
+.sipupuk-master-wilayah-module input:not([type="checkbox"]),
+.sipupuk-master-wilayah-module select {
+  min-height:2.4rem;
+  border-color:#d4dfeb;
+  border-radius:.65rem;
+  background:#fff;
+  color:#24364b;
+}
+.sipupuk-master-wilayah-module input:focus,
+.sipupuk-master-wilayah-module select:focus {
+  outline:2px solid rgba(22,133,224,.16);
+  border-color:#1685e0;
+}
+.sipupuk-master-wilayah-module [class*="rounded-2xl"][class*="bg-white"] {
+  border-color:#dce7f2;
+  box-shadow:0 3px 14px rgba(20,55,90,.035);
+}
+.sipupuk-master-wilayah-module table {
+  font-variant-numeric:tabular-nums;
+}
+.sipupuk-master-wilayah-module table thead th {
+  white-space:nowrap;
+  letter-spacing:.02em;
+}
+.sipupuk-master-wilayah-module table tbody tr {
+  transition:background-color .15s ease;
+}
+.sipupuk-master-wilayah-module table tbody tr:hover {
+  background-color:#f2f7fc;
+}
+.sipupuk-master-wilayah-module button:focus-visible,
+.sipupuk-master-wilayah-module input:focus-visible,
+.sipupuk-master-wilayah-module select:focus-visible {
+  outline:2px solid rgba(22,133,224,.45);
+  outline-offset:2px;
+}
+.sipupuk-master-wilayah-module button.bg-emerald-700 {
+  background-color:#1685e0;
+}
+.sipupuk-master-wilayah-module button.bg-emerald-700:hover {
+  background-color:#116fbe;
+}
+@media(max-width:768px) {
+ .sipupuk-master-wilayah-module > div:first-child { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .sipupuk-master-wilayah-module > div:first-child > div { padding:.7rem; }
+ .sipupuk-master-wilayah-module > div:nth-child(2) { align-items:stretch; }
+ .sipupuk-master-wilayah-module > div:nth-child(2) button { padding:.6rem .8rem; }
+ .sipupuk-master-wilayah-module [class*="rounded-2xl"][class*="bg-white"] > div:first-child { gap:.65rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .sipupuk-master-wilayah-module table tbody tr,
+ .sipupuk-master-wilayah-module > div:nth-child(2) button { transition:none; }
+}
