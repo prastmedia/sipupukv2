@@ -215,7 +215,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
       <div className="bg-white text-slate-900 rounded-xl p-3.5 shadow-xs border border-slate-200">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="flex items-start gap-2.5">
-            <div className="p-2 bg-rose-500/20 border border-rose-500/30 rounded-lg text-rose-400 shrink-0">
+            <div className="p-2 bg-sky-50 border border-sky-100 rounded-lg text-sky-700 shrink-0">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
@@ -241,7 +241,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
             </button>
             <button
               onClick={handleExportAuditPDF}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] border border-slate-200 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export PDF</span>

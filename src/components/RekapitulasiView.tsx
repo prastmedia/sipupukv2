@@ -909,7 +909,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   return (
     <div className="space-y-3.5">
       {/* Top Banner and Tabs (Compact with Accent Border) */}
-      <div className="bg-white rounded-xl p-3 border-t-3 border-t-teal-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      <div className="bg-white rounded-xl p-3 border-t-3 border-t-sky-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div>
           <h2 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-teal-600" />
