@@ -186,10 +186,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   return (
     <main
-      className="sipupuk-login-screen min-h-[100svh] w-full flex items-center justify-start px-4 py-6 sm:px-8 lg:px-12"
+      className="sipupuk-login-screen min-h-[100svh] w-full flex items-end justify-between gap-6 px-4 py-6 sm:px-8 lg:px-12 xl:px-14"
       style={{ backgroundImage: "linear-gradient(90deg, rgba(2, 24, 21, .34) 0%, rgba(2, 24, 21, .12) 34%, rgba(2, 24, 21, 0) 62%), url('/sipupuk-login-bg.webp')", backgroundSize: 'cover', backgroundPosition: 'center center', backgroundRepeat: 'no-repeat' }}
     >
-      <section className="w-full max-w-[420px] rounded-3xl border border-white/25 bg-slate-950/30 p-5 shadow-2xl shadow-black/30 backdrop-blur-md sm:p-6 lg:ml-2">
+      <section className="sipupuk-login-card w-full max-w-[420px] rounded-3xl border border-white/25 bg-slate-950/30 p-5 shadow-2xl shadow-black/30 backdrop-blur-md sm:p-6">
         <header className="mb-5 flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/30 bg-emerald-500/25 text-emerald-100 shadow-lg">
             <Sprout className="h-6 w-6" />
@@ -329,13 +329,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
         </form>
 
-        <footer className="mt-5 border-t border-white/20 pt-4 text-center">
-          <p className="text-lg font-black tracking-wide text-white">sipupuk</p>
-          <p className="mt-0.5 text-[11px] font-semibold text-emerald-100">sistem informasi pupuk subsidi</p>
-          <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-white/85">aplikasi pembantu manajeman alokasi dan monitoring transaksi pupuk subsidi</p>
-          <p className="mt-2 text-[10px] font-semibold text-emerald-200">by Prastmedia@admin_PUD Klaten</p>
-        </footer>
       </section>
+
+      <aside className="sipupuk-login-description w-full max-w-xl text-left text-white sm:text-right">
+        <p className="text-xs font-bold uppercase tracking-[0.24em] text-emerald-100/90">Sistem Informasi Pupuk Subsidi</p>
+        <h2 className="mt-2 text-2xl font-black leading-tight drop-shadow-lg sm:text-3xl lg:text-4xl">Pengelolaan Alokasi dan Monitoring Pupuk Bersubsidi</h2>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90 drop-shadow-md sm:ml-auto">
+          SIPUPUK membantu pengelolaan data e-RDKK, alokasi pupuk, wilayah kerja kios pengecer, serta pemantauan penyaluran dan transaksi pupuk bersubsidi secara terintegrasi.
+        </p>
+        <p className="mt-4 text-[11px] font-semibold text-emerald-100">sipupuk · by Prastmedia@admin_PUD Klaten</p>
+      </aside>
     </main>
   );
 };
