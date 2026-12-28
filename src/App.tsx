@@ -1878,6 +1878,16 @@ export default function App() {
           {activeTab === 'master_data' && (
             <MasterDataTable
               records={scopedRecords}
+              onAddNew={() => {
+                setEditingRecord(null);
+                setPrefilledWilayah({ kabupaten: selectedKabupaten, kecamatan: selectedKecamatan });
+                setIsFormOpen(true);
+              }}
+              canAdd={currentUser.permissions?.canAddFarmer !== false}
+              canEdit={currentUser.permissions?.canEditFarmer !== false}
+              canDelete={currentUser.permissions?.canDeleteFarmer !== false}
+              canImport={currentUser.permissions?.canImportExcel !== false}
+              canExport={currentUser.permissions?.canExportExcel !== false}
               onOpenImport={() => setIsImportOpen(true)}
               onEdit={(rec) => {
                 setEditingRecord(rec);
