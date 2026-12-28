@@ -158,6 +158,7 @@ export async function readSipupukSnapshot(user?: {
         counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
         v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
         desa: EMPTY_COMPACT, petani: EMPTY_COMPACT, kartuTani: EMPTY_COMPACT, ipubers: EMPTY_COMPACT,
+        kiosCoverage: undefined, skDinas: [],
       };
     }
     const row = rows[0];
