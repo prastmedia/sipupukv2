@@ -152,45 +152,45 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
 
     const totalPupukSum = displayedFarmers.reduce((acc, f) => acc + (f.grandTotalPupuk1Tahun || 0), 0);
 
+    const escapeHtml = (value: unknown) => String(value ?? '-').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[char] || char));
     const tableRowsHtml = displayedFarmers
-      .map(
-        (f, idx) => `
-        <tr>
-          <td>${idx + 1}</td>
-          <td><strong>${f.ktp}</strong></td>
-          <td>${f.namaPetani}</td>
-          <td>${f.poktanList.join('; ')}</td>
-          <td>${f.kiosList.map((k) => `${k.nama} (${k.kode})`).join('; ')}</td>
-          <td>${formatKg(f.grandTotalPupuk1Tahun)} Kg</td>
-          <td>${f.anomalyReasons.join(' | ')}</td>
-        </tr>
-      `
-      )
+      .map((f, idx) => {
+        const duplicateRows = Math.max(0, f.records.length - 1);
+        const status = `Terdaftar di ${f.poktanList.length} Poktan, ${f.kiosList.length} Kios; ${f.records.length} baris NIK`;
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${escapeHtml(f.namaPetani)}</td>
+            <td>${escapeHtml(f.ktp)}</td>
+            <td>${escapeHtml(f.poktanList.join(', '))}</td>
+            <td>${escapeHtml(f.kiosList.map((k) => k.nama).join(', '))}</td>
+            <td class="num">${formatKg(f.totalUrea1Tahun)}</td>
+            <td class="num">${formatKg(f.totalNpk1Tahun)}</td>
+            <td class="num">${formatKg(f.totalNpkFormula1Tahun)}</td>
+            <td class="num">${formatKg(f.totalOrganik1Tahun)}</td>
+            <td class="num">${formatKg(f.totalZa1Tahun)}</td>
+            <td class="num">${formatKg(f.totalSp361Tahun || 0)}</td>
+            <td class="num">${formatKg(f.totalOrganikCair1Tahun || 0)}</td>
+            <td class="num">${formatHa(f.maxLuasLahanMT)}</td>
+            <td class="num">${duplicateRows}</td>
+            <td>${escapeHtml(status)}</td>
+          </tr>`;
+      })
       .join('');
 
     const tableHtml = `
-      <table>
+      <table class="audit-table">
         <thead>
           <tr>
-            <th>No</th>
-            <th>NIK</th>
-            <th>Nama Petani</th>
-            <th>Kelompok Tani (Poktan)</th>
-            <th>Kios Pengecer (PPTS)</th>
-            <th>Total Pupuk (Kg)</th>
-            <th>Alasan Anomali</th>
+            <th>No</th><th>Nama Petani</th><th>NIK</th><th>Poktan</th><th>Nama Kios</th>
+            <th>Urea (Kg)</th><th>NPK (Kg)</th><th>NPK Formula (Kg)</th><th>Organik (Kg)</th>
+            <th>ZA (Kg)</th><th>SP-36 (Kg)</th><th>Organik Cair (L)</th><th>Luas (Ha)</th>
+            <th>Dobel Reg</th><th>Status Catatan Duplikat</th>
           </tr>
         </thead>
-        <tbody>
-          ${tableRowsHtml}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="5" style="text-align: right; font-weight: bold;">JUMLAH TOTAL (SUM):</td>
-            <td style="font-weight: bold; background: #d1fae5;">${formatKg(totalPupukSum)} Kg</td>
-            <td></td>
-          </tr>
-        </tfoot>
+        <tbody>${tableRowsHtml}</tbody>
       </table>
     `;
 
