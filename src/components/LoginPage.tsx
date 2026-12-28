@@ -115,25 +115,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   }, [isMatchedUserRestricted, matchedUserAllowedKabs, selectedKabupaten]);
 
   useEffect(() => {
-    const baseList =
-      availableKabupatens && availableKabupatens.length > 0
-        ? availableKabupatens
-        : getAllKnownKabupatenList();
-
-    // Ensure any kabupaten assigned to users is also listed in the dropdown
-    const combined = [...baseList];
-    if (!combined.some((item) => isSameKabupaten(item, 'Kabupaten Klaten'))) combined.push('Kabupaten Klaten');
-    allUsersList.forEach((u) => {
-      const kabs = getUserAllowedKabupatens(u, baseList);
-      kabs.forEach((k) => {
-        if (k && k !== 'ALL' && !combined.some((c) => isSameKabupaten(c, k))) {
-          combined.push(k);
-        }
-      });
+    // Daftar kabupaten untuk login harus mengikuti tenant yang benar-benar
+    // terdaftar di registry MariaDB. Jangan menambahkan kabupaten contoh/lokal.
+    const registeredList = (availableKabupatens || [])
+      .map((item) => String(item || '').trim())
+      .filter(Boolean);
+    setKnownKabupatens((current) => {
+      const source = registeredList.length > 0 ? registeredList : current;
+      const unique = source.filter((item, index, all) =>
+        all.findIndex((candidate) => isSameKabupaten(candidate, item)) === index
+      );
+      return unique;
     });
-
-    setKnownKabupatens(combined);
-  }, [availableKabupatens, allUsersList, totalCloudRecords]);
+    if (registeredList.length > 0) {
+      setSelectedKabupaten((current) =>
+        registeredList.find((kab) => isSameKabupaten(kab, current)) || registeredList[0]
+      );
+    }
+  }, [availableKabupatens]);
 
   // Whenever username changes to a restricted user, automatically lock/select their assigned Kabupaten
   useEffect(() => {
