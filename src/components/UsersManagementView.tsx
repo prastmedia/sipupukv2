@@ -446,7 +446,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
   }, [uniqueUsers, searchTerm, roleFilter]);
 
   return (
-    <div className="space-y-6">
+    <div className="sipupuk-module space-y-6">
       {/* Top Banner (Compact with Top Accent Border) */}
       <div className="bg-white rounded-xl p-3.5 border-t-4 border-t-purple-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
