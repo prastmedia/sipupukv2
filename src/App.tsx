@@ -1735,7 +1735,7 @@ export default function App() {
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={handleToggleSidebarCollapse}
           onOpenMongoPush={
-            isGlobalAdmin
+            currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase
               ? () => {
                   refreshPendingPushState();
                   setMongoModalMode('push_confirm');
@@ -1862,7 +1862,7 @@ export default function App() {
           )}
 
           {/* Global Rekapitulasi */}
-          {activeTab === 'rekapitulasi' && (
+          {activeTab === 'rekapitulasi' && currentUser.permissions?.canViewRekapitulasi !== false && (
             <ModuleErrorBoundary moduleName="Rekapitulasi Alokasi">
             <RekapitulasiView
               farmers={farmers}
@@ -1875,9 +1875,19 @@ export default function App() {
           )}
 
           {/* Global Master Data e-RDKK Table */}
-          {activeTab === 'master_data' && (
+          {activeTab === 'master_data' && currentUser.permissions?.canViewMasterData !== false && (
             <MasterDataTable
               records={scopedRecords}
+              onAddNew={() => {
+                setEditingRecord(null);
+                setPrefilledWilayah({ kabupaten: selectedKabupaten, kecamatan: selectedKecamatan });
+                setIsFormOpen(true);
+              }}
+              canAdd={currentUser.permissions?.canAddFarmer !== false}
+              canEdit={currentUser.permissions?.canEditFarmer !== false}
+              canDelete={currentUser.permissions?.canDeleteFarmer !== false}
+              canImport={currentUser.permissions?.canImportExcel !== false}
+              canExport={currentUser.permissions?.canExportExcel !== false}
               onOpenImport={() => setIsImportOpen(true)}
               onEdit={(rec) => {
                 setEditingRecord(rec);
@@ -1894,7 +1904,7 @@ export default function App() {
 
           {/* Hak Akses & Pengguna */}
           {activeTab === 'users_management' &&
-            (isGlobalAdmin || currentUser.permissions?.canManageUsers) && (
+            (currentUser.role === 'super_admin' && currentUser.permissions?.canManageUsers !== false) && (
               <UsersManagementView
                 users={users}
                 currentUser={currentUser}
@@ -1908,7 +1918,7 @@ export default function App() {
             )}
 
           {/* Master Wilayah & Sinkronisasi Hak Akses */}
-          {activeTab === 'master_wilayah' && (
+          {activeTab === 'master_wilayah' && currentUser.permissions?.canViewMasterWilayah !== false && (isGlobalAdmin || currentUser.permissions?.canManageWilayah) && (
             <MasterWilayahView
               users={users}
               currentUser={currentUser}
@@ -1935,7 +1945,7 @@ export default function App() {
           )}
 
           {/* Menu Transaksi Petani (Kartu Tani & i-Pubers) */}
-          {activeTab === 'transaksi_petani' && (
+          {activeTab === 'transaksi_petani' && currentUser.permissions?.canViewTransaksiPetani !== false && (
             <TransaksiPetaniView
               activeSubTab={transaksiSubTab}
               onSubTabChange={setTransaksiSubTab}
@@ -1957,7 +1967,7 @@ export default function App() {
           )}
 
           {/* Modul Monitoring Tebusan Global (e-RDKK vs Realisasi Seluruh Kecamatan) */}
-          {activeTab === 'monitoring_tebusan' && (
+          {activeTab === 'monitoring_tebusan' && currentUser.permissions?.canViewMonitoringTebusan !== false && (
             <MonitoringTransaksiPetaniView
               records={scopedRecords}
               farmers={farmers}
@@ -1968,7 +1978,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'kios_coverage' && isGlobalAdmin && (
+          {activeTab === 'kios_coverage' && isGlobalAdmin && currentUser.permissions?.canViewKiosCoverage !== false && (
             <ModuleErrorBoundary moduleName="Manajemen Cakupan Kios">
               <KiosCoverageView
                 state={kiosCoverage}
@@ -1980,7 +1990,7 @@ export default function App() {
 
           {/* Manajemen Database */}
           {activeTab === 'database_management' &&
-            (isGlobalAdmin || currentUser.permissions?.canManageDatabase) && (
+            (currentUser.role === 'super_admin' && currentUser.permissions?.canManageDatabase !== false) && (
               <DatabaseManagementView
                 records={isGlobalAdmin ? records : scopedRecords}
                 users={users}

@@ -234,12 +234,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Navigation Menus (Scrollable) */}
         <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
           {/* 1. WILAYAH KECAMATAN & KABUPATEN */}
-          <div>
+          <div hidden={currentUser?.permissions?.canViewWilayahKecamatan === false}>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
               <span className="text-[11px] font-bold text-slate-400 tracking-wide">
                 Wilayah Kecamatan
               </span>
               <button
+                hidden={currentUser?.permissions?.canManageWilayah === false}
                 type="button"
                 onClick={onOpenAddKecamatan}
                 className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-emerald-700 text-emerald-300 hover:text-white font-bold flex items-center gap-1 transition cursor-pointer border border-slate-700"
@@ -288,7 +289,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {isGlobalAdmin && onRequestDeleteKabupaten && (
+                        {isGlobalAdmin && currentUser?.permissions?.canManageWilayah !== false && onRequestDeleteKabupaten && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -368,7 +369,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     {kec.totalPetani}
                                   </span>
 
-                                  {onRequestDeleteKecamatan && (
+                                  {currentUser?.permissions?.canManageWilayah !== false && onRequestDeleteKecamatan && (
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -395,6 +396,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               {isCurrentActiveKec && (
                                 <div className="pl-3 pr-1 py-1 space-y-0.5 border-l border-emerald-500/50 ml-2.5">
                                   <button
+                                    hidden={currentUser?.permissions?.canViewDashboard === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -414,6 +416,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewMonitoringTebusan === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -433,6 +436,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewAudit === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -454,6 +458,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewByNameNik === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -473,6 +478,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewRekapitulasi === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -492,6 +498,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewMasterWilayah === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -511,6 +518,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </button>
 
                                   <button
+                                    hidden={currentUser?.permissions?.canViewMasterData === false}
                                     type="button"
                                     onClick={() =>
                                       handleSelectKecamatanSubmenu(
@@ -542,7 +550,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* 2. TRANSAKSI PENYALURAN */}
-          <div>
+          <div hidden={currentUser?.permissions?.canViewTransaksiPetani === false}>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
               <span className="text-[11px] font-bold text-slate-400 tracking-wide">
                 Transaksi Penyaluran
@@ -630,6 +638,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="space-y-1">
               <button
+                  hidden={currentUser?.permissions?.canViewDashboard === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('dashboard')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -649,6 +658,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 
               <button
+                  hidden={currentUser?.permissions?.canViewTransaksiPetani === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('transaksi_petani')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -669,6 +679,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {isGlobalAdmin && (
                 <button
+                  hidden={currentUser?.permissions?.canViewKiosCoverage === false}
                   type="button"
                   onClick={() => handleSelectGlobalTab('kios_coverage')}
                   className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -685,6 +696,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
 
               <button
+                  hidden={currentUser?.permissions?.canViewMonitoringTebusan === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('monitoring_tebusan')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -705,6 +717,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {(isGlobalAdmin || currentUser?.permissions?.canViewAudit !== false) && (
                 <button
+                  hidden={currentUser?.permissions?.canViewAudit === false}
                   type="button"
                   onClick={() => handleSelectGlobalTab('audit')}
                   className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -736,6 +749,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
 
               <button
+                  hidden={currentUser?.permissions?.canViewByNameNik === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('by_name_nik')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -755,6 +769,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 
               <button
+                  hidden={currentUser?.permissions?.canViewRekapitulasi === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('rekapitulasi')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -774,6 +789,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 
               <button
+                  hidden={currentUser?.permissions?.canViewMasterData === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('master_data')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -813,6 +829,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="space-y-1">
                 {(isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
                   <button
+                  hidden={currentUser?.permissions?.canViewMasterWilayah === false}
                     type="button"
                     onClick={() => handleSelectGlobalTab('master_wilayah')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -834,6 +851,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 {(isGlobalAdmin || currentUser?.permissions?.canManageUsers) && (
                   <button
+                  hidden={currentUser?.permissions?.canManageUsers === false}
                     type="button"
                     onClick={() => handleSelectGlobalTab('users_management')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
@@ -855,6 +873,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 {(isGlobalAdmin || currentUser?.permissions?.canManageDatabase) && (
                   <button
+                  hidden={currentUser?.permissions?.canManageDatabase === false}
                     type="button"
                     onClick={() => handleSelectGlobalTab('database_management')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${

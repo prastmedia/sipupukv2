@@ -111,6 +111,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [inputDate, setInputDate] = useState(cutOff.date);
   const [inputTime, setInputTime] = useState(cutOff.time);
   const [isSaving, setIsSaving] = useState(false);
+  const [announcement, setAnnouncement] = useState('Data erdkk pada aplikasi ini adalah data 2026 awal tahun, jika terdapat perbedaan setelah pembaharuan erdkk Januari, silahkan hubungi administrator.');
+  const [announcementDraft, setAnnouncementDraft] = useState('');
+  const [isAnnouncementEditorOpen, setIsAnnouncementEditorOpen] = useState(false);
+  const [isAnnouncementSaving, setIsAnnouncementSaving] = useState(false);
+  const [announcementError, setAnnouncementError] = useState('');
 
   // Compute latest cut off automatically from transaction records
   const computedAutoCutOff = useMemo(() => {
@@ -129,6 +134,32 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     }
     return cutOff;
   }, [cutOff, computedAutoCutOff]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAnnouncement = () => fetch('/api/app-settings/announcement', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => { if (active && typeof payload?.text === 'string') setAnnouncement(payload.text); })
+      .catch(() => {});
+    loadAnnouncement();
+    const refresh = window.setInterval(loadAnnouncement, 60000);
+    return () => { active = false; window.clearInterval(refresh); };
+  }, []);
+
+  const handleSaveAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsAnnouncementSaving(true); setAnnouncementError('');
+    try {
+      const response = await fetch('/api/app-settings/announcement', {
+        method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: announcementDraft }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Gagal menyimpan informasi.');
+      setAnnouncement(payload.text); setIsAnnouncementEditorOpen(false);
+    } catch (error) { setAnnouncementError(error instanceof Error ? error.message : 'Gagal menyimpan informasi.'); }
+    finally { setIsAnnouncementSaving(false); }
+  };
 
   useEffect(() => {
     fetchTrxCutOffFromServer().then((remote) => {
@@ -221,23 +252,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         {/* ROW 1: Panel Informasi e-RDKK Red Banner - Memanjang ke kanan Full Layar */}
-        <div className="w-full bg-rose-600 text-white text-xs font-semibold px-4 py-1.5 flex items-center justify-between border-b border-rose-700/80 shadow-2xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Info className="w-4 h-4 text-rose-100 shrink-0" />
-            <p className="min-w-0 leading-tight">
-              Data erdkk pada aplikasi ini adalah data 2026 awal tahun, jika terdapat perbedaan setelah pembaharuan erdkk Januari, silahkan{' '}
-              <a
-                href="https://wa.me/+6285647123039"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-black text-white underline underline-offset-2 decoration-rose-200 hover:text-amber-200 transition"
-                title="Hubungi Administrator via WhatsApp (+62 856-4712-3039)"
-              >
-                <span>hubungi administrator</span>
-                <MessageCircle className="w-3.5 h-3.5 text-rose-200 inline" />
-              </a>
-            </p>
+        <div className="w-full bg-rose-600 text-white text-xs font-semibold border-b border-rose-700/80 shadow-2xs flex items-center gap-3 px-3 py-1.5">
+          <Info className="w-4 h-4 text-rose-100 shrink-0" />
+          <div className="min-w-0 flex-1 overflow-hidden" aria-label="Informasi aplikasi">
+            <div className="sipupuk-announcement-marquee whitespace-nowrap leading-tight">
+              <span>{announcement} </span>
+              <a href="https://wa.me/+6285647123039" target="_blank" rel="noopener noreferrer" className="font-black underline underline-offset-2 hover:text-amber-200" title="Hubungi Administrator via WhatsApp (+62 856-4712-3039)">Hubungi Administrator <MessageCircle className="w-3 h-3 inline" /></a>
+              <span className="mx-8">•</span><span>{announcement} </span>
+            </div>
           </div>
+          {isGlobalAdmin && <button type="button" onClick={() => { setAnnouncementDraft(announcement); setAnnouncementError(''); setIsAnnouncementEditorOpen(true); }} className="shrink-0 rounded-md bg-rose-800/70 hover:bg-rose-900 px-2 py-1 text-[10px] font-bold" title="Ubah running text">Edit</button>}
         </div>
 
         {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}
@@ -382,6 +406,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </div>
       </header>
+
+      {typeof document !== 'undefined' && isAnnouncementEditorOpen && createPortal(
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs" onClick={() => !isAnnouncementSaving && setIsAnnouncementEditorOpen(false)}>
+          <form onSubmit={handleSaveAnnouncement} onClick={(e) => e.stopPropagation()} className="w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 bg-rose-50 border-b border-rose-100"><h3 className="font-bold text-slate-900">Edit Running Text Informasi Aplikasi</h3><p className="text-xs text-slate-500 mt-1">Perubahan disimpan di server dan ditampilkan kepada seluruh pengguna.</p></div>
+            <div className="p-5 space-y-3"><textarea value={announcementDraft} onChange={(e) => setAnnouncementDraft(e.target.value)} maxLength={2000} rows={4} required className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" placeholder="Tulis informasi yang akan berjalan pada header..." />
+              <div className="text-[10px] text-slate-400 text-right">{announcementDraft.length}/2000 karakter</div>
+              {announcementError && <p className="text-xs text-rose-700 font-semibold">{announcementError}</p>}
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2"><button type="button" disabled={isAnnouncementSaving} onClick={() => setIsAnnouncementEditorOpen(false)} className="px-4 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Batal</button><button type="submit" disabled={isAnnouncementSaving || !announcementDraft.trim()} className="px-4 py-2 rounded-lg bg-rose-700 text-white text-xs font-bold disabled:opacity-50">{isAnnouncementSaving ? 'Menyimpan...' : 'Simpan Informasi'}</button></div>
+          </form>
+        </div>, document.body
+      )}
 
       {/* Modal Edit Cut Off Data TRX (Khusus Super Admin) - Menggunakan React Portal agar posisinya tepat di tengah layar */}
       {typeof document !== 'undefined' &&

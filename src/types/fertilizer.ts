@@ -166,6 +166,11 @@ export interface UserPermissions {
   canManageUsers: boolean;
   canManageDatabase: boolean;
   canPushDatabase: boolean;
+  canViewWilayahKecamatan: boolean;
+  canViewMasterWilayah: boolean;
+  canViewTransaksiPetani: boolean;
+  canViewMonitoringTebusan: boolean;
+  canViewKiosCoverage: boolean;
 }
 
 export interface UserAccount {

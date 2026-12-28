@@ -14,7 +14,7 @@ import {
 import {
   initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin, requireSipupukDatabasePush,
   loginSipupuk, currentSipupukUser, logoutSipupuk,
-  listSipupukUsers, saveSipupukUser, deleteSipupukUser,
+  listSipupukUsers, saveSipupukUser, deleteSipupukUser, readAnnouncement, saveAnnouncement,
 } from './src/server/authBackend.ts';
 
 async function startServer() {
@@ -81,6 +81,15 @@ async function startServer() {
   app.post('/api/auth/logout', requireSipupukUser, async (req: Request, res: Response) => {
     try { await logoutSipupuk(req, res); }
     catch { res.status(503).json({ error: 'Gagal mengakhiri sesi.' }); }
+  });
+
+  app.get('/api/app-settings/announcement', requireSipupukUser, async (req: Request, res: Response) => {
+    try { await readAnnouncement(req, res); }
+    catch { res.status(503).json({ error: 'Gagal membaca informasi aplikasi.' }); }
+  });
+  app.put('/api/app-settings/announcement', requireSipupukUser, async (req: Request, res: Response) => {
+    try { await saveAnnouncement(req, res); }
+    catch { res.status(503).json({ error: 'Gagal menyimpan informasi aplikasi.' }); }
   });
 
   app.get('/api/users', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
