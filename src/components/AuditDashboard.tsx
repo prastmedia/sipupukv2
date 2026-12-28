@@ -46,7 +46,7 @@ function getKiosAuditGroups(records: PetaniRecord[]) {
       records: kiosRecords,
       poktan: unique(kiosRecords.map((record) => record.namaPoktan)),
       desa: unique(kiosRecords.map((record) => record.kodeDesa)),
-      land: sum('luasLahanMT1') + sum('luasLahanMT2') + sum('luasLahanMT3'),
+      land: Math.max(sum('luasLahanMT1'), sum('luasLahanMT2'), sum('luasLahanMT3')),
       urea: sum('pupukUreaMT1') + sum('pupukUreaMT2') + sum('pupukUreaMT3'),
       npk: sum('pupukNpkMT1') + sum('pupukNpkMT2') + sum('pupukNpkMT3'),
       npkFormula: sum('pupukNpkFormulaMT1') + sum('pupukNpkFormulaMT2') + sum('pupukNpkFormulaMT3'),
@@ -155,7 +155,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
     }[char] || char));
     const tableRowsHtml = displayedFarmers
       .map((f, idx) => {
-        const duplicateRows = Math.max(0, f.records.length - 1);
+        const duplicateRows = f.records.length;
         const status = `Terdaftar di ${f.poktanList.length} Poktan, ${f.kiosList.length} Kios; ${f.records.length} baris NIK`;
         return `
           <tr>

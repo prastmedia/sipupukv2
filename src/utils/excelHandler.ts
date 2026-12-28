@@ -212,7 +212,7 @@ export function exportAuditReportToExcel(
     'Luas Lahan (Ha)', 'Dobel Reg', 'Status Catatan Duplikat',
   ];
   const rows = farmers.map((f) => {
-    const duplicateRows = Math.max(0, f.records.length - 1);
+    const duplicateRows = f.records.length;
     const status = `Terdaftar di ${f.poktanList.length} Poktan, ${f.kiosList.length} Kios; ${f.records.length} baris NIK`;
     return [
       f.namaPetani, f.ktp, f.poktanList.join(', '),
