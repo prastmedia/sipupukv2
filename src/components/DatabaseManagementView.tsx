@@ -76,6 +76,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   onOpenMongoPull,
 }) => {
   const isSuperAdmin = isUserGlobalAdmin(currentUser);
+  const canPushDatabase = Boolean(currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase);
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [deleteSafetyInput, setDeleteSafetyInput] = useState('');
@@ -460,7 +461,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
               </button>
             )}
 
-            {isSuperAdmin && onOpenMongoPush ? (
+            {canPushDatabase && onOpenMongoPush ? (
               <button
                 type="button"
                 onClick={onOpenMongoPush}
@@ -475,13 +476,13 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
                 <span>
                   {pendingMongoChanges > 0
                     ? `Push Database ke MongoDB (${pendingMongoChanges} Perubahan)`
-                    : 'Push Database ke MongoDB (Super Admin)'}
+                     : 'Push Database ke MongoDB'}
                 </span>
               </button>
             ) : (
               <span className="text-[10px] uppercase font-bold tracking-wider px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Push ke MongoDB Khusus Super Admin</span>
+                <span>Push ke MongoDB memerlukan izin khusus</span>
               </span>
             )}
           </div>
