@@ -10,6 +10,7 @@ import './styles/master-data-refinement.css';
 import './styles/kios-coverage-refinement.css';
 import './styles/master-wilayah-refinement.css';
 import './styles/monitoring-audit-login-refinement.css';
+import './styles/admin-support-modules-refinement.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
