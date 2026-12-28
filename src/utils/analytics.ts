@@ -99,10 +99,12 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const allocationKey = [cleanKtp, districtKey, kioskKey].join('::');
     const rows = farmerKioskMap.get(allocationKey);
     if (rows) rows.push(record); else farmerKioskMap.set(allocationKey, [record]);
-    const nikDistrictKey = [cleanKtp, districtKey].join('::');
-    const kios = kiosByNikDistrict.get(nikDistrictKey) || new Set<string>();
-    kios.add(kioskKey);
-    kiosByNikDistrict.set(nikDistrictKey, kios);
+    if (cleanKtp) {
+      const nikDistrictKey = [cleanKtp, districtKey].join('::');
+      const kios = kiosByNikDistrict.get(nikDistrictKey) || new Set<string>();
+      kios.add(kioskKey);
+      kiosByNikDistrict.set(nikDistrictKey, kios);
+    }
     if (cleanKtp && normalize(record.namaPoktan)) {
       const poktans = poktansByNik.get(cleanKtp) || new Set<string>();
       poktans.add(`${normalize(record.namaPoktan)}|${normalize(record.kodeDesa)}`);
@@ -262,7 +264,7 @@ export function aggregateFarmers(records: PetaniRecord[]): AggregateFarmersResul
     const isMultiPoktan = nikPoktanCount > 1;
     const nikDistrictKey = [ktpKey, [normalize(first.kabupaten), normalize(first.kecamatan)].join('|')].join('::');
     const kiosInDistrict = kiosByNikDistrict.get(nikDistrictKey)?.size || 0;
-    const isMultiKios = kiosInDistrict > 1;
+    const isMultiKios = Boolean(ktpKey) && kiosInDistrict > 1;
     const isDuplicateEntry = farmerRecords.some((r) => {
       const commoditiesInSourceRow = new Set([
         normalize(r.komoditasMT1),
