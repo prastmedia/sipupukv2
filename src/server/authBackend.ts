@@ -159,7 +159,7 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
       return;
     }
     (req as any).sipupukUser = { ...user, activeYear };
-    if ((user as any).mustChangePassword && !['/api/auth/change-password', '/api/auth/logout'].includes(req.path)) {
+    if ((user as any).mustChangePassword && !['/api/auth/change-password', '/api/auth/logout', '/api/auth/me'].includes(req.path)) {
       res.status(403).json({ error: 'Anda wajib mengganti password sebelum menggunakan aplikasi.', mustChangePassword: true });
       return;
     }
