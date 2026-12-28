@@ -833,7 +833,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Administrasi &amp; Database
               </div>
               <div className="space-y-1">
-                {(isGlobalAdmin || currentUser?.permissions?.canViewMasterWilayah !== false && currentUser?.permissions?.canManageWilayah) && (
+                {currentUser?.permissions?.canViewMasterWilayah !== false && (isGlobalAdmin || currentUser?.permissions?.canManageWilayah) && (
                   <button
                     type="button"
                     onClick={() => handleSelectGlobalTab('master_wilayah')}
