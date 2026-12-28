@@ -152,6 +152,14 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
     sum.petani += row.petani.size;
     return sum;
   }, { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, petani: 0 }), [filtered]);
+  const uniqueFarmerCount = useMemo(
+    () => new Set(filtered.flatMap(row => [...row.petani])).size,
+    [filtered]
+  );
+  const uniquePoktanCount = useMemo(
+    () => new Set(filtered.map(row => [row.kodeDesa || row.desa, row.poktan].join('|'))).size,
+    [filtered]
+  );
 
   return (
     <div className="space-y-5">
@@ -163,8 +171,8 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">PPTS / Kios</div><div className="text-xl font-black">{new Set(filtered.map(row => row.kodeKios || row.namaKios)).size.toLocaleString('id-ID')}</div></div>
         <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Desa tercakup</div><div className="text-xl font-black">{new Set(filtered.map(row => row.kodeDesa || row.desa)).size.toLocaleString('id-ID')}</div></div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Poktan tercakup</div><div className="text-xl font-black">{filtered.length.toLocaleString('id-ID')}</div></div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Petani (NIK unik)</div><div className="text-xl font-black">{totals.petani.toLocaleString('id-ID')}</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Poktan tercakup</div><div className="text-xl font-black">{uniquePoktanCount.toLocaleString('id-ID')}</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Petani (NIK unik)</div><div className="text-xl font-black">{uniqueFarmerCount.toLocaleString('id-ID')}</div></div>
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
