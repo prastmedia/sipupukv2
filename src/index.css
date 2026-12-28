@@ -413,3 +413,52 @@ textarea:focus {
   position: static !important;
   top: auto !important;
 }
+
+
+/* SIPUPUKv2 UI refresh — primary brand blue */
+:root {
+  --sipupuk-primary: #1685E0;
+  --sipupuk-primary-hover: #0F70C4;
+  --sipupuk-primary-soft: #EAF4FE;
+  --sipupuk-primary-border: #B9D9F7;
+  --sipupuk-ink: #172B43;
+  --sipupuk-muted: #64748B;
+  --sipupuk-line: #E3EAF2;
+  --sipupuk-surface: #FFFFFF;
+  --sipupuk-canvas: #F4F7FB;
+}
+body { background: var(--sipupuk-canvas); color: var(--sipupuk-ink); }
+::selection { background: rgba(22,133,224,.22); color: var(--sipupuk-ink); }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--sipupuk-primary);
+  outline-offset: 2px;
+}
+main { min-width: 0; }
+main h1, main h2, main h3 { letter-spacing: -0.02em; }
+main .bg-white.rounded-xl, main .bg-white.rounded-2xl, main .bg-white.rounded-3xl {
+  border-color: var(--sipupuk-line);
+  box-shadow: 0 1px 2px rgba(15, 35, 60, .035), 0 5px 18px rgba(15, 35, 60, .035);
+}
+main button[class*="bg-emerald-"], main button[class*="bg-teal-"] {
+  background-color: var(--sipupuk-primary);
+}
+main button[class*="bg-emerald-"]:hover, main button[class*="bg-teal-"]:hover {
+  background-color: var(--sipupuk-primary-hover);
+}
+main button[class*="text-emerald-"], main button[class*="text-teal-"] {
+  color: var(--sipupuk-primary);
+}
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+main select:focus, main textarea:focus {
+  border-color: var(--sipupuk-primary);
+  outline-color: rgba(22,133,224,.18);
+}
+main .sipupuk-table-scroll-host thead th {
+  background: #EAF2FA !important;
+  color: #20364F !important;
+}
+main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
+@media (max-width: 640px) {
+  main { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  main .grid { min-width: 0; }
+}
