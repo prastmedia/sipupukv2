@@ -1391,7 +1391,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   };
 
   return (
-    <div className="space-y-6">
+    <div className="sipupuk-module space-y-6">
       {/* Top Warning Banner if any (NIK + Nama Pengecer) exceeds allocation */}
       {overallStats.overCountTotal > 0 && (
         <div className="bg-gradient-to-r from-rose-50 via-red-50 to-orange-50 border-l-4 border-rose-600 p-4 sm:p-5 rounded-2xl shadow-xs">
