@@ -50,6 +50,11 @@ export const ALL_PERMISSIONS_GRANTED: UserPermissions = {
   canManageUsers: true,
   canManageDatabase: true,
   canPushDatabase: true,
+  canViewWilayahKecamatan: true,
+  canViewMasterWilayah: true,
+  canViewTransaksiPetani: true,
+  canViewMonitoringTebusan: true,
+  canViewKiosCoverage: true,
 };
 
 export const VERIFIKATOR_PERMISSIONS: UserPermissions = {
@@ -67,6 +72,7 @@ export const VERIFIKATOR_PERMISSIONS: UserPermissions = {
   canManageUsers: false,
   canManageDatabase: false,
   canPushDatabase: false,
+  canViewWilayahKecamatan: true,
 };
 
 export const AUDITOR_PERMISSIONS: UserPermissions = {
@@ -84,6 +90,7 @@ export const AUDITOR_PERMISSIONS: UserPermissions = {
   canManageUsers: false,
   canManageDatabase: false,
   canPushDatabase: false,
+  canViewMasterWilayah: true,
 };
 
 export const PENYULUH_PERMISSIONS: UserPermissions = {
@@ -101,6 +108,7 @@ export const PENYULUH_PERMISSIONS: UserPermissions = {
   canManageUsers: false,
   canManageDatabase: false,
   canPushDatabase: false,
+  canViewTransaksiPetani: true,
 };
 
 // Default seed users, featuring the required default credentials and kabupaten assignments
