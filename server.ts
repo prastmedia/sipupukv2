@@ -13,7 +13,7 @@ import {
 } from './src/server/mariaDbBackend.ts';
 import {
   initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin, requireSipupukDatabasePush,
-  loginSipupuk, currentSipupukUser, logoutSipupuk,
+  loginSipupuk, currentSipupukUser, logoutSipupuk, changeSipupukPassword,
   listSipupukUsers, saveSipupukUser, deleteSipupukUser, readAnnouncement, saveAnnouncement,
 } from './src/server/authBackend.ts';
 
@@ -78,6 +78,10 @@ async function startServer() {
     catch (error) { console.error('[SIPUPUK] Login gagal:', error); res.status(503).json({ error: 'Autentikasi sementara tidak tersedia.' }); }
   });
   app.get('/api/auth/me', requireSipupukUser, currentSipupukUser);
+  app.post('/api/auth/change-password', requireSipupukUser, async (req: Request, res: Response) => {
+    try { await changeSipupukPassword(req, res); }
+    catch (error) { console.error('[SIPUPUK] Perubahan password gagal:', error); res.status(503).json({ error: 'Layanan perubahan password tidak tersedia.' }); }
+  });
   app.post('/api/auth/logout', requireSipupukUser, async (req: Request, res: Response) => {
     try { await logoutSipupuk(req, res); }
     catch { res.status(503).json({ error: 'Gagal mengakhiri sesi.' }); }
