@@ -67,12 +67,12 @@ function getKiosAuditGroups(records: PetaniRecord[]) {
  */
 function getMultiKiosAuditFarmers(farmers: FarmerAggregated[]): FarmerAggregated[] {
   const normalize = (value?: string) =>
-    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const groups = new Map<string, FarmerAggregated[]>();
 
   farmers.forEach((farmer) => {
     const firstRecord = farmer.records[0];
-    const nik = (farmer.ktp || '').replace(/\\s+/g, '').trim();
+    const nik = (farmer.ktp || '').replace(/\s+/g, '').trim();
     const kabupaten = normalize(firstRecord?.kabupaten || farmer.kabupatenList[0]);
     const kecamatan = normalize(firstRecord?.kecamatan || farmer.kecamatanList[0]);
     const key = [nik, kabupaten, kecamatan].join('::');
