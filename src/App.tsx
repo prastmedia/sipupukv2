@@ -93,6 +93,7 @@ import { LoginPage } from './components/LoginPage';
 import { Sidebar } from './components/Sidebar';
 import { HeaderBar } from './components/HeaderBar';
 import { DashboardOverview } from './components/DashboardOverview';
+import { SKDinasKecamatanView } from './components/SKDinasKecamatanView';
 import { AuditDashboard } from './components/AuditDashboard';
 import { ByNameByNik } from './components/ByNameByNik';
 import { RekapitulasiView } from './components/RekapitulasiView';
@@ -1839,6 +1840,13 @@ export default function App() {
               onNavigateTab={setActiveTab}
               onSelectFarmer={handleSelectFarmer}
             />
+          )}
+
+          {/* Input SK Dinas seluruh Kecamatan dalam satu Kabupaten */}
+          {activeTab === 'sk_dinas_kecamatan' && (
+            <ModuleErrorBoundary moduleName="Input SK Dinas Kecamatan">
+              <SKDinasKecamatanView registeredWilayah={scopedRegisteredWilayah} initialKabupaten={selectedKabupaten} />
+            </ModuleErrorBoundary>
           )}
 
           {/* Global Audit Integritas */}
