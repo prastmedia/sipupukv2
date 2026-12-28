@@ -128,13 +128,13 @@ function enhanceTable(table: HTMLTableElement) {
 
   const label = document.createElement('span');
   label.className = 'sipupuk-table-toolbar-label';
-  label.textContent = 'Pengaturan kolom';
+  label.textContent = 'Kolom';
   toolbar.appendChild(label);
 
   const details = document.createElement('details');
   details.className = 'sipupuk-column-menu';
   const summary = document.createElement('summary');
-  summary.textContent = 'Tampilkan / Sembunyikan Kolom';
+  summary.textContent = 'Atur kolom';
   details.appendChild(summary);
 
   const menu = document.createElement('div');

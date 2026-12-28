@@ -458,9 +458,6 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               Manajemen Pengguna & Hak Akses (RBAC)
             </h2>
           </div>
-          <p className="text-[11px] text-slate-500">
-            Kelola kredensial akun, password, dan pembatasan hak akses operasional SI-PUPUK untuk menjaga integritas data subsidi.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
@@ -479,7 +476,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
           <div>
             <h3 className="text-sm font-black text-slate-900">Impor Pengguna & Hak Akses dari Excel</h3>
-            <p className="mt-1 text-xs text-slate-600">Khusus Super Admin Pusat. Role: verifikator, penyuluh, auditor, atau super_admin (scope Kabupaten). Isi satu Kabupaten; Kecamatan dapat diisi ALL atau daftar dipisahkan koma. Setiap hak akses wajib 1 (diizinkan) atau 0 (ditolak). Akun baru memakai password awal Pupuk123 dan wajib menggantinya saat login pertama.</p>
+            <p className="mt-1 text-xs text-slate-600">Khusus Super Admin Pusat. Import hanya membuat akun baru; username duplikat ditolak. Password awal Pupuk123 wajib diganti saat login pertama.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={handleDownloadImportTemplate} className="rounded-xl border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">Unduh Template Excel</button>
@@ -1019,7 +1016,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               {/* Hak akses berbentuk matriks centang */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div><h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Matriks Hak Akses Pengguna</h4><p className="text-[10px] text-slate-500 mt-1">Centang izin menu dan tindakan yang boleh dilakukan akun ini.</p></div>
+                  <div><h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Matriks Hak Akses Pengguna</h4></div>
                   <button type="button" onClick={() => setFormData(prev => ({ ...prev, permissions: { ...ALL_PERMISSIONS_GRANTED } }))} className="text-[11px] font-bold text-emerald-700 hover:underline">Centang Semua</button>
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">

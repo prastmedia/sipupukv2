@@ -915,9 +915,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             <BarChart3 className="w-4 h-4 text-teal-600" />
             Rekapitulasi Alokasi Pupuk Bersubsidi
           </h2>
-          <p className="text-[11px] text-slate-500">
-            Rekapitulasi terpilah per wilayah, per petani, musim tanam, komoditas, poktan, dan kios pengecer.
-          </p>
         </div>
 
         <div className="flex items-center gap-1.5 self-start md:self-auto flex-wrap shrink-0">
@@ -1421,7 +1418,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4 space-y-4">
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-slate-900">Perbandingan Alokasi Antar Musim Tanam (MT)</h3>
-            <p className="text-[11px] text-slate-500">Distribusi kuota alokasi pupuk bersubsidi sepanjang 1 tahun kalender tanam (Semua 7 Jenis Pupuk)</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1570,7 +1566,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4 space-y-3">
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-slate-900">Rekapitulasi Alokasi Berdasarkan Komoditas</h3>
-            <p className="text-[11px] text-slate-500">Subsidi difokuskan pada komoditas pokok pangan dan perkebunan rakyat (7 Jenis Pupuk).</p>
           </div>
 
           <div className="max-h-[65vh] overflow-y-auto border border-slate-200 rounded-xl shadow-xs">

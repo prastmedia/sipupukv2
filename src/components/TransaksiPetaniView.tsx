@@ -733,11 +733,6 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                 ? 'Transaksi Kartu Tani'
                 : 'Transaksi i-Pubers (Kementan & Admin PUD)'}
             </h2>
-            <p className="text-[11px] text-slate-300 max-w-2xl">
-              {activeSubTab === 'kartu_tani'
-                ? 'Daftar transaksi penebusan pupuk bersubsidi melalui mekanisme Kartu Tani perbankan di Kios Pengecer Resmi.'
-                : 'Daftar transaksi penebusan pupuk bersubsidi melalui aplikasi integrasi i-Pubers berbasis digital Kementan.'}
-            </p>
           </div>
 
           {/* Submenu Pills */}
