@@ -1,0 +1,220 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, ClipboardList, Save } from 'lucide-react';
+import type { AlokasiSKDinas } from '../utils/skDinasStorage';
+import {
+  findAlokasiSKDinasForKecamatan,
+  getStoredAlokasiSKDinasList,
+  upsertAlokasiSKDinasInList,
+} from '../utils/skDinasStorage';
+import { incrementPendingMongoPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+
+interface WilayahOption {
+  namaKabupaten: string;
+  namaKecamatan: string;
+}
+
+interface Props {
+  registeredWilayah: WilayahOption[];
+  initialKabupaten?: string;
+}
+
+type FertilizerField = 'urea' | 'npk' | 'npkFormula' | 'organik' | 'za' | 'sp36' | 'organikCair';
+
+const FERTILIZERS: Array<{ key: FertilizerField; label: string; unit: string }> = [
+  { key: 'urea', label: 'Urea', unit: 'Kg' },
+  { key: 'npk', label: 'NPK Phonska', unit: 'Kg' },
+  { key: 'npkFormula', label: 'NPK Formula', unit: 'Kg' },
+  { key: 'organik', label: 'Organik', unit: 'Kg' },
+  { key: 'za', label: 'ZA', unit: 'Kg' },
+  { key: 'sp36', label: 'SP-36', unit: 'Kg' },
+  { key: 'organikCair', label: 'Organik Cair', unit: 'L' },
+];
+
+const rowKey = (kabupaten: string, kecamatan: string) =>
+  `${kabupaten.trim().toLocaleLowerCase('id-ID')}::${kecamatan.trim().toLocaleLowerCase('id-ID')}`;
+
+const emptyEntry = (kabupaten: string, kecamatan: string): AlokasiSKDinas => ({
+  kabupaten,
+  kecamatan,
+  tahun: new Date().getFullYear(),
+  urea: 0,
+  npk: 0,
+  npkFormula: 0,
+  organik: 0,
+  za: 0,
+  sp36: 0,
+  organikCair: 0,
+  statusSK: '',
+});
+
+export const SKDinasKecamatanView: React.FC<Props> = ({
+  registeredWilayah,
+  initialKabupaten = '',
+}) => {
+  const kabupatenList = useMemo(
+    () => Array.from(new Set(registeredWilayah.map((item) => item.namaKabupaten).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'id')),
+    [registeredWilayah]
+  );
+  const [selectedKabupaten, setSelectedKabupaten] = useState(initialKabupaten || kabupatenList[0] || '');
+  const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() => getStoredAlokasiSKDinasList());
+  const [drafts, setDrafts] = useState<Record<string, AlokasiSKDinas>>({});
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!selectedKabupaten && kabupatenList.length > 0) setSelectedKabupaten(kabupatenList[0]);
+  }, [selectedKabupaten, kabupatenList]);
+
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
+      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+    };
+    window.addEventListener('sipupuk:sk-dinas-updated', refresh);
+    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+  }, []);
+
+  const kecamatanList = useMemo(
+    () => registeredWilayah
+      .filter((item) => item.namaKabupaten.trim().toLocaleLowerCase('id-ID') === selectedKabupaten.trim().toLocaleLowerCase('id-ID'))
+      .map((item) => item.namaKecamatan)
+      .filter(Boolean)
+      .filter((name, index, list) => list.findIndex((value) => value.trim().toLocaleLowerCase('id-ID') === name.trim().toLocaleLowerCase('id-ID')) === index)
+      .sort((a, b) => a.localeCompare(b, 'id')),
+    [registeredWilayah, selectedKabupaten]
+  );
+
+  const getRow = (kecamatan: string) => {
+    const key = rowKey(selectedKabupaten, kecamatan);
+    return drafts[key] || findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan) || emptyEntry(selectedKabupaten, kecamatan);
+  };
+
+  const updateRow = (kecamatan: string, patch: Partial<AlokasiSKDinas>) => {
+    const key = rowKey(selectedKabupaten, kecamatan);
+    setDrafts((previous) => ({
+      ...previous,
+      [key]: { ...getRow(kecamatan), ...patch, kabupaten: selectedKabupaten, kecamatan },
+    }));
+    setDirty((previous) => ({ ...previous, [key]: true }));
+    setMessage('');
+  };
+
+  const saveRows = async (onlyKecamatan?: string) => {
+    const targets = onlyKecamatan ? [onlyKecamatan] : kecamatanList.filter((name) => dirty[rowKey(selectedKabupaten, name)]);
+    if (targets.length === 0) {
+      setMessage('Tidak ada perubahan yang perlu disimpan.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      let nextList = skDinasList;
+      for (const kecamatan of targets) {
+        const key = rowKey(selectedKabupaten, kecamatan);
+        const entry = drafts[key] || getRow(kecamatan);
+        nextList = upsertAlokasiSKDinasInList(nextList, {
+          ...entry,
+          kabupaten: selectedKabupaten,
+          kecamatan,
+          statusSK: String(entry.statusSK || ''),
+          urea: Number(entry.urea) || 0,
+          npk: Number(entry.npk) || 0,
+          npkFormula: Number(entry.npkFormula) || 0,
+          organik: Number(entry.organik) || 0,
+          za: Number(entry.za) || 0,
+          sp36: Number(entry.sp36) || 0,
+          organikCair: Number(entry.organikCair) || 0,
+        });
+      }
+      setSkDinasList(nextList);
+      await saveSingleDatabaseToDB({ skDinas: nextList });
+      incrementPendingMongoPush();
+      setDirty((previous) => {
+        const next = { ...previous };
+        targets.forEach((name) => { delete next[rowKey(selectedKabupaten, name)]; });
+        return next;
+      });
+      setMessage(`Berhasil menyimpan SK Dinas untuk ${targets.length} Kecamatan.`);
+    } catch {
+      setMessage('Penyimpanan ke database gagal. Periksa koneksi lalu coba kembali.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const dirtyCount = kecamatanList.filter((name) => dirty[rowKey(selectedKabupaten, name)]).length;
+
+  return (
+    <div className="p-4 md:p-6 space-y-4">
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-emerald-800">
+            <ClipboardList className="w-5 h-5" />
+            <h2 className="text-xl font-black text-slate-900">Input SK Dinas per Kecamatan</h2>
+          </div>
+          <p className="text-sm text-slate-500 mt-1">Kelola alokasi SK Dinas seluruh Kecamatan dalam satu Kabupaten pada satu halaman.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs font-bold text-slate-600">
+            Kabupaten
+            <select value={selectedKabupaten} onChange={(event) => setSelectedKabupaten(event.target.value)} className="mt-1 block min-w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              {kabupatenList.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={saving || dirtyCount === 0} onClick={() => void saveRows()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">
+            <Save className="w-4 h-4" /> {saving ? 'Menyimpan...' : `Simpan Semua (${dirtyCount})`}
+          </button>
+        </div>
+      </div>
+
+      {message && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</div>}
+
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1500px] text-xs text-left">
+            <thead className="bg-slate-800 text-white">
+              <tr>
+                <th className="sticky left-0 z-20 bg-slate-800 px-3 py-3 min-w-44">Nama Kabupaten</th>
+                <th className="sticky left-44 z-20 bg-slate-800 px-3 py-3 min-w-40">Nama Kecamatan</th>
+                {FERTILIZERS.map((field) => <th key={field.key} className="px-2 py-3 min-w-32 text-right">{field.label}<span className="block font-normal text-slate-300">({field.unit})</span></th>)}
+                <th className="px-3 py-3 min-w-56">Status SK</th>
+                <th className="px-3 py-3 min-w-28 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {kecamatanList.map((kecamatan) => {
+                const key = rowKey(selectedKabupaten, kecamatan);
+                const row = getRow(kecamatan);
+                const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan));
+                return (
+                  <tr key={key} className={dirty[key] ? 'bg-amber-50/60' : 'hover:bg-slate-50'}>
+                    <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-semibold text-slate-700">{selectedKabupaten}</td>
+                    <td className="sticky left-44 z-10 bg-inherit px-3 py-2 font-semibold text-slate-800">{kecamatan}</td>
+                    {FERTILIZERS.map((field) => (
+                      <td key={field.key} className="px-2 py-2">
+                        <input type="number" min="0" step="any" value={Number(row[field.key] || 0)} onChange={(event) => updateRow(kecamatan, { [field.key]: event.target.value === '' ? 0 : Number(event.target.value) })} className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-right tabular-nums focus:border-emerald-500 focus:outline-none" />
+                      </td>
+                    ))}
+                    <td className="px-2 py-2">
+                      <input type="text" value={row.statusSK || ''} onChange={(event) => updateRow(kecamatan, { statusSK: event.target.value })} placeholder="Isi status SK secara manual..." className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 focus:border-emerald-500 focus:outline-none" />
+                    </td>
+                    <td className="px-2 py-2 text-center">
+                      <button type="button" disabled={saving || !dirty[key]} onClick={() => void saveRows(kecamatan)} className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1.5 font-bold text-white disabled:opacity-40">
+                        <Check className="w-3.5 h-3.5" /> Simpan
+                      </button>
+                      {exists && <span className="mt-1 block text-[10px] text-emerald-700">Tersimpan</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {kecamatanList.length === 0 && <tr><td colSpan={11} className="px-4 py-12 text-center text-slate-500">Belum ada Kecamatan terdaftar pada Kabupaten ini.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="text-[11px] text-slate-500">Perubahan hanya memperbarui data SK Dinas pada Kecamatan yang diedit. Data Kecamatan lain dan seluruh rumus distribusi alokasi tetap menggunakan mekanisme SK Dinas yang sudah ada.</p>
+    </div>
+  );
+};
