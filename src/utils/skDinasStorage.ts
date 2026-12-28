@@ -17,6 +17,7 @@ export interface AlokasiSKDinas {
   sp36?: number; // in Kg
   organikCair?: number; // in L / Kg
   keterangan?: string;
+  statusSK?: string;
   updatedAt?: number;
 }
 
