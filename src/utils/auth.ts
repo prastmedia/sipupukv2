@@ -83,6 +83,7 @@ export const AUDITOR_PERMISSIONS: UserPermissions = {
   canManageWilayah: true,
   canManageUsers: false,
   canManageDatabase: false,
+  canPushDatabase: false,
 };
 
 export const PENYULUH_PERMISSIONS: UserPermissions = {
@@ -99,6 +100,7 @@ export const PENYULUH_PERMISSIONS: UserPermissions = {
   canManageWilayah: false,
   canManageUsers: false,
   canManageDatabase: false,
+  canPushDatabase: false,
 };
 
 // Default seed users, featuring the required default credentials and kabupaten assignments
