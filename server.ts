@@ -12,7 +12,7 @@ import {
   commitSnapshot,
 } from './src/server/mariaDbBackend.ts';
 import {
-  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin,
+  initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin, requireSipupukDatabasePush,
   loginSipupuk, currentSipupukUser, logoutSipupuk,
   listSipupukUsers, saveSipupukUser, deleteSipupukUser,
 } from './src/server/authBackend.ts';
@@ -126,7 +126,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-init', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-init', requireSipupukUser, requireSipupukDatabasePush, async (req: Request, res: Response) => {
     try {
       await startSnapshotPush(req.body);
       res.json({ ok: true, pushId: String(req.body.pushId) });
@@ -135,7 +135,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-chunk', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-chunk', requireSipupukUser, requireSipupukDatabasePush, async (req: Request, res: Response) => {
     try {
       const receivedChunks = await saveSnapshotChunk(req.body);
       res.json({ ok: true, receivedChunks, totalChunks: Number(req.body.totalChunks) || receivedChunks });
@@ -144,7 +144,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/push-finalize', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+  app.post('/api/single-db/push-finalize', requireSipupukUser, requireSipupukDatabasePush, async (req: Request, res: Response) => {
     try {
       const result = await finalizeSnapshotPush(req.body);
       res.json(result);
@@ -154,7 +154,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/single-db/commit', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+  app.post('/api/single-db/commit', requireSipupukUser, requireSipupukDatabasePush, async (req: Request, res: Response) => {
     try {
       const result = await commitSnapshot(req.body);
       res.json(result);
