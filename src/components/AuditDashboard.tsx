@@ -17,6 +17,7 @@ import {
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
+import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import { exportAuditReportToExcel } from '../utils/excelHandler';
 import { exportHtmlReportToPDF } from '../utils/pdfHandler';
 
@@ -45,7 +46,7 @@ function getKiosAuditGroups(records: PetaniRecord[]) {
       code: kiosRecords[0].kodeKios || '-',
       records: kiosRecords,
       poktan: unique(kiosRecords.map((record) => record.namaPoktan)),
-      desa: unique(kiosRecords.map((record) => record.kodeDesa)),
+      desa: unique(kiosRecords.map((record) => getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan))),
       land: Math.max(sum('luasLahanMT1'), sum('luasLahanMT2'), sum('luasLahanMT3')),
       urea: sum('pupukUreaMT1') + sum('pupukUreaMT2') + sum('pupukUreaMT3'),
       npk: sum('pupukNpkMT1') + sum('pupukNpkMT2') + sum('pupukNpkMT3'),
