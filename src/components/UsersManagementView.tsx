@@ -943,6 +943,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     { key: 'canExportExcel' as const, label: 'Ekspor Laporan & Data ke Excel' },
                     { key: 'canManageUsers' as const, label: 'Kelola Hak Akses & Pengguna' },
                     { key: 'canManageDatabase' as const, label: 'Kelola Database (Backup, Restore, Hapus)' },
+                    ...(formData.role === 'super_admin' && formData.adminScope === 'kabupaten' ? [{ key: 'canPushDatabase' as const, label: 'Izin Push Database ke Server (Kabupaten aktif)' }] : []),
                   ].map((perm) => (
                     <label
                       key={perm.key}
