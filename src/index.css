@@ -399,3 +399,17 @@ textarea:focus {
 .bg-white.rounded-2xl {
   border-color: #e2e8f0;
 }
+
+/* Keep vertically merged header labels visible with the single frozen label row. */
+.sipupuk-table-scroll-host thead th.sipupuk-sticky-header-cell {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 42 !important;
+  background: var(--sipupuk-header, #eaf1f8) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+.sipupuk-table-scroll-host thead th.sipupuk-nonsticky-header-cell {
+  position: static !important;
+  top: auto !important;
+}

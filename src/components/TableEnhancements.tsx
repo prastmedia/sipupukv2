@@ -112,6 +112,15 @@ function enhanceTable(table: HTMLTableElement) {
     delete table.dataset.sipupukEnhanced;
   }
   if (!table.tHead || !table.tBodies.length) return;
+  const headerRows = Array.from(table.tHead.rows);
+  headerRows.forEach((row, rowIndex) => {
+    const rowsToLastHeader = headerRows.length - rowIndex;
+    Array.from(row.cells).forEach((cell) => {
+      const spansFinalHeaderRow = Math.max(1, cell.rowSpan || 1) >= rowsToLastHeader;
+      cell.classList.toggle('sipupuk-sticky-header-cell', spansFinalHeaderRow);
+      cell.classList.toggle('sipupuk-nonsticky-header-cell', !spansFinalHeaderRow);
+    });
+  });
   const headers = getHeaderColumns(table);
   if (!headers.length) return;
 
