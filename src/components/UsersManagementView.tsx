@@ -866,6 +866,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   </label>
                 </div>
               </div>
+              </div>
 
               {/* Hak akses berbentuk matriks centang */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
