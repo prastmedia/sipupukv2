@@ -1637,7 +1637,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                📊 Alokasi e-RDKK
+                📊 Alokasi {recapSource === 'erdkk' ? 'e-RDKK' : 'SK Dinas'}
               </button>
               <button
                 type="button"
