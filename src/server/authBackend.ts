@@ -26,6 +26,8 @@ const ALL_PERMISSIONS = {
   canEditFarmer:true, canDeleteFarmer:true, canImportExcel:true,
   canExportExcel:true, canManageWilayah:true, canManageUsers:true,
   canManageDatabase:true, canPushDatabase:true,
+  canViewWilayahKecamatan:true, canViewMasterWilayah:true,
+  canViewTransaksiPetani:true, canViewMonitoringTebusan:true, canViewKiosCoverage:true,
 };
 const ROLE_PERMISSIONS: Record<Role, Record<string, boolean>> = {
   super_admin: ALL_PERMISSIONS,
@@ -90,6 +92,14 @@ export async function initializeSipupukAuth(): Promise<void> {
       last_login DATETIME NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       modified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_app_settings (
+      setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+      setting_value LONGTEXT NOT NULL,
+      updated_by VARCHAR(80) NOT NULL DEFAULT '',
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
@@ -221,6 +231,27 @@ export async function loginSipupuk(req: Request, res: Response): Promise<void> {
   });
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, user: { ...user, activeKabupaten: tenant.kabupaten, activeYear: tenant.year, lastLogin: new Date().toISOString() } });
+}
+
+export async function readAnnouncement(_req: Request, res: Response): Promise<void> {
+  const [rows] = await getSipupukIdentityPool().execute<RowDataPacket[]>(
+    'SELECT setting_value FROM sipupuk_app_settings WHERE setting_key = ? LIMIT 1', ['header_announcement']
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ text: rows.length ? String(rows[0].setting_value || '') : 'Data erdkk pada aplikasi ini adalah data 2026 awal tahun, jika terdapat perbedaan setelah pembaharuan erdkk Januari, silahkan hubungi administrator.' });
+}
+
+export async function saveAnnouncement(req: Request, res: Response): Promise<void> {
+  const current = (req as any).sipupukUser as AppUser;
+  if (!isGlobal(current)) { res.status(403).json({ error: 'Hanya Super Admin Pusat yang dapat mengubah informasi berjalan.' }); return; }
+  const value = String(req.body?.text || '').trim().slice(0, 2000);
+  if (!value) { res.status(400).json({ error: 'Teks informasi tidak boleh kosong.' }); return; }
+  await getSipupukIdentityPool().execute(
+    'INSERT INTO sipupuk_app_settings (setting_key, setting_value, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), updated_by=VALUES(updated_by)',
+    ['header_announcement', value, current.username]
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, text: value });
 }
 
 export async function currentSipupukUser(req: Request, res: Response): Promise<void> {
