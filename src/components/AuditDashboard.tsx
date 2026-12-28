@@ -221,7 +221,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xs sm:text-sm font-black tracking-tight text-white">
+                <h2 className="text-xs sm:text-sm font-black tracking-tight text-slate-900">
                   Pusat Pengawasan & Audit Integritas NIK
                 </h2>
                 <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-rose-600 text-white">
@@ -253,12 +253,12 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         </div>
 
         {/* Quick Audit Metrics inside Banner */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-800 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-slate-200 text-xs">
           <div className="bg-slate-50 border border-slate-200 p-2 rounded-lg">
             <div className="text-[10px] text-slate-500 font-medium">Total NIK Terindikasi</div>
             <div className="text-base font-black text-rose-400 mt-0.5">{allAnomaliesList.length}</div>
           </div>
-          <div className="bg-slate-800/80 border border-slate-700/60 p-2 rounded-lg">
+          <div className="bg-slate-50 border border-slate-200 p-2 rounded-lg">
             <div className="text-[10px] text-slate-400 font-medium">Multi Poktan (&gt;1)</div>
             <div className="text-base font-black text-amber-300 mt-0.5">{multiPoktanList.length}</div>
           </div>
