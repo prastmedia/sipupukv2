@@ -50,6 +50,9 @@ function cellText(cell: HTMLTableCellElement | undefined) {
 }
 
 function applyHiddenColumns(table: HTMLTableElement, hidden: Set<number>) {
+  Array.from(table.rows).forEach((row) => Array.from(row.cells).forEach((cell) => {
+    if (cell.dataset.originalColspan) cell.colSpan = Math.max(1, Number(cell.dataset.originalColspan) || 1);
+  }));
   const { rows, grid } = buildGrid(table);
   rows.forEach((row, rowIndex) => {
     const cells = Array.from(row.cells);
@@ -68,20 +71,21 @@ function applyHiddenColumns(table: HTMLTableElement, hidden: Set<number>) {
   });
 }
 
-function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc' | 'desc') {
+function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc' | 'desc', hidden: Set<number>) {
+  const visibleColumnIndex = columnIndex - Array.from(hidden).filter((column) => column < columnIndex).length;
   const { rows, grid } = buildGrid(table);
   const multiplier = direction === 'asc' ? 1 : -1;
   Array.from(table.tBodies).forEach((body) => {
     const bodyRows = Array.from(body.rows);
     const sortable = bodyRows.filter((row) => {
       const rowIndex = rows.indexOf(row);
-      const cell = getCellAt(grid, rowIndex, columnIndex);
+      const cell = getCellAt(grid, rowIndex, visibleColumnIndex);
       return !!cell && cell.colSpan === 1 && !row.hasAttribute('data-no-sort');
     });
     if (sortable.length < 2) return;
     const sorted = [...sortable].sort((a, b) => {
-      const aCell = getCellAt(grid, rows.indexOf(a), columnIndex);
-      const bCell = getCellAt(grid, rows.indexOf(b), columnIndex);
+      const aCell = getCellAt(grid, rows.indexOf(a), visibleColumnIndex);
+      const bCell = getCellAt(grid, rows.indexOf(b), visibleColumnIndex);
       const aText = cellText(aCell);
       const bText = cellText(bCell);
       const aNumber = Number(aText.replace(/,/g, ''));
@@ -158,7 +162,7 @@ function enhanceTable(table: HTMLTableElement) {
       direction = direction === 'asc' ? 'desc' : 'asc';
       sortButton.textContent = direction === 'asc' ? '↑' : '↓';
       sortButton.title = direction === 'asc' ? `Urut A–Z: ${name}` : `Urut Z–A: ${name}`;
-      sortTable(table, index, direction);
+      sortTable(table, index, direction, hidden);
     });
     cell.appendChild(sortButton);
   });
