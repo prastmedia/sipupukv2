@@ -1735,7 +1735,7 @@ export default function App() {
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={handleToggleSidebarCollapse}
           onOpenMongoPush={
-            isGlobalAdmin
+            currentUser?.permissions?.canPushDatabase
               ? () => {
                   refreshPendingPushState();
                   setMongoModalMode('push_confirm');
