@@ -289,7 +289,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {isGlobalAdmin && onRequestDeleteKabupaten && (
+                        {currentUser?.permissions?.canManageWilayah !== false && isGlobalAdmin && onRequestDeleteKabupaten && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -369,7 +369,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     {kec.totalPetani}
                                   </span>
 
-                                  {onRequestDeleteKecamatan && (
+                                  {currentUser?.permissions?.canManageWilayah !== false && onRequestDeleteKecamatan && (
                                     <button
                                       type="button"
                                       onClick={(e) => {
