@@ -1824,6 +1824,8 @@ export default function App() {
               registeredWilayah={scopedRegisteredWilayah}
               kartuTaniRecords={scopedKartuTaniRecords}
               ipubersRecords={scopedIpubersRecords}
+              kiosCoverage={kiosCoverage}
+              skDinasList={getStoredAlokasiSKDinasList()}
             />
             </ModuleErrorBoundary>
           )}
