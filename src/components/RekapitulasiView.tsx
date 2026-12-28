@@ -128,6 +128,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [isSkModalOpen, setIsSkModalOpen] = useState(false);
   const [skModalKecamatan, setSkModalKecamatan] = useState('');
   const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
+  const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
 
   useEffect(() => {
     const refresh = (event: Event) => {
@@ -1091,7 +1092,19 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  wilayahSummary.map((w, idx) => (
+                  wilayahSummary.map((w, idx) => {
+                    const sk = getSkFor(w.kabupaten, w.kecamatan);
+                    const skStats = getSkStatsFor(w.kabupaten, w.kecamatan);
+                    const scale = (skValue: number, base: number, original: number) => base > 0 ? original * skValue / base : 0;
+                    const skUrea = scale(Number(sk?.urea || 0), skStats.totalUrea, w.ureaKg);
+                    const skNpk = scale(Number(sk?.npk || 0), skStats.totalNpk, w.npkKg);
+                    const skSp36 = scale(Number(sk?.sp36 || 0), skStats.totalSp36, w.sp36Kg);
+                    const skZa = scale(Number(sk?.za || 0), skStats.totalZa, w.zaKg);
+                    const skOrganik = scale(Number(sk?.organik || 0), skStats.totalOrganik, w.organikKg);
+                    const skOrganikCair = scale(Number(sk?.organikCair || 0), skStats.totalOrganikCair, w.organikCairKg);
+                    const skNpkFormula = scale(Number(sk?.npkFormula || 0), skStats.totalNpkFormula, w.npkFormulaKg);
+                    const skTotal = skUrea + skNpk + skSp36 + skZa + skOrganik + skOrganikCair + skNpkFormula;
+                    return (
                     <tr key={idx} className="hover:bg-slate-50 transition">
                       <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
                       <td className="p-2.5 font-extrabold text-emerald-900">{w.kabupaten}</td>
@@ -1114,7 +1127,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                         {formatKg(w.totalPupukKg)}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
               {wilayahSummary.length > 0 && (
