@@ -413,3 +413,89 @@ textarea:focus {
   position: static !important;
   top: auto !important;
 }
+
+
+/* SIPUPUKv2 UI refresh — primary brand blue */
+:root {
+  --sipupuk-primary: #1685E0;
+  --sipupuk-primary-hover: #0F70C4;
+  --sipupuk-primary-soft: #EAF4FE;
+  --sipupuk-primary-border: #B9D9F7;
+  --sipupuk-ink: #172B43;
+  --sipupuk-muted: #64748B;
+  --sipupuk-line: #E3EAF2;
+  --sipupuk-surface: #FFFFFF;
+  --sipupuk-canvas: #F4F7FB;
+}
+body { background: var(--sipupuk-canvas); color: var(--sipupuk-ink); }
+::selection { background: rgba(22,133,224,.22); color: var(--sipupuk-ink); }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--sipupuk-primary);
+  outline-offset: 2px;
+}
+main { min-width: 0; }
+main h1, main h2, main h3 { letter-spacing: -0.02em; }
+main .bg-white.rounded-xl, main .bg-white.rounded-2xl, main .bg-white.rounded-3xl {
+  border-color: var(--sipupuk-line);
+  box-shadow: 0 1px 2px rgba(15, 35, 60, .035), 0 5px 18px rgba(15, 35, 60, .035);
+}
+main button[class*="bg-emerald-"], main button[class*="bg-teal-"] {
+  background-color: var(--sipupuk-primary);
+}
+main button[class*="bg-emerald-"]:hover, main button[class*="bg-teal-"]:hover {
+  background-color: var(--sipupuk-primary-hover);
+}
+main button[class*="text-emerald-"], main button[class*="text-teal-"] {
+  color: var(--sipupuk-primary);
+}
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+main select:focus, main textarea:focus {
+  border-color: var(--sipupuk-primary);
+  outline-color: rgba(22,133,224,.18);
+}
+main .sipupuk-table-scroll-host thead th {
+  background: #EAF2FA !important;
+  color: #20364F !important;
+}
+main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
+@media (max-width: 640px) {
+  main { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  main .grid { min-width: 0; }
+}
+
+
+/* Consistent application shell and shared component rhythm */
+.sipupuk-app-shell { background: var(--sipupuk-canvas); }
+.sipupuk-main-content > * { min-width: 0; }
+.sipupuk-main-content h1 { font-size: clamp(1.15rem, 1.7vw, 1.5rem); font-weight: 800; color: var(--sipupuk-ink); }
+.sipupuk-main-content h2 { color: var(--sipupuk-ink); }
+.sipupuk-main-content [class*="rounded-xl"][class*="border"],
+.sipupuk-main-content [class*="rounded-2xl"][class*="border"] {
+  border-color: var(--sipupuk-line);
+}
+.sipupuk-main-content button[class*="rounded-xl"],
+.sipupuk-main-content button[class*="rounded-lg"] {
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.sipupuk-main-content button[class*="bg-blue-700"],
+.sipupuk-main-content button[class*="bg-blue-600"],
+.sipupuk-main-content button[class*="bg-sky-700"],
+.sipupuk-main-content button[class*="bg-sky-600"] {
+  background-color: var(--sipupuk-primary);
+}
+.sipupuk-main-content button[class*="bg-blue-700"]:hover,
+.sipupuk-main-content button[class*="bg-blue-600"]:hover,
+.sipupuk-main-content button[class*="bg-sky-700"]:hover,
+.sipupuk-main-content button[class*="bg-sky-600"]:hover {
+  background-color: var(--sipupuk-primary-hover);
+}
+.sipupuk-main-content table { color: #26384D; }
+.sipupuk-main-content table tbody tr { transition: background-color .12s ease; }
+.sipupuk-main-content .text-indigo-600,
+.sipupuk-main-content .text-indigo-700 { color: var(--sipupuk-primary); }
+.sipupuk-main-content .border-t-sky-500,
+.sipupuk-main-content .border-t-emerald-500 { border-top-color: var(--sipupuk-primary); }
+@media (max-width: 768px) {
+  .sipupuk-main-content { padding-left: .75rem; padding-right: .75rem; }
+  .sipupuk-main-content .flex.flex-col.md\\:flex-row { align-items: stretch; }
+}

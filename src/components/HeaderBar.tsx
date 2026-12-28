@@ -281,8 +281,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         {/* ROW 1: Panel Informasi e-RDKK Red Banner - Memanjang ke kanan Full Layar */}
-        <div className="w-full bg-rose-600 text-white text-xs font-semibold border-b border-rose-700/80 shadow-2xs flex items-center gap-3 px-3 py-1.5">
-          <Info className="w-4 h-4 text-rose-100 shrink-0" />
+        <div className="w-full bg-[#1685E0] text-white text-xs font-semibold border-b border-[#0F70C4] shadow-2xs flex items-center gap-3 px-3 py-1.5">
+          <Info className="w-4 h-4 text-blue-100 shrink-0" />
           <div className="min-w-0 flex-1 overflow-hidden" aria-label="Informasi aplikasi">
             <div className="sipupuk-announcement-marquee whitespace-nowrap leading-tight">
               <span>{announcement} </span>
@@ -290,7 +290,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <span className="mx-8">•</span><span>{announcement} </span>
             </div>
           </div>
-          {isGlobalAdmin && <button type="button" onClick={() => { setAnnouncementDraft(announcement); setAnnouncementError(''); setIsAnnouncementEditorOpen(true); }} className="shrink-0 rounded-md bg-rose-800/70 hover:bg-rose-900 px-2 py-1 text-[10px] font-bold" title="Ubah running text">Edit</button>}
+          {isGlobalAdmin && <button type="button" onClick={() => { setAnnouncementDraft(announcement); setAnnouncementError(''); setIsAnnouncementEditorOpen(true); }} className="shrink-0 rounded-md bg-[#0F70C4] hover:bg-[#0B5FA8] px-2 py-1 text-[10px] font-bold" title="Ubah running text">Edit</button>}
         </div>
 
         {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}

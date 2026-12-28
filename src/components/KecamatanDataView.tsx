@@ -446,39 +446,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
         </div>
       </div>
 
-      {/* Compact KPI Quick Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Total Petani (NIK)</span>
-          <span className="text-sm font-black text-slate-900">{kecamatanStats.totalPetani.toLocaleString()}</span>
-        </div>
-
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Baris e-RDKK</span>
-          <span className="text-sm font-black text-emerald-800">{kecamatanStats.totalRecords.toLocaleString()}</span>
-        </div>
-
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Luas Lahan</span>
-          <span className="text-sm font-black text-amber-700">{formatHa(kecamatanStats.totalLuasLahanHa)}</span>
-        </div>
-
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Total Urea</span>
-          <span className="text-sm font-black text-teal-700">{formatKg(kecamatanStats.totalUrea)}</span>
-        </div>
-
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Total NPK</span>
-          <span className="text-sm font-black text-blue-700">{formatKg(kecamatanStats.totalNpk)}</span>
-        </div>
-
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-semibold block">Grand Total Pupuk</span>
-          <span className="text-sm font-black text-slate-900">{formatKg(kecamatanStats.grandTotalPupuk)}</span>
-        </div>
-      </div>
-
+      {/* Ringkasan angka utama ditampilkan satu kali pada DashboardOverview.
+          Bagian ini sengaja tidak mengulang KPI di atas tabel/submodul. */}
       {/* ============================================================ */}
       {/* Empty State Banner (if new kecamatan has 0 records yet)      */}
       {/* ============================================================ */}

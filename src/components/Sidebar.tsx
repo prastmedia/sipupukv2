@@ -172,13 +172,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Brand Header */}
         <div className="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-950/50 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#1685E0] to-[#43A5F4] flex items-center justify-center text-white shadow-md shadow-sky-950/50 shrink-0">
               <Sprout className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-black tracking-tight text-white">SI-PUPUK</span>
-                <span className="text-[10px] font-bold text-emerald-400">· Admin PUD</span>
+                <span className="text-[10px] font-bold text-sky-400">· Admin PUD</span>
               </div>
               <p className="text-[11px] text-slate-400 truncate">e-RDKK &amp; Validasi Wilayah</p>
             </div>
@@ -213,17 +213,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Unified Context & Storage Strip */}
         <div className="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800/80 space-y-1.5 shrink-0">
           <div className="flex items-center justify-between text-[11px]">
-            <div className="flex items-center gap-1.5 text-emerald-400 font-semibold min-w-0">
+            <div className="flex items-center gap-1.5 text-sky-400 font-semibold min-w-0">
               <MapPin className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate text-slate-200 font-bold">{activeScopeLabel}</span>
             </div>
-            <span className="text-[10px] text-emerald-400 font-semibold shrink-0">
+            <span className="text-[10px] text-sky-400 font-semibold shrink-0">
               {isGlobalAdmin ? 'Global' : 'Terisolasi'}
             </span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span className="flex items-center gap-1.5">
-              <HardDrive className="w-3 h-3 text-teal-400" />
+              <HardDrive className="w-3 h-3 text-sky-400" />
               <span>Local Storage DB</span>
             </span>
             <span className="font-mono tabular-nums text-slate-300 font-semibold">
@@ -244,7 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 hidden={currentUser?.permissions?.canManageWilayah === false}
                 type="button"
                 onClick={onOpenAddKecamatan}
-                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-emerald-700 text-emerald-300 hover:text-white font-bold flex items-center gap-1 transition cursor-pointer border border-slate-700"
+                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-sky-700 text-sky-300 hover:text-white font-bold flex items-center gap-1 transition cursor-pointer border border-slate-700"
                 title="Tambah Kecamatan Baru"
               >
                 <Plus className="w-3 h-3" />
@@ -267,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     key={kab.namaKabupaten}
                     className={`rounded-xl border transition overflow-hidden ${
                       isKabSelected
-                        ? 'border-emerald-600/50 bg-slate-900/90'
+                        ? 'border-sky-600/50 bg-slate-900/90'
                         : 'border-slate-800/90 bg-slate-950/30'
                     }`}
                   >
@@ -278,7 +278,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => toggleKabExpand(kab.namaKabupaten)}
                         className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-100 truncate">
                             {kab.namaKabupaten}
@@ -332,7 +332,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               <div
                                 className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between transition ${
                                   isCurrentActiveKec
-                                    ? 'bg-emerald-600/90 text-white font-bold'
+                                    ? 'bg-sky-600/90 text-white font-bold'
                                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                                 }`}
                               >
@@ -349,7 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 >
                                   <MapPin
                                     className={`w-3 h-3 shrink-0 ${
-                                      isCurrentActiveKec ? 'text-white' : 'text-emerald-400'
+                                      isCurrentActiveKec ? 'text-white' : 'text-sky-400'
                                     }`}
                                   />
                                   <span className="text-xs truncate">Kec. {kec.namaKecamatan}</span>
@@ -364,7 +364,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   )}
                                   <span
                                     className={`text-[10px] font-mono tabular-nums ${
-                                      isCurrentActiveKec ? 'text-emerald-100' : 'text-slate-400'
+                                      isCurrentActiveKec ? 'text-sky-100' : 'text-slate-400'
                                     }`}
                                   >
                                     {kec.totalPetani}
@@ -382,7 +382,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       }}
                                       className={`p-0.5 rounded transition cursor-pointer ${
                                         isCurrentActiveKec
-                                          ? 'text-emerald-200 hover:text-white'
+                                          ? 'text-sky-200 hover:text-white'
                                           : 'text-slate-500 hover:text-rose-400 opacity-60 hover:opacity-100'
                                       }`}
                                       title={`Hapus Kecamatan ${kec.namaKecamatan}`}
@@ -395,7 +395,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                               {/* Sub-navigation for active Kecamatan */}
                               {isCurrentActiveKec && (
-                                <div className="pl-3 pr-1 py-1 space-y-0.5 border-l border-emerald-500/50 ml-2.5">
+                                <div className="pl-3 pr-1 py-1 space-y-0.5 border-l border-sky-500/50 ml-2.5">
                                   <button
                                     hidden={currentUser?.permissions?.canViewDashboard === false}
                                     type="button"
@@ -408,11 +408,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'dashboard'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
-                                    <LayoutDashboard className="w-3 h-3 text-emerald-400" />
+                                    <LayoutDashboard className="w-3 h-3 text-sky-400" />
                                     <span>Ringkasan Kecamatan</span>
                                   </button>
 
@@ -428,11 +428,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'monitoring_transaksi'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
-                                    <Activity className="w-3 h-3 text-teal-400" />
+                                    <Activity className="w-3 h-3 text-sky-400" />
                                     <span>Monitoring Tebusan</span>
                                   </button>
 
@@ -448,7 +448,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center justify-between transition cursor-pointer ${
                                       kecamatanSubTab === 'audit'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -470,11 +470,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'by_name_nik'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
-                                    <UserCheck className="w-3 h-3 text-teal-400" />
+                                    <UserCheck className="w-3 h-3 text-sky-400" />
                                     <span>By Name By NIK</span>
                                   </button>
 
@@ -490,7 +490,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'rekapitulasi'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -510,11 +510,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'wilayah_kerja_ppts'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
-                                    <Store className="w-3 h-3 text-emerald-400" />
+                                    <Store className="w-3 h-3 text-sky-400" />
                                     <span>Wilayah Kerja PPTS</span>
                                   </button>
 
@@ -530,7 +530,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     }
                                     className={`w-full px-2 py-1 rounded-md text-[11px] text-left flex items-center gap-2 transition cursor-pointer ${
                                       kecamatanSubTab === 'master_data'
-                                        ? 'bg-emerald-800/70 text-white font-semibold'
+                                        ? 'bg-sky-800/70 text-white font-semibold'
                                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                                     }`}
                                   >
@@ -556,7 +556,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="text-[11px] font-bold text-slate-400 tracking-wide">
                 Transaksi Penyaluran
               </span>
-              <span className="text-[10px] font-mono tabular-nums text-emerald-400 font-semibold">
+              <span className="text-[10px] font-mono tabular-nums text-sky-400 font-semibold">
                 {(totalKartuTani + totalIpubers).toLocaleString('id-ID')} Trx
               </span>
             </div>
@@ -571,7 +571,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -580,7 +580,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className={`w-4 h-4 shrink-0 ${
                       activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
                         ? 'text-white'
-                        : 'text-emerald-400'
+                        : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">Transaksi Kartu Tani</span>
@@ -588,7 +588,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span
                   className={`text-[10px] font-mono tabular-nums shrink-0 ${
                     activeTab === 'transaksi_petani' && transaksiSubTab === 'kartu_tani'
-                      ? 'text-emerald-100'
+                      ? 'text-sky-100'
                       : 'text-slate-400'
                   }`}
                 >
@@ -605,7 +605,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                    ? 'bg-teal-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -614,7 +614,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className={`w-4 h-4 shrink-0 ${
                       activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
                         ? 'text-white'
-                        : 'text-teal-400'
+                        : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">Transaksi i-Pubers</span>
@@ -622,7 +622,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span
                   className={`text-[10px] font-mono tabular-nums shrink-0 ${
                     activeTab === 'transaksi_petani' && transaksiSubTab === 'ipubers'
-                      ? 'text-teal-100'
+                      ? 'text-sky-100'
                       : 'text-slate-400'
                   }`}
                 >
@@ -644,14 +644,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('dashboard')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'dashboard'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <LayoutDashboard
                     className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'dashboard' ? 'text-white' : 'text-emerald-400'
+                      activeTab === 'dashboard' ? 'text-white' : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">Dashboard Utama</span>
@@ -664,7 +664,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('sk_dinas_kecamatan')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'sk_dinas_kecamatan'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -680,14 +680,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('transaksi_petani')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'transaksi_petani'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Activity
                     className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'transaksi_petani' ? 'text-white' : 'text-teal-400'
+                      activeTab === 'transaksi_petani' ? 'text-white' : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">Monitoring Transaksi</span>
@@ -701,12 +701,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => handleSelectGlobalTab('kios_coverage')}
                   className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                     activeTab === 'kios_coverage'
-                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                      ? 'bg-sky-600 text-white font-bold shadow-sm'
                       : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <MapPin className={`w-4 h-4 shrink-0 ${activeTab === 'kios_coverage' ? 'text-white' : 'text-emerald-400'}`} />
+                    <MapPin className={`w-4 h-4 shrink-0 ${activeTab === 'kios_coverage' ? 'text-white' : 'text-sky-400'}`} />
                     <span className="text-xs truncate">Manajemen Cakupan Kios</span>
                   </div>
                 </button>
@@ -718,14 +718,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('monitoring_tebusan')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'monitoring_tebusan'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Activity
                     className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'monitoring_tebusan' ? 'text-white' : 'text-emerald-400'
+                      activeTab === 'monitoring_tebusan' ? 'text-white' : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">Monitoring Tebusan</span>
@@ -739,7 +739,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => handleSelectGlobalTab('audit')}
                   className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                     activeTab === 'audit'
-                      ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                      ? 'bg-sky-600 text-white font-bold shadow-sm'
                       : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                   }`}
                 >
@@ -771,14 +771,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('by_name_nik')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'by_name_nik'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <UserCheck
                     className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'by_name_nik' ? 'text-white' : 'text-teal-400'
+                      activeTab === 'by_name_nik' ? 'text-white' : 'text-sky-400'
                     }`}
                   />
                   <span className="text-xs truncate">By Name By NIK</span>
@@ -791,7 +791,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('rekapitulasi')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'rekapitulasi'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -811,7 +811,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelectGlobalTab('master_data')}
                 className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                   activeTab === 'master_data'
-                    ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                    ? 'bg-sky-600 text-white font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -825,7 +825,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <span
                   className={`text-[10px] font-mono tabular-nums shrink-0 ${
-                    activeTab === 'master_data' ? 'text-emerald-100' : 'text-slate-400'
+                    activeTab === 'master_data' ? 'text-sky-100' : 'text-slate-400'
                   }`}
                 >
                   {totalRecords.toLocaleString('id-ID')}
@@ -851,14 +851,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => handleSelectGlobalTab('master_wilayah')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'master_wilayah'
-                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        ? 'bg-sky-600 text-white font-bold shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Building2
                         className={`w-4 h-4 shrink-0 ${
-                          activeTab === 'master_wilayah' ? 'text-white' : 'text-emerald-400'
+                          activeTab === 'master_wilayah' ? 'text-white' : 'text-sky-400'
                         }`}
                       />
                       <span className="text-xs truncate">Master Wilayah &amp; Desa</span>
@@ -873,14 +873,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => handleSelectGlobalTab('users_management')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'users_management'
-                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        ? 'bg-sky-600 text-white font-bold shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Users
                         className={`w-4 h-4 shrink-0 ${
-                          activeTab === 'users_management' ? 'text-white' : 'text-emerald-400'
+                          activeTab === 'users_management' ? 'text-white' : 'text-sky-400'
                         }`}
                       />
                       <span className="text-xs truncate">Hak Akses &amp; Pengguna</span>
@@ -895,14 +895,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => handleSelectGlobalTab('database_management')}
                     className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
                       activeTab === 'database_management'
-                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                        ? 'bg-sky-600 text-white font-bold shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Database
                         className={`w-4 h-4 shrink-0 ${
-                          activeTab === 'database_management' ? 'text-white' : 'text-teal-400'
+                          activeTab === 'database_management' ? 'text-white' : 'text-sky-400'
                         }`}
                       />
                       <span className="text-xs truncate">Manajemen Database</span>
@@ -929,7 +929,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="p-2 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-center transition flex flex-col items-center gap-1 text-slate-200 cursor-pointer"
                   title="Tambah Data Petani Baru"
                 >
-                  <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                  <Plus className="w-3.5 h-3.5 text-sky-400" />
                   <span className="text-[10px] font-semibold leading-tight">+ Petani</span>
                 </button>
               )}
@@ -943,7 +943,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="p-2 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-center transition flex flex-col items-center gap-1 text-slate-200 cursor-pointer"
                 title="Impor Master Data e-RDKK Excel"
               >
-                <Upload className="w-3.5 h-3.5 text-teal-400" />
+                <Upload className="w-3.5 h-3.5 text-sky-400" />
                 <span className="text-[10px] font-semibold leading-tight">Impor XLS</span>
               </button>
 
@@ -968,11 +968,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className={`w-full mt-2 p-2 rounded-xl text-center transition flex items-center justify-center gap-2 cursor-pointer border ${
                   hasCloudUpdates
                     ? 'bg-amber-500 hover:bg-amber-600 border-amber-400 text-white font-extrabold animate-pulse'
-                    : 'bg-emerald-950/60 hover:bg-emerald-900/80 border-emerald-800/80 text-emerald-200 font-bold'
+                    : 'bg-sky-950/60 hover:bg-sky-900/80 border-sky-800/80 text-sky-200 font-bold'
                 }`}
                 title="Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
               >
-                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-400'}`} />
+                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-sky-400'}`} />
                 <span className="text-xs">
                   {hasCloudUpdates ? '⚠️ Update Data Tersedia' : 'Cek & Pull DB Cloud'}
                 </span>
@@ -985,7 +985,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="p-3.5 border-t border-slate-800 bg-slate-950/80 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center font-black text-xs text-emerald-300 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-sky-600/20 border border-sky-500/40 flex items-center justify-center font-black text-xs text-sky-300 shrink-0">
                 {(currentUser?.namaLengkap || currentUser?.username || 'P')
                   .charAt(0)
                   .toUpperCase()}
@@ -994,7 +994,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="text-xs font-bold text-slate-100 truncate">
                   {currentUser?.namaLengkap || currentUser?.username || 'Petugas'}
                 </div>
-                <div className="text-[10px] text-emerald-400 truncate">
+                <div className="text-[10px] text-sky-400 truncate">
                   @{currentUser?.username} · {currentUser?.role}
                 </div>
               </div>
