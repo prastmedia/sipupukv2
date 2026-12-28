@@ -128,35 +128,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [isSkModalOpen, setIsSkModalOpen] = useState(false);
   const [skModalKecamatan, setSkModalKecamatan] = useState('');
   const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
-  const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
-
-  useEffect(() => {
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
-      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
-    };
-    window.addEventListener('sipupuk:sk-dinas-updated', refresh);
-    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
-  }, []);
-
-  const selectedSkDinas = useMemo(
-    () => findAlokasiSKDinasForKecamatan(skDinasList, filterKabupaten, skModalKecamatan || filterKecamatan),
-    [skDinasList, filterKabupaten, filterKecamatan, skModalKecamatan]
-  );
-  const getSkRatio = (kabupaten: string, kecamatan: string, key: keyof FertilizerBreakdown) => {
-    const sk = findAlokasiSKDinasForKecamatan(skDinasList, kabupaten, kecamatan);
-    const summary = computeKecamatanMonitoringData(
-      safeFarmers, safeRecords.filter((r) => r.kabupaten === kabupaten && r.kecamatan === kecamatan),
-      [], [], kabupaten, kecamatan
-    );
-    const total = summary.reduce((sum, row) => sum + Number(row.alokasiTahunan?.[key] || 0), 0);
-    const official = key === 'total' ? 0 : Number(sk?.[key as keyof AlokasiSKDinas] || 0);
-    return { ratio: total > 0 ? official / total : 0, official, erdkk: total, found: Boolean(sk) };
-  };
-
-  const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() => getStoredAlokasiSKDinasList());
-  const [isSkModalOpen, setIsSkModalOpen] = useState(false);
-  const [skModalKecamatan, setSkModalKecamatan] = useState('');
 
   useEffect(() => {
     const refresh = (event: Event) => {
@@ -182,20 +153,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       acc.totalOrganikCair += Number(r.pupukOrganikCairMT1 || 0) + Number(r.pupukOrganikCairMT2 || 0) + Number(r.pupukOrganikCairMT3 || 0);
       return acc;
     }, { totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0, totalZa: 0, totalSp36: 0, totalOrganikCair: 0 });
-  };
-
-  const getSkRatioFor = (kabupaten: string, kecamatan: string, fertilizer: 'urea' | 'npk' | 'npkFormula' | 'organik' | 'za' | 'sp36' | 'organikCair') => {
-    const sk = getSkFor(kabupaten, kecamatan);
-    const erdkk = getSkStatsFor(kabupaten, kecamatan);
-    const key = fertilizer === 'urea' ? 'totalUrea'
-      : fertilizer === 'npk' ? 'totalNpk'
-      : fertilizer === 'npkFormula' ? 'totalNpkFormula'
-      : fertilizer === 'organik' ? 'totalOrganik'
-      : fertilizer === 'za' ? 'totalZa'
-      : fertilizer === 'sp36' ? 'totalSp36' : 'totalOrganikCair';
-    const skValue = Number(sk?.[fertilizer] || 0);
-    const erdkkValue = Number(erdkk[key] || 0);
-    return { sk, erdkk: erdkkValue, skValue, ratio: erdkkValue > 0 ? skValue / erdkkValue : 0 };
   };
 
   const openSkEditor = (kabupaten: string, kecamatan: string) => {
