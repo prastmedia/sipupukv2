@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 
+const hiddenColumnsByTable = new WeakMap<HTMLTableElement, Set<number>>();
+
 function buildGrid(table: HTMLTableElement) {
   const rows = Array.from(table.rows);
   const grid: Array<Array<HTMLTableCellElement | undefined>> = [];
@@ -100,7 +102,11 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
 }
 
 function enhanceTable(table: HTMLTableElement) {
-  if (table.dataset.sipupukEnhanced === 'true' && table.querySelector('.sipupuk-column-sort')) return;
+  if (table.dataset.sipupukEnhanced === 'true' && table.querySelector('.sipupuk-column-sort')) {
+    const hidden = hiddenColumnsByTable.get(table);
+    if (hidden?.size) applyHiddenColumns(table, hidden);
+    return;
+  }
   if (table.dataset.sipupukEnhanced === 'true') {
     table.parentElement?.querySelector(':scope > [data-sipupuk-toolbar]')?.remove();
     delete table.dataset.sipupukEnhanced;
@@ -134,6 +140,7 @@ function enhanceTable(table: HTMLTableElement) {
   const menu = document.createElement('div');
   menu.className = 'sipupuk-column-menu-list';
   const hidden = new Set<number>();
+  hiddenColumnsByTable.set(table, hidden);
   headers.forEach(({ index, cell }) => {
     const item = document.createElement('label');
     item.className = 'sipupuk-column-option';
