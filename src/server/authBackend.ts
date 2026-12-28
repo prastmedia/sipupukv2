@@ -7,7 +7,7 @@ import { getSipupukIdentityPool, resolveSipupukTenant, runWithSipupukTenant } fr
 
 const SESSION_COOKIE = 'sipupuk_session';
 const SESSION_TTL_HOURS = 8;
-const DEFAULT_USER_PASSWORD = 'Klt1234';
+const DEFAULT_USER_PASSWORD = 'Pupuk123';
 const PASSWORD_POLICY = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
 const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
 
@@ -159,6 +159,10 @@ export async function requireSipupukUser(req: Request, res: Response, next: Next
       return;
     }
     (req as any).sipupukUser = { ...user, activeYear };
+    if ((user as any).mustChangePassword && !['/api/auth/change-password', '/api/auth/logout'].includes(req.path)) {
+      res.status(403).json({ error: 'Anda wajib mengganti password sebelum menggunakan aplikasi.', mustChangePassword: true });
+      return;
+    }
     runWithSipupukTenant(tenant, next);
   } catch (error) {
     console.error('[SIPUPUK] Pemeriksaan sesi gagal:', error);
@@ -266,7 +270,12 @@ export async function changeSipupukPassword(req: Request, res: Response): Promis
     res.status(400).json({ error: 'Password lama tidak sesuai.' }); return;
   }
   if (currentPassword === newPassword) { res.status(400).json({ error: 'Password baru harus berbeda dari password lama.' }); return; }
-  await db.execute('UPDATE sipupuk_users SET password_hash = ? WHERE id = ?', [passwordHash(newPassword), current.id]);
+  const [profileRows] = await db.execute<RowDataPacket[]>('SELECT profile_json FROM sipupuk_users WHERE id = ? LIMIT 1', [current.id]);
+  const profile = profileRows.length
+    ? (typeof profileRows[0].profile_json === 'string' ? JSON.parse(profileRows[0].profile_json) : profileRows[0].profile_json)
+    : {};
+  delete profile.mustChangePassword;
+  await db.execute('UPDATE sipupuk_users SET password_hash = ?, profile_json = ? WHERE id = ?', [passwordHash(newPassword), JSON.stringify(profile), current.id]);
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, message: 'Password berhasil diperbarui.' });
 }
@@ -347,6 +356,9 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
       ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: Boolean(input.permissions?.canPushDatabase) }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
+    mustChangePassword: idAlreadyExists
+      ? (typeof (input as any).mustChangePassword === 'boolean' ? (input as any).mustChangePassword : undefined)
+      : true,
   };
   if (idAlreadyExists) {
       if (current.id === id && input.isActive === false) {
