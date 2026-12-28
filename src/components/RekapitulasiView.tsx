@@ -1763,7 +1763,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                           </td>
                           <td className="p-2.5 font-medium text-slate-700">{p.namaPpts}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{p.petani.size} NIK</td>
-                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{formatKg(p.alokasi.total)} Kg</td>
+                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{formatKg(p.alokasi.total)} Kg{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {formatKg(displayAllocation.total)} Kg</div>}</td>
                           <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{formatKg(p.tebus.total)} Kg</td>
                           <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{formatKg(p.sisa.total)} Kg</td>
                           <td className="p-2.5 text-center font-bold font-mono text-slate-700">{penyerapan.toFixed(1)}%</td>
@@ -2026,7 +2026,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                           </td>
                           <td className="p-2.5 font-extrabold text-slate-900">{displayName}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{k.petani.size} NIK</td>
-                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{formatKg(k.alokasi.total)} Kg</td>
+                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{formatKg(k.alokasi.total)} Kg{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {formatKg(displayAllocation.total)} Kg</div>}</td>
                           <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{formatKg(k.tebus.total)} Kg</td>
                           <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{formatKg(k.sisa.total)} Kg</td>
                           <td className="p-2.5 text-center font-bold font-mono text-slate-700">{penyerapan.toFixed(1)}%</td>
