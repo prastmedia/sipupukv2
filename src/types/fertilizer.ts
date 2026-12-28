@@ -165,6 +165,7 @@ export interface UserPermissions {
   canManageWilayah: boolean;
   canManageUsers: boolean;
   canManageDatabase: boolean;
+  canPushDatabase: boolean;
 }
 
 export interface UserAccount {
