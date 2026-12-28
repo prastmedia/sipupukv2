@@ -26,7 +26,6 @@ interface MasterDataTableProps {
   onEdit: (record: PetaniRecord) => void;
   onDelete: (id: string) => void;
   onSelectByNik: (ktp: string) => void;
-  onAddNew?: () => void;
   canAdd?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
