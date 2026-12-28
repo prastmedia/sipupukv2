@@ -196,7 +196,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
         const summaries: { fileName: string; kecamatan: string; count: number }[] = [];
         for (let i = 0; i < selectedFiles.length; i++) {
           const currentFile = selectedFiles[i];
-          const stem = currentFile.name.replace(/\.(xlsx|xls|csv)$/i, '').trim();
+          const stem = currentFile.name.replace(/\.(xlsx|xls|csv)$/i, '');
           const matchedKecamatan = kecamatanList.find(k => k.toLocaleLowerCase('id-ID') === stem.toLocaleLowerCase('id-ID'));
           if (!matchedKecamatan) throw new Error('Nama file "' + currentFile.name + '" tidak sama dengan nama kecamatan terdaftar di ' + kab + '.');
           const key = matchedKecamatan.toLocaleLowerCase('id-ID');
@@ -581,11 +581,12 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                   type="checkbox"
                   id="replaceMode"
                   checked={replaceMode}
+                  disabled={isBatchImport}
                   onChange={(e) => setReplaceMode(e.target.checked)}
                   className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                 />
                 <label htmlFor="replaceMode" className="cursor-pointer font-medium text-slate-700">
-                  Gantikan seluruh data master sebelumnya (khusus mode satu file; batch selalu menambahkan data)
+                  Gantikan seluruh data master sebelumnya (hanya tersedia untuk satu file; batch selalu menambahkan data)
                 </label>
               </div>
             </div>
