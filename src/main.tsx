@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import TableEnhancements from './components/TableEnhancements.tsx';
 import './index.css';
+import './styles/dashboard-refinement.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

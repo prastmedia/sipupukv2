@@ -1,0 +1,77 @@
+/* Dashboard visual refinement — presentation only. */
+.sipupuk-module:has(> div:first-child h3) > div:first-child {
+  padding: .25rem 0 .85rem;
+  border-bottom: 1px solid #e3eaf2;
+}
+.sipupuk-module:has(> div:first-child h3) > div:first-child h3 {
+  color: #172b43;
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+  line-height: 1.45;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) {
+  gap: 1rem;
+  align-items: stretch;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div {
+  min-width: 0;
+  border: 1px solid #dfe8f2;
+  border-top-width: 3px;
+  border-radius: 1rem;
+  padding: 1.1rem;
+  box-shadow: 0 3px 12px rgba(20, 55, 90, .045);
+  transition: box-shadow .18s ease, transform .18s ease;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:hover {
+  box-shadow: 0 8px 22px rgba(20, 55, 90, .085);
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:first-child {
+  border-top-color: #1685e0;
+  background: linear-gradient(145deg, #edf6ff 0%, #fff 58%, #f5faff 100%);
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:nth-child(2),
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:nth-child(3) {
+  border-top-color: #1685e0;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div > div:first-child span:first-child {
+  letter-spacing: .075em;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:first-child > div:first-child > div:first-child > div:first-child {
+  color: #126fc0;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:first-child .text-2xl,
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:first-child .text-3xl {
+  color: #172b43;
+  font-variant-numeric: tabular-nums;
+}
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:nth-child(2) .text-xl,
+.sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div:nth-child(3) .text-xl {
+  font-variant-numeric: tabular-nums;
+}
+.sipupuk-module:has(> div:first-child h3) button {
+  min-height: 2.25rem;
+}
+@media (max-width: 640px) {
+  .sipupuk-module:has(> div:first-child h3) > div:first-child {
+    align-items: stretch;
+  }
+  .sipupuk-module:has(> div:first-child h3) > div:first-child > div:last-child {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .sipupuk-module:has(> div:first-child h3) > div:first-child > div:last-child button {
+    justify-content: center;
+    min-width: 0;
+    padding-left: .5rem;
+    padding-right: .5rem;
+    font-size: 10px;
+  }
+  .sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div {
+    padding: .95rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipupuk-module:has(> div:first-child h3) > div:nth-child(2) > div {
+    transition: none;
+  }
+}
