@@ -96,13 +96,10 @@ import { HeaderBar } from './components/HeaderBar';
 import { DashboardOverview } from './components/DashboardOverview';
 import { SKDinasKecamatanView } from './components/SKDinasKecamatanView';
 import { AuditDashboard } from './components/AuditDashboard';
-const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
-const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
 import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
-const MonitoringTransaksiPetaniView = React.lazy(() => import('./components/MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
 import { KiosCoverageView } from './components/KiosCoverageView';
 import { UsersManagementView } from './components/UsersManagementView';
 import { DatabaseManagementView } from './components/DatabaseManagementView';
@@ -114,6 +111,10 @@ import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { ModalMongoSync } from './components/ModalMongoSync';
 import { getStoredAlokasiSKDinasList } from './utils/skDinasStorage';
 import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
+
+const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
+const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
+const MonitoringTransaksiPetaniView = React.lazy(() => import('./components/MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
 
 export default function App() {
   // Authentication State - restored from the server-side HttpOnly session cookie.
