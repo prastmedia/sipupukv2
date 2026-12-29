@@ -331,13 +331,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       </section>
 
-      <aside className="sipupuk-login-description w-full max-w-xl text-left text-white sm:text-right">
-        <p className="text-xs font-bold uppercase tracking-[0.24em] text-emerald-100/90">Sistem Informasi Pupuk Subsidi</p>
-        <h2 className="mt-2 text-2xl font-black leading-tight drop-shadow-lg sm:text-3xl lg:text-4xl">Pengelolaan Alokasi dan Monitoring Pupuk Bersubsidi</h2>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90 drop-shadow-md sm:ml-auto">
+      <aside className="sipupuk-login-description w-full max-w-xl text-left text-black sm:text-right">
+        <p className="text-xs font-black uppercase tracking-[0.24em] text-black [text-shadow:0_0_2px_#fff,0_0_4px_#fff,1px_1px_0_#fff,-1px_-1px_0_#fff,1px_-1px_0_#fff,-1px_1px_0_#fff]">Sistem Informasi Pupuk Subsidi</p>
+        <h2 className="mt-2 text-2xl font-black leading-tight text-black [text-shadow:0_0_2px_#fff,0_0_4px_#fff,1px_1px_0_#fff,-1px_-1px_0_#fff,1px_-1px_0_#fff,-1px_1px_0_#fff] sm:text-3xl lg:text-4xl">Pengelolaan Alokasi dan Monitoring Pupuk Bersubsidi</h2>
+        <p className="mt-3 max-w-xl text-sm font-bold leading-relaxed text-black [text-shadow:0_0_2px_#fff,0_0_4px_#fff,1px_1px_0_#fff,-1px_-1px_0_#fff,1px_-1px_0_#fff,-1px_1px_0_#fff] sm:ml-auto">
           SIPUPUK membantu pengelolaan data e-RDKK, alokasi pupuk, wilayah kerja kios pengecer, serta pemantauan penyaluran dan transaksi pupuk bersubsidi secara terintegrasi.
         </p>
-        <p className="mt-4 text-[11px] font-semibold text-emerald-100">sipupuk · by Prastmedia@admin_PUD Klaten</p>
+        <p className="mt-4 text-[11px] font-black text-black [text-shadow:0_0_2px_#fff,0_0_4px_#fff,1px_1px_0_#fff,-1px_-1px_0_#fff,1px_-1px_0_#fff,-1px_1px_0_#fff]">sipupuk · by Prastmedia@admin_PUD Klaten</p>
       </aside>
     </main>
   );
