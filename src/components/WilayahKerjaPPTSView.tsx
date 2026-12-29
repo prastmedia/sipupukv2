@@ -189,6 +189,7 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
       fmt(row.organik), fmt(row.za), fmt(row.sp36), fmt(row.organikCair),
     ]),
   ], [filtered]);
+  const exportRowsJson = useMemo(() => JSON.stringify(exportRows), [exportRows]);
 
   return (
     <div className="sipupuk-module space-y-5 sipupuk-ppts-module">
@@ -222,7 +223,7 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
           <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari nama/kode kios, desa, atau poktan..." className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm" />
         </div>
         <div className="overflow-x-auto">
-          <table data-export-title="Wilayah Kerja PPTS" data-export-rows={JSON.stringify(exportRows)} className="w-full min-w-[1250px] text-sm text-left">
+          <table data-export-title="Wilayah Kerja PPTS" data-export-rows={exportRowsJson} className="w-full min-w-[1250px] text-sm text-left">
             <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
               <tr>
                 <th className="px-3 py-3">PPTS / Kios</th><th className="px-3 py-3">Desa</th><th className="px-3 py-3">Poktan</th>
