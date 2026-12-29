@@ -321,6 +321,28 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const start = (currentPage - 1) * itemsPerPage;
     return filteredFarmers.slice(start, start + itemsPerPage);
   }, [filteredFarmers, currentPage]);
+  const filteredFarmersPdfRows = useMemo(() => [
+    ['NIK', 'Nama Petani', 'Kelompok Tani', 'Kios Pengecer', 'Komoditas', 'Luas (Ha)', 'Urea', 'NPK', 'SP-36', 'ZA', 'Organik', 'Organik Cair', 'NPK Khusus', 'Grand Total'],
+    ...filteredFarmers.map((farmer) => {
+      const skAllocation = getSkAllocationForRows(
+        activeRecords.filter((record) => getFarmerAllocationKey(record) === getFarmerAllocationKey(farmer))
+      ).annual;
+      const allocation = recapSource === 'erdkk' ? {
+        urea: farmer.totalUrea1Tahun, npk: farmer.totalNpk1Tahun, sp36: farmer.totalSp361Tahun || 0,
+        za: farmer.totalZa1Tahun, organik: farmer.totalOrganik1Tahun, organikCair: farmer.totalOrganikCair1Tahun || 0,
+        npkFormula: farmer.totalNpkFormula1Tahun, total: farmer.grandTotalPupuk1Tahun,
+      } : skAllocation;
+      return [
+        farmer.ktp, farmer.namaPetani, farmer.poktanList.join(', '),
+        farmer.kiosList.map((k) => resolveKiosName(k.kode, k.nama)).join(', '),
+        farmer.komoditasList.join(', ') || '-', formatHa(farmer.maxLuasLahanMT),
+        formatKg(allocation.urea), formatKg(allocation.npk), formatKg(allocation.sp36),
+        formatKg(allocation.za), formatKg(allocation.organik), formatKg(allocation.organikCair),
+        formatKg(allocation.npkFormula), formatKg(allocation.total),
+      ];
+    }),
+  ], [filteredFarmers, activeRecords, recapSource]);
+
 
   // Aggregate by Musim Tanam (All 7 Fertilizers)
   const mtSummary = useMemo(() => {
@@ -1321,7 +1343,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </div>
 
           <div className="max-h-[65vh] overflow-y-auto border border-slate-200 rounded-xl shadow-xs">
-            <table className="w-full text-xs text-left border-collapse">
+            <table data-export-title="Rekapitulasi Alokasi per Petani" data-export-rows={JSON.stringify(filteredFarmersPdfRows)} className="w-full text-xs text-left border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200 sticky top-0 z-20 shadow-xs text-[10px]">
                 <tr>
                   <th className="p-2.5 bg-slate-100">No KTP (NIK)</th>

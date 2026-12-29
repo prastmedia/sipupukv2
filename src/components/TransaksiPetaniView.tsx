@@ -509,6 +509,35 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     return sortedIpubers.slice(start, start + itemsPerPage);
   }, [sortedIpubers, currentPage, itemsPerPage]);
 
+  // Full filtered + sorted transaction rows for PDF export, independent of pagination.
+  const kartuTaniPdfRows = useMemo(() => [
+    ['No', 'Kabupaten', 'Kecamatan', 'Kode Kios', 'Nama Kios (PPTS)', 'Nama Poktan', 'NIK', 'Nama Petani', 'Bulan', 'Urea', 'NPK', 'SP36', 'ZA', 'NPK Formula', 'Organik', 'Organik Cair', 'Tgl Tebus', 'Tgl Input', 'Status'],
+    ...sortedKartuTani.map((r, index) => [
+      index + 1, r.kabupaten, r.kecamatan, r.kodeKios, resolveKiosName(r.kodeKios, r.namaKios),
+      resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+        namaKios: r.namaKios, kodeKios: r.kodeKios, kecamatan: r.kecamatan,
+        kabupaten: r.kabupaten, desa: r.desa, kodeDesa: r.kodeDesa,
+      }),
+      r.nik, r.namaPetani, r.bulan || getBulanFromDate(r.tglTebus),
+      r.urea || 0, r.npk || 0, r.sp36 || 0, r.za || 0, r.npkFormula || 0,
+      r.organik || 0, r.organikCair || 0, r.tglTebus, r.tglInput, r.status,
+    ]),
+  ], [sortedKartuTani, masterRecords]);
+
+  const ipubersPdfRows = useMemo(() => [
+    ['No', 'Kabupaten', 'Kecamatan', 'No Transaksi', 'Kode Kios', 'Nama Kios (PPTS)', 'Nama Poktan', 'NIK', 'Nama Petani', 'Komoditas', 'Bulan', 'Urea', 'NPK', 'SP36', 'ZA', 'NPK Formula', 'Organik', 'Organik Cair', 'Tgl Tebus', 'Tgl Input', 'Status'],
+    ...sortedIpubers.map((r, index) => [
+      index + 1, r.kabupaten, r.kecamatan, r.noTransaksi, r.kodeKios, resolveKiosName(r.kodeKios, r.namaKios),
+      resolvePoktanName(r.nik, r.namaPetani, r.poktan, masterRecords, {
+        namaKios: r.namaKios, kodeKios: r.kodeKios, kecamatan: r.kecamatan,
+        kabupaten: r.kabupaten, desa: r.desa, kodeDesa: r.kodeDesa,
+      }),
+      r.nik, r.namaPetani, r.komoditas, r.bulan || getBulanFromDate(r.tglTebus),
+      r.urea || 0, r.npk || 0, r.sp36 || 0, r.za || 0, r.npkFormula || 0,
+      r.organik || 0, r.organikCair || 0, r.tglTebus, r.tglInput, r.status,
+    ]),
+  ], [sortedIpubers, masterRecords]);
+
   // Selection toggle helpers
   const handleToggleSelectRow = (id: string) => {
     setCurrentSelectedSet((prev) => {
@@ -1149,7 +1178,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {/* 1. TABLE TRANSAKSI KARTU TANI */}
         {activeSubTab === 'kartu_tani' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
+            <table data-export-title="Transaksi Kartu Tani" data-export-rows={JSON.stringify(kartuTaniPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10">
@@ -1352,7 +1381,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {/* 2. TABLE TRANSAKSI IPUBERS */}
         {activeSubTab === 'ipubers' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
+            <table data-export-title="Transaksi i-Pubers" data-export-rows={JSON.stringify(ipubersPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10">

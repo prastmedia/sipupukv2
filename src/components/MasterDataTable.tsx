@@ -208,6 +208,29 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
     ].filter(Boolean).join(' | ') || 'Semua Data / Tanpa Filter';
   }, [filterKabupaten, filterKecamatan, filterDesa, filterPoktan, filterKios, filterSubsektor, searchTerm]);
 
+  // Full filtered + sorted dataset for PDF export (not limited to the visible pagination page).
+  const pdfExportRows = useMemo(() => {
+    const headers = [
+      'No', 'KTP (NIK)', 'Nama Petani', 'Kabupaten', 'Kecamatan', 'Nama Penyuluh',
+      'Kode Desa', 'Kode Kios', 'Nama Kios (PPTS)', 'Gapoktan', 'Nama Poktan',
+      'Tempat Lahir', 'Tgl Lahir', 'Nama Ibu', 'Alamat', 'Subsektor',
+      'Komoditas MT1', 'Luas MT1', 'Urea MT1', 'NPK MT1', 'NPK Form MT1', 'Organik MT1', 'ZA MT1',
+      'Komoditas MT2', 'Luas MT2', 'Urea MT2', 'NPK MT2', 'NPK Form MT2', 'Organik MT2', 'ZA MT2',
+      'Komoditas MT3', 'Luas MT3', 'Urea MT3', 'NPK MT3', 'NPK Form MT3', 'Organik MT3', 'ZA MT3',
+    ];
+    return [
+      headers,
+      ...sortedRecords.map((r, index) => [
+        index + 1, r.ktp, r.namaPetani, r.kabupaten, r.kecamatan, r.namaPenyuluh,
+        r.kodeDesa, r.kodeKios, resolveKiosName(r.kodeKios, r.namaKios), r.gapoktan, r.namaPoktan,
+        r.tempatLahir, r.tanggalLahir, r.namaIbuKandung, r.alamat, r.subsektor,
+        r.komoditasMT1, r.luasLahanMT1, r.pupukUreaMT1, r.pupukNpkMT1, r.pupukNpkFormulaMT1, r.pupukOrganikMT1, r.pupukZaMT1,
+        r.komoditasMT2, r.luasLahanMT2, r.pupukUreaMT2, r.pupukNpkMT2, r.pupukNpkFormulaMT2, r.pupukOrganikMT2, r.pupukZaMT2,
+        r.komoditasMT3, r.luasLahanMT3, r.pupukUreaMT3, r.pupukNpkMT3, r.pupukNpkFormulaMT3, r.pupukOrganikMT3, r.pupukZaMT3,
+      ]),
+    ];
+  }, [sortedRecords]);
+
   const handleExport = async () => {
     if (isExporting) return;
     setIsExporting(true);
@@ -385,7 +408,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
       {/* Main 34-column Table with Sorting */}
       <div className="bg-white rounded-xl border border-slate-300 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto max-h-[600px] relative">
-          <table className="w-full text-xs text-left border-collapse whitespace-nowrap">
+          <table data-export-title="Master Data Petani e-RDKK" data-export-rows={JSON.stringify(pdfExportRows)} className="w-full text-xs text-left border-collapse whitespace-nowrap">
             <thead className="bg-slate-800 text-slate-100 uppercase sticky top-0 z-20 shadow-xs">
               {/* Group Header Row */}
               <tr className="border-b border-slate-700 text-[10px] text-slate-300">

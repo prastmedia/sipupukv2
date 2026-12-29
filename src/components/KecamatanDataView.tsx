@@ -303,6 +303,20 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
     return filteredMasterRecords.slice(start, start + pageSize);
   }, [filteredMasterRecords, currentPage]);
 
+  // Export source uses the complete filtered result, not only the current pagination page.
+  const exportRows = useMemo(() => [
+    ['No', 'KTP (NIK)', 'Nama Petani', 'Kode / Desa', 'Nama Kelompok Tani (Poktan)', 'Nama Kios Pengecer (PPTS)', 'Luas Lahan (Ha)', 'Urea (Kg)', 'NPK (Kg)', 'Total (Kg)'],
+    ...filteredMasterRecords.map((r, index) => {
+      const totalLahan = (Number(r.luasLahanMT1) || 0) + (Number(r.luasLahanMT2) || 0) + (Number(r.luasLahanMT3) || 0);
+      const totalUrea = (Number(r.pupukUreaMT1) || 0) + (Number(r.pupukUreaMT2) || 0) + (Number(r.pupukUreaMT3) || 0);
+      const totalNpk = (Number(r.pupukNpkMT1) || 0) + (Number(r.pupukNpkMT2) || 0) + (Number(r.pupukNpkMT3) || 0);
+      const totalNpkFormula = (Number(r.pupukNpkFormulaMT1) || 0) + (Number(r.pupukNpkFormulaMT2) || 0) + (Number(r.pupukNpkFormulaMT3) || 0);
+      const totalOrganik = (Number(r.pupukOrganikMT1) || 0) + (Number(r.pupukOrganikMT2) || 0) + (Number(r.pupukOrganikMT3) || 0);
+      const totalZa = (Number(r.pupukZaMT1) || 0) + (Number(r.pupukZaMT2) || 0) + (Number(r.pupukZaMT3) || 0);
+      return [index + 1, r.ktp || '', r.namaPetani || '', r.kodeDesa || '-', r.namaPoktan || '-', resolveKiosName(r.kodeKios, r.namaKios), totalLahan, totalUrea, totalNpk, totalUrea + totalNpk + totalNpkFormula + totalOrganik + totalZa];
+    }),
+  ], [filteredMasterRecords]);
+
   // Distinct Desa in this Kecamatan
   const desaInKec = useMemo(() => {
     const map = new Map<string, string>();
@@ -681,7 +695,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
           {/* Table Container */}
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table className="w-full text-left text-xs border-collapse">
+            <table data-export-title={`Data Petani Kecamatan ${activeKecamatan}`} data-export-rows={JSON.stringify(exportRows)} className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">No</th>
