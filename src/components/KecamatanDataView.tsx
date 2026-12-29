@@ -158,7 +158,9 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       });
   }, [records]);
 
-  const safeKartuTaniRecords = useMemo(() => (Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [])
+  const safeKartuTaniRecords = useMemo(() => {
+    if (currentSubTab !== 'rekapitulasi') return [];
+    return (Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [])
     .filter((r) => !!r && typeof r === 'object')
     .map((r) => ({
       ...r,
@@ -171,9 +173,12 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
       za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
       organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
-    })), [kartuTaniRecords]);
+    }));
+  }, [kartuTaniRecords, currentSubTab]);
 
-  const safeIpubersRecords = useMemo(() => (Array.isArray(ipubersRecords) ? ipubersRecords : [])
+  const safeIpubersRecords = useMemo(() => {
+    if (currentSubTab !== 'rekapitulasi') return [];
+    return (Array.isArray(ipubersRecords) ? ipubersRecords : [])
     .filter((r) => !!r && typeof r === 'object')
     .map((r) => ({
       ...r,
@@ -187,7 +192,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
       za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
       organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
-    })), [ipubersRecords]);
+    }));
+  }, [ipubersRecords, currentSubTab]);
 
   // Hierarchy of all Wilayah (including registered kecamatan with 0 records)
   const hierarchy = useMemo(
