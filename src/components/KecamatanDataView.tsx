@@ -34,7 +34,6 @@ import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa, aggregateFarmers, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
-import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
 import { exportMasterDataToExcel, exportRekapWilayahToExcel } from '../utils/excelHandler';
 import {
   normalizeKabupaten,
@@ -225,46 +224,6 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   const { farmers: kecamatanFarmers, stats: kecamatanStats } = useMemo(() => {
     return aggregateFarmers(kecamatanRecords);
   }, [kecamatanRecords]);
-
-  // Count of farmers in this kecamatan whose transactions exceed allocation (7 fertilizer types + per-Kios check)
-  const overQuotaCountInKec = useMemo(() => {
-    if (
-      kecamatanFarmers.length === 0 ||
-      (!kartuTaniRecords?.length && !ipubersRecords?.length)
-    ) {
-      return 0;
-    }
-
-    const rows = computeKecamatanMonitoringData(
-      kecamatanFarmers,
-      kecamatanRecords,
-      safeKartuTaniRecords,
-      safeIpubersRecords,
-      activeKabupaten,
-      activeKecamatan
-    );
-
-    let count = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (
-        r.statusMT1 === 'MELEBIHI' ||
-        r.statusMT2 === 'MELEBIHI' ||
-        r.statusMT3 === 'MELEBIHI' ||
-        r.statusTahunan === 'MELEBIHI'
-      ) {
-        count++;
-      }
-    }
-    return count;
-  }, [
-    kecamatanFarmers,
-    kecamatanRecords,
-    safeKartuTaniRecords,
-    safeIpubersRecords,
-    activeKabupaten,
-    activeKecamatan,
-  ]);
 
   // Filtered master records for the table (short-circuits when no filters active)
   const filteredMasterRecords = useMemo(() => {
