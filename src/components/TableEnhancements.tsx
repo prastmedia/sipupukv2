@@ -116,7 +116,7 @@ function getExportRows(table: HTMLTableElement): any[][] {
   const clone = table.cloneNode(true) as HTMLTableElement;
   clone.querySelectorAll('button, .sipupuk-column-sort, [data-export-ignore]').forEach((node) => node.remove());
   clone.querySelectorAll('.sipupuk-column-hidden').forEach((node) => node.remove());
-  return XLSX.utils.sheet_to_json<any[]>(XLSX.utils.table_to_sheet(clone), { header: 1, raw: true });
+  return XLSX.utils.sheet_to_json(XLSX.utils.table_to_sheet(clone), { header: 1, raw: true }) as any[][];
 }
 
 function exportTableToExcel(table: HTMLTableElement) {
@@ -144,21 +144,23 @@ function exportTableToPdf(table: HTMLTableElement) {
   const title = table.closest<HTMLElement>('[data-export-title]')?.dataset.exportTitle
     || table.caption?.textContent?.trim()
     || 'Laporan SI-PUPUK';
+  const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
   const customRows = table.dataset.exportRows;
   let printableTable = clone.outerHTML;
   if (customRows) {
     try {
       const rows = JSON.parse(customRows) as unknown[][];
-      const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
+      const escapeHtml = (value: unknown) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
       if (Array.isArray(rows) && rows.length) {
-        const [headers, ...body] = rows;
+        const headers = rows[0] || [];
+        const body = rows.slice(1);
         printableTable = `<table><thead><tr>${headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join('')}</tr></thead><tbody>${body.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
       }
     } catch {
       // Keep the rendered table if the supplied export rows cannot be parsed.
     }
   }
-  printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${title}</title>
+  printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${safeTitle}</title>
     <style>
       @page { size: landscape; margin: 12mm; }
       body { font: 10px Arial, sans-serif; color: #172033; }
@@ -170,7 +172,7 @@ function exportTableToPdf(table: HTMLTableElement) {
       tr { break-inside: avoid; }
       thead { display: table-header-group; }
       button { display: none !important; }
-    </style></head><body><h1>${title}</h1>
+    </style></head><body><h1>${safeTitle}</h1>
     <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
     <script>window.onload = () => { window.print(); };</script></body></html>`);
   printWindow.document.close();
