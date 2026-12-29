@@ -46,12 +46,13 @@ import {
 // Sub-components
 import { DashboardOverview } from './DashboardOverview';
 import { AuditDashboard } from './AuditDashboard';
-import { ByNameByNik } from './ByNameByNik';
-import { RekapitulasiView } from './RekapitulasiView';
-import { MonitoringTransaksiPetaniView } from './MonitoringTransaksiPetaniView';
 const WilayahKerjaPPTSView = React.lazy(() => import('./WilayahKerjaPPTSView').then((module) => ({ default: module.WilayahKerjaPPTSView })));
 import type { KiosCoverageState } from '../utils/kiosCoverage';
 import type { AlokasiSKDinas } from '../utils/skDinasStorage';
+
+const ByNameByNik = React.lazy(() => import('./ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
+const RekapitulasiView = React.lazy(() => import('./RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
+const MonitoringTransaksiPetaniView = React.lazy(() => import('./MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
 
 export type KecamatanSubTab =
   | 'dashboard'
@@ -542,13 +543,15 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'by_name_nik' && (
         <div className="space-y-6">
-          <ByNameByNik
-            farmers={kecamatanFarmers}
-            selectedFarmer={selectedFarmer}
-            onSelectFarmer={onSelectFarmer}
-            kartuTaniRecords={kartuTaniRecords}
-            ipubersRecords={ipubersRecords}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat By Name By NIK...</div>}>
+            <ByNameByNik
+              farmers={kecamatanFarmers}
+              selectedFarmer={selectedFarmer}
+              onSelectFarmer={onSelectFarmer}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
+            />
+          </React.Suspense>
         </div>
       )}
 
@@ -557,15 +560,17 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'rekapitulasi' && (
         <div className="space-y-6">
-          <RekapitulasiView
-            farmers={kecamatanFarmers}
-            records={kecamatanRecords}
-            onSelectFarmer={onSelectFarmer}
-            kartuTaniRecords={safeKartuTaniRecords}
-            ipubersRecords={safeIpubersRecords}
-            initialKabupaten={activeKabupaten}
-            initialKecamatan={activeKecamatan}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Rekapitulasi Alokasi...</div>}>
+            <RekapitulasiView
+              farmers={kecamatanFarmers}
+              records={kecamatanRecords}
+              onSelectFarmer={onSelectFarmer}
+              kartuTaniRecords={safeKartuTaniRecords}
+              ipubersRecords={safeIpubersRecords}
+              initialKabupaten={activeKabupaten}
+              initialKecamatan={activeKecamatan}
+            />
+          </React.Suspense>
         </div>
       )}
 
@@ -574,14 +579,16 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'monitoring_transaksi' && (
         <div className="space-y-6">
-          <MonitoringTransaksiPetaniView
-            records={kecamatanRecords}
-            farmers={kecamatanFarmers}
-            kartuTaniRecords={kartuTaniRecords}
-            ipubersRecords={ipubersRecords}
-            selectedKabupaten={activeKabupaten}
-            selectedKecamatan={activeKecamatan}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Monitoring Transaksi...</div>}>
+            <MonitoringTransaksiPetaniView
+              records={kecamatanRecords}
+              farmers={kecamatanFarmers}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
+              selectedKabupaten={activeKabupaten}
+              selectedKecamatan={activeKecamatan}
+            />
+          </React.Suspense>
         </div>
       )}
 
