@@ -89,8 +89,8 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   };
 
   const activeFilterText = useMemo(() => {
-    return `NIK / Nama Petani: "${searchQuery || activeFarmer?.namaPetani || 'Semua'}" | Filter Anomali: ${filterAnomalyOnly ? 'Ya' : 'Tidak'} | Total Data: ${filteredList.length} Petani`;
-  }, [searchQuery, activeFarmer, filterAnomalyOnly, filteredList.length]);
+    return `NIK / Nama Petani: "${deferredSearchQuery || activeFarmer?.namaPetani || 'Semua'}" | Filter Anomali: ${filterAnomalyOnly ? 'Ya' : 'Tidak'} | Total Data: ${filteredList.length} Petani`;
+  }, [deferredSearchQuery, activeFarmer, filterAnomalyOnly, filteredList.length]);
 
   const handleExportExcel = () => {
     exportRekap1TahunToExcel(filteredList, 'Rekapitulasi_By_Name_By_NIK.xlsx', activeFilterText);
