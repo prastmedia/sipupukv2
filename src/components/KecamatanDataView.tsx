@@ -49,7 +49,7 @@ import { AuditDashboard } from './AuditDashboard';
 import { ByNameByNik } from './ByNameByNik';
 import { RekapitulasiView } from './RekapitulasiView';
 import { MonitoringTransaksiPetaniView } from './MonitoringTransaksiPetaniView';
-import { WilayahKerjaPPTSView } from './WilayahKerjaPPTSView';
+const WilayahKerjaPPTSView = React.lazy(() => import('./WilayahKerjaPPTSView').then((module) => ({ default: module.WilayahKerjaPPTSView })));
 import type { KiosCoverageState } from '../utils/kiosCoverage';
 import type { AlokasiSKDinas } from '../utils/skDinasStorage';
 
@@ -586,13 +586,15 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       )}
 
       {currentSubTab === 'wilayah_kerja_ppts' && (
-        <WilayahKerjaPPTSView
-          records={kecamatanRecords}
-          kabupaten={activeKabupaten}
-          kecamatan={activeKecamatan}
-          kiosCoverage={kiosCoverage || { version: 1, officialKiosks: [], assignments: [], migrations: [], unmappedTransactions: [], newFarmers: [] }}
-          skDinasList={skDinasList}
-        />
+        <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Wilayah Kerja PPTS...</div>}>
+          <WilayahKerjaPPTSView
+            records={kecamatanRecords}
+            kabupaten={activeKabupaten}
+            kecamatan={activeKecamatan}
+            kiosCoverage={kiosCoverage || { version: 1, officialKiosks: [], assignments: [], migrations: [], unmappedTransactions: [], newFarmers: [] }}
+            skDinasList={skDinasList}
+          />
+        </React.Suspense>
       )}
 
       {/* ============================================================ */}
