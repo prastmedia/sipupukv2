@@ -279,7 +279,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <header className="sipupuk-header sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         {/* ROW 1: Panel Informasi e-RDKK Red Banner - Memanjang ke kanan Full Layar */}
         <div className="w-full bg-[#1685E0] text-white text-xs font-semibold border-b border-[#0F70C4] shadow-2xs flex items-center gap-3 px-3 py-1.5">
           <Info className="w-4 h-4 text-blue-100 shrink-0" />
