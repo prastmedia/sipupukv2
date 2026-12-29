@@ -1726,7 +1726,7 @@ export default function App() {
       />
 
       {/* Main Content Layout with Left Offset on Desktop (Collapsible) */}
-      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-72'}`}>
+      <div className={`sipupuk-app-main-column flex-1 flex flex-col min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-72'}`}>
         {/* Sticky Header Bar */}
         <HeaderBar
           activeTab={activeTab}
