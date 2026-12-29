@@ -487,7 +487,18 @@ export function computeKecamatanMonitoringData(
     // Kunci kecamatan hanya dipakai saat perhitungan dibatasi ke satu kecamatan,
     // sama seperti kondisi filter pada pencarian bucket sebelumnya.
     const kiosBucketIndexKey = `${cleanNik}::${candidateKiosKey}::${targetKecKey ? effectiveKecKey : ''}`;
-    const existingKiosBucket = identityBucketByNikKios.get(kiosBucketIndexKey);
+    let existingKiosBucket = identityBucketByNikKios.get(kiosBucketIndexKey);
+    if (!existingKiosBucket) {
+      // Fallback untuk alias lama yang identitas kiosnya berubah dari DEFAULT_KIOS
+      // menjadi kode/nama eksplisit. Cache hasilnya agar transaksi berikutnya O(1).
+      existingKiosBucket = existingListForNik.find((b) => {
+        const matchKios = isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama);
+        if (!matchKios) return false;
+        if (targetKecKey && cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) return false;
+        return true;
+      });
+      if (existingKiosBucket) identityBucketByNikKios.set(kiosBucketIndexKey, existingKiosBucket);
+    }
 
     if (existingKiosBucket) {
       if (existingKiosBucket.kodeKios === '-' && cleanKode) {
