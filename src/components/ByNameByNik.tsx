@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
+import React, { useState, useMemo, useRef, useDeferredValue, useEffect } from 'react';
 import {
   Search,
   User,
@@ -71,6 +71,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   }, [farmers, deferredSearchQuery, filterAnomalyOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
   const visibleFarmers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredList.slice(start, start + pageSize);
