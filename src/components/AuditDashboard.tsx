@@ -17,7 +17,6 @@ import {
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { formatKg, formatHa, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
-import { getResolvedNamaDesa } from '../utils/poktanUtils';
 import { exportAuditReportToExcel } from '../utils/excelHandler';
 import { exportHtmlReportToPDF } from '../utils/pdfHandler';
 
@@ -29,37 +28,6 @@ interface AuditDashboardProps {
 }
 
 type FilterCategory = 'all_anomalies' | 'multi_poktan' | 'multi_kios' | 'duplicate_record' | 'exceeding_land';
-
-
-function getKiosAuditGroups(records: PetaniRecord[]) {
-  const groups = new Map<string, PetaniRecord[]>();
-  records.forEach((record) => {
-    const key = String(record.kodeKios || record.namaKios || 'TANPA_KIOS').trim().toLowerCase();
-    const group = groups.get(key);
-    if (group) group.push(record);
-    else groups.set(key, [record]);
-  });
-  return Array.from(groups.entries()).map(([key, kiosRecords]) => {
-    const sum = (field: keyof PetaniRecord) => kiosRecords.reduce((total, record) => total + (Number(record[field]) || 0), 0);
-    const unique = (values: string[]) => Array.from(new Set(values.map((value) => String(value || '').trim()).filter(Boolean)));
-    return {
-      key,
-      name: resolveKiosName(kiosRecords[0].kodeKios, kiosRecords[0].namaKios) || 'Kios tidak diketahui',
-      code: kiosRecords[0].kodeKios || '-',
-      records: kiosRecords,
-      poktan: unique(kiosRecords.map((record) => record.namaPoktan)),
-      desa: unique(kiosRecords.map((record) => getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan))),
-      land: Math.max(sum('luasLahanMT1'), sum('luasLahanMT2'), sum('luasLahanMT3')),
-      urea: sum('pupukUreaMT1') + sum('pupukUreaMT2') + sum('pupukUreaMT3'),
-      npk: sum('pupukNpkMT1') + sum('pupukNpkMT2') + sum('pupukNpkMT3'),
-      npkFormula: sum('pupukNpkFormulaMT1') + sum('pupukNpkFormulaMT2') + sum('pupukNpkFormulaMT3'),
-      organik: sum('pupukOrganikMT1') + sum('pupukOrganikMT2') + sum('pupukOrganikMT3'),
-      za: sum('pupukZaMT1') + sum('pupukZaMT2') + sum('pupukZaMT3'),
-      sp36: sum('pupukSp36MT1') + sum('pupukSp36MT2') + sum('pupukSp36MT3'),
-      organikCair: sum('pupukOrganikCairMT1') + sum('pupukOrganikCairMT2') + sum('pupukOrganikCairMT3'),
-    };
-  });
-}
 
 
 /**
@@ -564,47 +532,74 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Rincian per kios: kolom berdampingan untuk membandingkan alokasi */}
+                {/* Rincian Multi-Kios menggunakan format tabel Bandingkan yang ringkas */}
                 {farmer.isMultiKios ? (
                   <div className="mt-3 rounded-xl border border-slate-200 overflow-hidden">
-                    <div className="px-3 py-2 bg-sky-50 border-b border-sky-100 flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-slate-800">Perbandingan Data per Kios Pengecer</h4>
-                      <span className="text-[10px] font-semibold text-sky-700">{farmer.kiosList.length} kios terkait</span>
+                    <div className="px-3 py-2 bg-sky-50 border-b border-sky-100 flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold text-slate-800">Rincian Data Multi-Kios</h4>
+                      <span className="text-[10px] font-semibold text-sky-700">{farmer.kiosList.length} kios · {farmer.records.length} baris data</span>
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[760px] text-[11px] border-collapse">
-                        <thead className="bg-slate-100 text-slate-700">
+                    <div className="max-h-[340px] overflow-auto">
+                      <table className="w-full min-w-[900px] text-[10px] text-left border-collapse">
+                        <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200 sticky top-0 z-10">
                           <tr>
-                            <th className="p-2.5 text-left font-bold border-r border-slate-200 w-36">Rincian</th>
-                            {kiosAuditGroups.map((kios) => (
-                              <th key={kios.key} className="p-2.5 text-left font-bold border-r border-slate-200 min-w-[210px] bg-sky-100">
-                                <div className="text-slate-900">{kios.name}</div>
-                                <div className="text-[10px] font-medium text-slate-500">{kios.code}</div>
-                              </th>
-                            ))}
+                            <th className="px-2 py-2 bg-slate-100 whitespace-nowrap">#</th>
+                            <th className="px-2 py-2 bg-slate-100">Poktan</th>
+                            <th className="px-2 py-2 bg-slate-100">Kios Pengecer</th>
+                            <th className="px-2 py-2 bg-slate-100">Desa</th>
+                            <th className="px-2 py-2 bg-slate-100 text-center">MT1</th>
+                            <th className="px-2 py-2 bg-slate-100 text-center">MT2</th>
+                            <th className="px-2 py-2 bg-slate-100 text-center">MT3</th>
+                            <th className="px-2 py-2 bg-slate-100 text-right">Urea</th>
+                            <th className="px-2 py-2 bg-slate-100 text-right">NPK</th>
+                            <th className="px-2 py-2 bg-slate-100 text-right font-black">Total</th>
+                            <th className="px-2 py-2 bg-slate-100 text-center">Status</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {([
-                            ['Poktan', (k: ReturnType<typeof getKiosAuditGroups>[number]) => k.poktan.join(', ') || '-'],
-                            ['Desa', (k: ReturnType<typeof getKiosAuditGroups>[number]) => k.desa.join(', ') || '-'],
-                            ['Luas Lahan (Ha)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatHa(k.land)],
-                            ['Urea (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.urea)],
-                            ['NPK (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.npk)],
-                            ['NPK Formula (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.npkFormula)],
-                            ['Organik (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.organik)],
-                            ['ZA (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.za)],
-                            ['SP-36 (Kg)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.sp36)],
-                            ['Organik Cair (L)', (k: ReturnType<typeof getKiosAuditGroups>[number]) => formatKg(k.organikCair)],
-                            ['Jumlah Baris', (k: ReturnType<typeof getKiosAuditGroups>[number]) => String(k.records.length)],
-                          ] as Array<[string, (k: ReturnType<typeof getKiosAuditGroups>[number]) => string]>).map(([label, value]) => (
-                            <tr key={label}>
-                              <th className="p-2.5 text-left font-semibold text-slate-600 bg-slate-50 border-r border-slate-200">{label}</th>
-                              {getKiosAuditGroups(farmer.records).map((kios) => (
-                                <td key={kios.key} className="p-2.5 text-slate-800 border-r border-slate-100 align-top">{value(kios)}</td>
-                              ))}
-                            </tr>
-                          ))}
+                          {farmer.records.map((r, idx) => {
+                            const totalUreaRow =
+                              Number(r.pupukUreaMT1 || 0) +
+                              Number(r.pupukUreaMT2 || 0) +
+                              Number(r.pupukUreaMT3 || 0);
+                            const totalNpkRow =
+                              Number(r.pupukNpkMT1 || 0) +
+                              Number(r.pupukNpkMT2 || 0) +
+                              Number(r.pupukNpkMT3 || 0);
+                            const grandTotalRow =
+                              totalUreaRow +
+                              totalNpkRow +
+                              (Number(r.pupukNpkFormulaMT1 || 0) +
+                                Number(r.pupukNpkFormulaMT2 || 0) +
+                                Number(r.pupukNpkFormulaMT3 || 0)) +
+                              (Number(r.pupukOrganikMT1 || 0) +
+                                Number(r.pupukOrganikMT2 || 0) +
+                                Number(r.pupukOrganikMT3 || 0)) +
+                              (Number(r.pupukZaMT1 || 0) +
+                                Number(r.pupukZaMT2 || 0) +
+                                Number(r.pupukZaMT3 || 0));
+
+                            return (
+                              <tr key={r.id || idx} className="hover:bg-slate-50">
+                                <td className="px-2 py-1.5 font-bold text-slate-500 whitespace-nowrap">#{idx + 1}</td>
+                                <td className="px-2 py-1.5 font-semibold text-amber-900 bg-amber-50/40">{r.namaPoktan || '-'}</td>
+                                <td className="px-2 py-1.5 bg-purple-50/40">
+                                  <div className="font-bold text-slate-800">{resolveKiosName(r.kodeKios, r.namaKios)}</div>
+                                  {r.kodeKios && <div className="text-[9px] font-mono text-purple-700">{r.kodeKios}</div>}
+                                </td>
+                                <td className="px-2 py-1.5 text-slate-600">{r.kodeDesa || '-'}</td>
+                                <td className="px-2 py-1.5 text-center whitespace-nowrap"><span className="font-semibold">{r.komoditasMT1 || '-'}</span><div className="text-[9px] text-slate-500">{r.luasLahanMT1 || 0} Ha</div></td>
+                                <td className="px-2 py-1.5 text-center whitespace-nowrap"><span className="font-semibold">{r.komoditasMT2 || '-'}</span><div className="text-[9px] text-slate-500">{r.luasLahanMT2 || 0} Ha</div></td>
+                                <td className="px-2 py-1.5 text-center whitespace-nowrap"><span className="font-semibold">{r.komoditasMT3 || '-'}</span><div className="text-[9px] text-slate-500">{r.luasLahanMT3 || 0} Ha</div></td>
+                                <td className="px-2 py-1.5 text-right font-bold text-blue-700 whitespace-nowrap">{formatKg(totalUreaRow)}</td>
+                                <td className="px-2 py-1.5 text-right font-bold text-emerald-700 whitespace-nowrap">{formatKg(totalNpkRow)}</td>
+                                <td className="px-2 py-1.5 text-right font-black text-slate-900 bg-slate-50/60 whitespace-nowrap">{formatKg(grandTotalRow)}</td>
+                                <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800">{r.statusVerifikasi || 'Perlu Tinjauan'}</span>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
