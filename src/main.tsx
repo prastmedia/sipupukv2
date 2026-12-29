@@ -11,6 +11,7 @@ import './styles/kios-coverage-refinement.css';
 import './styles/master-wilayah-refinement.css';
 import './styles/monitoring-audit-login-refinement.css';
 import './styles/admin-support-modules-refinement.css';
+import './styles/app-shell-consistency.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
