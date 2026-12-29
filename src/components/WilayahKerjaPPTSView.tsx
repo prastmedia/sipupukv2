@@ -54,6 +54,8 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
 }) => {
   const [basis, setBasis] = useState<Basis>('erdkk');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 25;
   const [currentSkList, setCurrentSkList] = useState<AlokasiSKDinas[]>(skDinasList);
 
   useEffect(() => {
@@ -68,6 +70,8 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
     window.addEventListener('sipupuk:sk-dinas-updated', refresh);
     return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
   }, []);
+
+  useEffect(() => { setCurrentPage(1); }, [search, basis]);
 
   const scopedRecords = useMemo(() => records.filter(row =>
     String(row.kabupaten || '').trim().toLocaleLowerCase('id-ID') === kabupaten.trim().toLocaleLowerCase('id-ID') &&
@@ -152,14 +156,30 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
     sum.petani += row.petani.size;
     return sum;
   }, { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, petani: 0 }), [filtered]);
-  const uniqueFarmerCount = useMemo(
-    () => new Set(filtered.flatMap(row => [...row.petani])).size,
-    [filtered]
-  );
+  const uniqueFarmerCount = useMemo(() => {
+    const uniqueNiks = new Set<string>();
+    for (const row of filtered) {
+      for (const nik of row.petani) uniqueNiks.add(nik);
+    }
+    return uniqueNiks.size;
+  }, [filtered]);
   const uniquePoktanCount = useMemo(
     () => new Set(filtered.map(row => [row.kodeDesa || row.desa, row.poktan].join('|'))).size,
     [filtered]
   );
+  const uniqueKiosCount = useMemo(
+    () => new Set(filtered.map(row => row.kodeKios || row.namaKios)).size,
+    [filtered]
+  );
+  const uniqueDesaCount = useMemo(
+    () => new Set(filtered.map(row => row.kodeDesa || row.desa)).size,
+    [filtered]
+  );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
 
   return (
     <div className="sipupuk-module space-y-5 sipupuk-ppts-module">
@@ -169,8 +189,8 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">PPTS / Kios</div><div className="text-xl font-black">{new Set(filtered.map(row => row.kodeKios || row.namaKios)).size.toLocaleString('id-ID')}</div></div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Desa tercakup</div><div className="text-xl font-black">{new Set(filtered.map(row => row.kodeDesa || row.desa)).size.toLocaleString('id-ID')}</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">PPTS / Kios</div><div className="text-xl font-black">{uniqueKiosCount.toLocaleString('id-ID')}</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Desa tercakup</div><div className="text-xl font-black">{uniqueDesaCount.toLocaleString('id-ID')}</div></div>
         <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Poktan tercakup</div><div className="text-xl font-black">{uniquePoktanCount.toLocaleString('id-ID')}</div></div>
         <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">Petani (NIK unik)</div><div className="text-xl font-black">{uniqueFarmerCount.toLocaleString('id-ID')}</div></div>
       </div>
@@ -203,7 +223,7 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map(row => <tr key={row.key} className="hover:bg-slate-50">
+              {paginatedRows.map(row => <tr key={row.key} className="hover:bg-slate-50">
                 <td className="px-3 py-2 font-semibold text-slate-800"><div>{row.namaKios}</div><div className="text-[10px] font-mono text-slate-400">{row.kodeKios || 'Kode tidak tersedia'}</div></td>
                 <td className="px-3 py-2">{row.desa}<div className="text-[10px] text-slate-400">{row.kodeDesa}</div></td>
                 <td className="px-3 py-2">{row.poktan}</td><td className="px-3 py-2 text-right tabular-nums">{row.petani.size.toLocaleString('id-ID')}</td>
@@ -216,6 +236,18 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
             </tfoot>}
           </table>
         </div>
+        {filtered.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-100 pt-3">
+            <span className="text-xs text-slate-500">
+              Menampilkan {((currentPage - 1) * pageSize + 1).toLocaleString('id-ID')}–{Math.min(currentPage * pageSize, filtered.length).toLocaleString('id-ID')} dari {filtered.length.toLocaleString('id-ID')} baris. Seluruh data tetap dihitung pada ringkasan.
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button>
+              <span className="text-xs font-bold text-slate-600">Halaman {currentPage} / {totalPages}</span>
+              <button type="button" disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-40">Berikutnya</button>
+            </div>
+          </div>
+        )}
         <p className="text-[11px] text-slate-500 flex items-start gap-2"><PackageCheck className="w-4 h-4 shrink-0" /> Angka e-RDKK menjumlahkan alokasi MT1 + MT2 + MT3. Angka SK Dinas dibagi proporsional per jenis pupuk menggunakan rasio SK Dinas terhadap total e-RDKK di kecamatan; sumber e-RDKK tidak diubah.</p>
       </section>
     </div>
