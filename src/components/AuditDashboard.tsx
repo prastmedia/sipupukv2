@@ -105,12 +105,12 @@ function getMultiKiosAuditFarmers(farmers: FarmerAggregated[]): FarmerAggregated
 
 function getMultiKiosAuditCount(farmers: FarmerAggregated[]): number {
   const normalize = (value?: string) =>
-    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const groupKeys = new Set<string>();
   farmers.forEach((farmer) => {
     if (!farmer.isMultiKios) return;
     const firstRecord = farmer.records[0];
-    const nik = (farmer.ktp || '').replace(/\\s+/g, '').trim();
+    const nik = (farmer.ktp || '').replace(/\s+/g, '').trim();
     const kabupaten = normalize(firstRecord?.kabupaten || farmer.kabupatenList[0]);
     const kecamatan = normalize(firstRecord?.kecamatan || farmer.kecamatanList[0]);
     groupKeys.add([nik, kabupaten, kecamatan].join('::'));
