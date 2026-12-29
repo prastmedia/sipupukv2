@@ -485,7 +485,6 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
       ) : (
         <div className="space-y-3">
           {paginatedFarmers.map((farmer) => {
-            const kiosAuditGroups = farmer.isMultiKios ? getKiosAuditGroups(farmer.records) : [];
             return (
             <div
               key={getFarmerAllocationKey(farmer)}
