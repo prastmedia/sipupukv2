@@ -1034,7 +1034,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         metrics.status === 'BELUM_TEBUS' ? 'BELUM TEBUS' : metrics.status,
       ];
     }),
-  ], [sortedRows, selectedMT, selectedBulan]);
+  ], [sortedRows, selectedMT, selectedBulan, getActiveRowMetrics]);
 
 
   // Pagination & Sorting for Poktan Summary Table
