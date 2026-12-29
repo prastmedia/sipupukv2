@@ -35,7 +35,9 @@ function getKiosAuditGroups(records: PetaniRecord[]) {
   const groups = new Map<string, PetaniRecord[]>();
   records.forEach((record) => {
     const key = String(record.kodeKios || record.namaKios || 'TANPA_KIOS').trim().toLowerCase();
-    groups.set(key, [...(groups.get(key) || []), record]);
+    const group = groups.get(key);
+    if (group) group.push(record);
+    else groups.set(key, [record]);
   });
   return Array.from(groups.entries()).map(([key, kiosRecords]) => {
     const sum = (field: keyof PetaniRecord) => kiosRecords.reduce((total, record) => total + (Number(record[field]) || 0), 0);
@@ -76,7 +78,9 @@ function getMultiKiosAuditFarmers(farmers: FarmerAggregated[]): FarmerAggregated
     const kabupaten = normalize(firstRecord?.kabupaten || farmer.kabupatenList[0]);
     const kecamatan = normalize(firstRecord?.kecamatan || farmer.kecamatanList[0]);
     const key = [nik, kabupaten, kecamatan].join('::');
-    groups.set(key, [...(groups.get(key) || []), farmer]);
+    const group = groups.get(key);
+    if (group) group.push(farmer);
+    else groups.set(key, [farmer]);
   });
 
   const numericFields: Array<keyof FarmerAggregated> = [
@@ -139,7 +143,9 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<FilterCategory>('all_anomalies');
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [inspectingFarmer, setInspectingFarmer] = useState<FarmerAggregated | null>(null);
+  const pageSize = 30;
 
   // Categorized counts
   const multiPoktanList = useMemo(() => farmers.filter((f) => f.isMultiPoktan), [farmers]);
@@ -185,6 +191,15 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
     duplicateList,
     exceedingLandList,
   ]);
+
+  // Render only a small page of audit cards at a time to avoid mounting hundreds
+  // of detailed comparison tables in the DOM on the initial module open.
+  const totalPages = Math.max(1, Math.ceil(displayedFarmers.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedFarmers = useMemo(
+    () => displayedFarmers.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize),
+    [displayedFarmers, safeCurrentPage]
+  );
 
   const activeFilterText = useMemo(() => {
     let catLabel = 'Semua Anomali NIK';
@@ -352,7 +367,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         {/* Category Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
-            onClick={() => setSelectedCategory('all_anomalies')}
+            onClick={() => { setSelectedCategory('all_anomalies'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               selectedCategory === 'all_anomalies'
                 ? 'bg-rose-700 text-white shadow-xs'
@@ -370,7 +385,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           </button>
 
           <button
-            onClick={() => setSelectedCategory('multi_poktan')}
+            onClick={() => { setSelectedCategory('multi_poktan'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               selectedCategory === 'multi_poktan'
                 ? 'bg-amber-600 text-white shadow-xs'
@@ -389,7 +404,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           </button>
 
           <button
-            onClick={() => setSelectedCategory('multi_kios')}
+            onClick={() => { setSelectedCategory('multi_kios'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               selectedCategory === 'multi_kios'
                 ? 'bg-purple-600 text-white shadow-xs'
@@ -408,7 +423,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           </button>
 
           <button
-            onClick={() => setSelectedCategory('duplicate_record')}
+            onClick={() => { setSelectedCategory('duplicate_record'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               selectedCategory === 'duplicate_record'
                 ? 'bg-rose-600 text-white shadow-xs'
@@ -427,7 +442,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           </button>
 
           <button
-            onClick={() => setSelectedCategory('exceeding_land')}
+            onClick={() => { setSelectedCategory('exceeding_land'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
               selectedCategory === 'exceeding_land'
                 ? 'bg-orange-600 text-white shadow-xs'
@@ -452,13 +467,13 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
             placeholder="Cari berdasarkan NIK 16 digit, Nama Petani, Nama Poktan, atau Kios Pengecer..."
             className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition"
           />
           {searchTerm && (
             <button
-              onClick={() => setSearchTerm('')}
+              onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               Reset
@@ -482,7 +497,9 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          {displayedFarmers.map((farmer) => (
+          {paginatedFarmers.map((farmer) => {
+            const kiosAuditGroups = farmer.isMultiKios ? getKiosAuditGroups(farmer.records) : [];
+            return (
             <div
               key={getFarmerAllocationKey(farmer)}
               className="bg-white rounded-xl border border-rose-100 shadow-xs hover:shadow-sm transition overflow-hidden"
@@ -559,7 +576,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                         <thead className="bg-slate-100 text-slate-700">
                           <tr>
                             <th className="p-2.5 text-left font-bold border-r border-slate-200 w-36">Rincian</th>
-                            {getKiosAuditGroups(farmer.records).map((kios) => (
+                            {kiosAuditGroups.map((kios) => (
                               <th key={kios.key} className="p-2.5 text-left font-bold border-r border-slate-200 min-w-[210px] bg-sky-100">
                                 <div className="text-slate-900">{kios.name}</div>
                                 <div className="text-[10px] font-medium text-slate-500">{kios.code}</div>
@@ -621,8 +638,20 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                 </div>
               </div>
             </div>
-          ))}
+          ); })}
         </div>
+        {totalPages > 1 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <p className="text-xs text-slate-600">
+              Menampilkan {((safeCurrentPage - 1) * pageSize) + 1}–{Math.min(safeCurrentPage * pageSize, displayedFarmers.length)} dari {displayedFarmers.length.toLocaleString('id-ID')} NIK
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={safeCurrentPage === 1} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">Sebelumnya</button>
+              <span className="text-xs font-semibold text-slate-600">Halaman {safeCurrentPage} / {totalPages}</span>
+              <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={safeCurrentPage === totalPages} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">Berikutnya</button>
+            </div>
+          </div>
+        )}
       )}
 
       {/* Comparison Inspection Modal with Sticky Table Header */}
