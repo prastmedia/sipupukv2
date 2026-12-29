@@ -126,7 +126,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
     connCheck.compressionStats?.savedPercent || compressionStats?.savedPercent || 89;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in overflow-y-auto">
+    <div className="sipupuk-modal-shell fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 my-auto">
         {/* Top Gradient Header */}
         <div
