@@ -294,7 +294,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}
-        <div className="px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
+        <div className="sipupuk-header-row px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
           {/* Group Kiri: Toggle Sidebar (Desktop & Mobile) + Cut Off + Wilayah Kerja Aktif */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <button
