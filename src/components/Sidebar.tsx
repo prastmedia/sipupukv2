@@ -163,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-all duration-300 lg:z-40 ${
+        className={`sipupuk-sidebar fixed top-0 bottom-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-2xl transition-all duration-300 lg:z-40 ${
           isCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'
         } ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'

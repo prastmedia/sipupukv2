@@ -279,7 +279,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <header className="sipupuk-header sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         {/* ROW 1: Panel Informasi e-RDKK Red Banner - Memanjang ke kanan Full Layar */}
         <div className="w-full bg-[#1685E0] text-white text-xs font-semibold border-b border-[#0F70C4] shadow-2xs flex items-center gap-3 px-3 py-1.5">
           <Info className="w-4 h-4 text-blue-100 shrink-0" />
@@ -294,7 +294,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         {/* ROW 2: Baris Informasi Ringkas (Cut Off, Wilayah Kerja Aktif, Update Data Tersedia, Login & Keluar) */}
-        <div className="px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
+        <div className="sipupuk-header-row px-3 sm:px-4 py-1.5 flex items-center justify-between flex-wrap gap-2">
           {/* Group Kiri: Toggle Sidebar (Desktop & Mobile) + Cut Off + Wilayah Kerja Aktif */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <button
