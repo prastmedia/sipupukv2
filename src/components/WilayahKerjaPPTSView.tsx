@@ -176,6 +176,7 @@ export const WilayahKerjaPPTSView: React.FC<Props> = ({
     [filtered]
   );
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
   const paginatedRows = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filtered.slice(start, start + pageSize);
