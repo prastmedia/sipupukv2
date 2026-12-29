@@ -34,7 +34,6 @@ import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa, aggregateFarmers, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
-import { computeKecamatanMonitoringData } from '../utils/monitoringCalculations';
 import { exportMasterDataToExcel, exportRekapWilayahToExcel } from '../utils/excelHandler';
 import {
   normalizeKabupaten,
@@ -46,12 +45,13 @@ import {
 // Sub-components
 import { DashboardOverview } from './DashboardOverview';
 import { AuditDashboard } from './AuditDashboard';
-import { ByNameByNik } from './ByNameByNik';
-import { RekapitulasiView } from './RekapitulasiView';
-import { MonitoringTransaksiPetaniView } from './MonitoringTransaksiPetaniView';
-import { WilayahKerjaPPTSView } from './WilayahKerjaPPTSView';
+const WilayahKerjaPPTSView = React.lazy(() => import('./WilayahKerjaPPTSView').then((module) => ({ default: module.WilayahKerjaPPTSView })));
 import type { KiosCoverageState } from '../utils/kiosCoverage';
 import type { AlokasiSKDinas } from '../utils/skDinasStorage';
+
+const ByNameByNik = React.lazy(() => import('./ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
+const RekapitulasiView = React.lazy(() => import('./RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
+const MonitoringTransaksiPetaniView = React.lazy(() => import('./MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
 
 export type KecamatanSubTab =
   | 'dashboard'
@@ -158,7 +158,9 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       });
   }, [records]);
 
-  const safeKartuTaniRecords = useMemo(() => (Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [])
+  const safeKartuTaniRecords = useMemo(() => {
+    if (currentSubTab !== 'rekapitulasi') return [];
+    return (Array.isArray(kartuTaniRecords) ? kartuTaniRecords : [])
     .filter((r) => !!r && typeof r === 'object')
     .map((r) => ({
       ...r,
@@ -171,9 +173,12 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
       za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
       organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
-    })), [kartuTaniRecords]);
+    }));
+  }, [kartuTaniRecords, currentSubTab]);
 
-  const safeIpubersRecords = useMemo(() => (Array.isArray(ipubersRecords) ? ipubersRecords : [])
+  const safeIpubersRecords = useMemo(() => {
+    if (currentSubTab !== 'rekapitulasi') return [];
+    return (Array.isArray(ipubersRecords) ? ipubersRecords : [])
     .filter((r) => !!r && typeof r === 'object')
     .map((r) => ({
       ...r,
@@ -187,7 +192,8 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       urea: Number(r.urea) || 0, npk: Number(r.npk) || 0, sp36: Number(r.sp36) || 0,
       za: Number(r.za) || 0, npkFormula: Number(r.npkFormula) || 0,
       organik: Number(r.organik) || 0, organikCair: Number(r.organikCair) || 0,
-    })), [ipubersRecords]);
+    }));
+  }, [ipubersRecords, currentSubTab]);
 
   // Hierarchy of all Wilayah (including registered kecamatan with 0 records)
   const hierarchy = useMemo(
@@ -224,46 +230,6 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   const { farmers: kecamatanFarmers, stats: kecamatanStats } = useMemo(() => {
     return aggregateFarmers(kecamatanRecords);
   }, [kecamatanRecords]);
-
-  // Count of farmers in this kecamatan whose transactions exceed allocation (7 fertilizer types + per-Kios check)
-  const overQuotaCountInKec = useMemo(() => {
-    if (
-      kecamatanFarmers.length === 0 ||
-      (!kartuTaniRecords?.length && !ipubersRecords?.length)
-    ) {
-      return 0;
-    }
-
-    const rows = computeKecamatanMonitoringData(
-      kecamatanFarmers,
-      kecamatanRecords,
-      safeKartuTaniRecords,
-      safeIpubersRecords,
-      activeKabupaten,
-      activeKecamatan
-    );
-
-    let count = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (
-        r.statusMT1 === 'MELEBIHI' ||
-        r.statusMT2 === 'MELEBIHI' ||
-        r.statusMT3 === 'MELEBIHI' ||
-        r.statusTahunan === 'MELEBIHI'
-      ) {
-        count++;
-      }
-    }
-    return count;
-  }, [
-    kecamatanFarmers,
-    kecamatanRecords,
-    safeKartuTaniRecords,
-    safeIpubersRecords,
-    activeKabupaten,
-    activeKecamatan,
-  ]);
 
   // Filtered master records for the table (short-circuits when no filters active)
   const filteredMasterRecords = useMemo(() => {
@@ -542,13 +508,15 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'by_name_nik' && (
         <div className="space-y-6">
-          <ByNameByNik
-            farmers={kecamatanFarmers}
-            selectedFarmer={selectedFarmer}
-            onSelectFarmer={onSelectFarmer}
-            kartuTaniRecords={kartuTaniRecords}
-            ipubersRecords={ipubersRecords}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat By Name By NIK...</div>}>
+            <ByNameByNik
+              farmers={kecamatanFarmers}
+              selectedFarmer={selectedFarmer}
+              onSelectFarmer={onSelectFarmer}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
+            />
+          </React.Suspense>
         </div>
       )}
 
@@ -557,15 +525,17 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'rekapitulasi' && (
         <div className="space-y-6">
-          <RekapitulasiView
-            farmers={kecamatanFarmers}
-            records={kecamatanRecords}
-            onSelectFarmer={onSelectFarmer}
-            kartuTaniRecords={safeKartuTaniRecords}
-            ipubersRecords={safeIpubersRecords}
-            initialKabupaten={activeKabupaten}
-            initialKecamatan={activeKecamatan}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Rekapitulasi Alokasi...</div>}>
+            <RekapitulasiView
+              farmers={kecamatanFarmers}
+              records={kecamatanRecords}
+              onSelectFarmer={onSelectFarmer}
+              kartuTaniRecords={safeKartuTaniRecords}
+              ipubersRecords={safeIpubersRecords}
+              initialKabupaten={activeKabupaten}
+              initialKecamatan={activeKecamatan}
+            />
+          </React.Suspense>
         </div>
       )}
 
@@ -574,25 +544,29 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'monitoring_transaksi' && (
         <div className="space-y-6">
-          <MonitoringTransaksiPetaniView
-            records={kecamatanRecords}
-            farmers={kecamatanFarmers}
-            kartuTaniRecords={kartuTaniRecords}
-            ipubersRecords={ipubersRecords}
-            selectedKabupaten={activeKabupaten}
-            selectedKecamatan={activeKecamatan}
-          />
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Monitoring Transaksi...</div>}>
+            <MonitoringTransaksiPetaniView
+              records={kecamatanRecords}
+              farmers={kecamatanFarmers}
+              kartuTaniRecords={kartuTaniRecords}
+              ipubersRecords={ipubersRecords}
+              selectedKabupaten={activeKabupaten}
+              selectedKecamatan={activeKecamatan}
+            />
+          </React.Suspense>
         </div>
       )}
 
       {currentSubTab === 'wilayah_kerja_ppts' && (
-        <WilayahKerjaPPTSView
-          records={kecamatanRecords}
-          kabupaten={activeKabupaten}
-          kecamatan={activeKecamatan}
-          kiosCoverage={kiosCoverage || { version: 1, officialKiosks: [], assignments: [], migrations: [], unmappedTransactions: [], newFarmers: [] }}
-          skDinasList={skDinasList}
-        />
+        <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Wilayah Kerja PPTS...</div>}>
+          <WilayahKerjaPPTSView
+            records={kecamatanRecords}
+            kabupaten={activeKabupaten}
+            kecamatan={activeKecamatan}
+            kiosCoverage={kiosCoverage || { version: 1, officialKiosks: [], assignments: [], migrations: [], unmappedTransactions: [], newFarmers: [] }}
+            skDinasList={skDinasList}
+          />
+        </React.Suspense>
       )}
 
       {/* ============================================================ */}

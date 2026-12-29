@@ -425,6 +425,10 @@ export function computeKecamatanMonitoringData(
   const identityMap = new Map<string, CompositeIdentityBucket>();
   // Index of buckets per NIK so we can detect Multi-Kios per NIK and match transactions accurately
   const bucketsByNik = new Map<string, CompositeIdentityBucket[]>();
+  // Direct index for (NIK + canonical Kios identity + optional Kecamatan).
+  // This preserves the isSameKios matching semantics while avoiding a linear
+  // scan of every existing Kios bucket for each transaction.
+  const identityBucketByNikKios = new Map<string, CompositeIdentityBucket>();
   // Known Kios keys in this Kecamatan
   const kecKiosKeys = new Set<string>();
 
@@ -478,16 +482,23 @@ export function computeKecamatanMonitoringData(
       effectiveKec
     );
 
-    // 1. Cek apakah sudah ada bucket untuk pasangan (NIK + PPTS/Pengecer ini)
-    // Semua Poktan untuk NIK ini pada PPTS yang sama HARUS digabung ke bucket yang sama!
-    const existingKiosBucket = existingListForNik.find((b) => {
-      const matchKios = isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama);
-      if (!matchKios) return false;
-      if (targetKecKey && cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) {
-        return false;
-      }
-      return true;
-    });
+    // 1. Cek bucket berdasarkan identitas kios kanonis. getKiosIdentityKey
+    // menggunakan aturan normalisasi nama/kode yang sama dengan isSameKios.
+    // Kunci kecamatan hanya dipakai saat perhitungan dibatasi ke satu kecamatan,
+    // sama seperti kondisi filter pada pencarian bucket sebelumnya.
+    const kiosBucketIndexKey = `${cleanNik}::${candidateKiosKey}::${targetKecKey ? effectiveKecKey : ''}`;
+    let existingKiosBucket = identityBucketByNikKios.get(kiosBucketIndexKey);
+    if (!existingKiosBucket) {
+      // Fallback untuk alias lama yang identitas kiosnya berubah dari DEFAULT_KIOS
+      // menjadi kode/nama eksplisit. Cache hasilnya agar transaksi berikutnya O(1).
+      existingKiosBucket = existingListForNik.find((b) => {
+        const matchKios = isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama);
+        if (!matchKios) return false;
+        if (targetKecKey && cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) return false;
+        return true;
+      });
+      if (existingKiosBucket) identityBucketByNikKios.set(kiosBucketIndexKey, existingKiosBucket);
+    }
 
     if (existingKiosBucket) {
       if (existingKiosBucket.kodeKios === '-' && cleanKode) {
@@ -559,6 +570,7 @@ export function computeKecamatanMonitoringData(
     if (meta.gapoktan && meta.gapoktan !== '-') newBucket.gapoktanSet.add(meta.gapoktan.trim());
 
     identityMap.set(directRowKey, newBucket);
+    identityBucketByNikKios.set(kiosBucketIndexKey, newBucket);
     if (existingListForNik.length === 0) {
       bucketsByNik.set(cleanNik, [newBucket]);
     } else {

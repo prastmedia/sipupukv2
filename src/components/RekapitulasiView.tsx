@@ -236,7 +236,22 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [searchPoktan, setSearchPoktan] = useState('');
   const [searchKios, setSearchKios] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [currentPoktanPage, setCurrentPoktanPage] = useState(1);
+  const [currentKiosPage, setCurrentKiosPage] = useState(1);
   const itemsPerPage = 12;
+  const skModalErdkkStats = useMemo(() => {
+    if (!isSkModalOpen) {
+      return {
+        totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0,
+        totalZa: 0, totalSp36: 0, totalOrganikCair: 0, grandTotalPupuk: 0,
+      };
+    }
+    const stats = getSkStatsFor(filterKabupaten, skModalKecamatan);
+    return {
+      ...stats,
+      grandTotalPupuk: Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0),
+    };
+  }, [isSkModalOpen, safeRecords, filterKabupaten, skModalKecamatan]);
 
   // Unique options for Kabupaten & Kecamatan filters
   const kabupatenOptions = useMemo(() => {
@@ -321,17 +336,31 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     const start = (currentPage - 1) * itemsPerPage;
     return filteredFarmers.slice(start, start + itemsPerPage);
   }, [filteredFarmers, currentPage]);
-  const filteredFarmersPdfRows = useMemo(() => [
-    ['NIK', 'Nama Petani', 'Kelompok Tani', 'Kios Pengecer', 'Komoditas', 'Luas (Ha)', 'Urea', 'NPK', 'SP-36', 'ZA', 'Organik', 'Organik Cair', 'NPK Khusus', 'Grand Total'],
+  const recordsByFarmerKey = useMemo(() => {
+    const grouped = new Map<string, PetaniRecord[]>();
+    if (activeSubTab !== 'per_petani') return grouped;
+    for (const record of activeRecords) {
+      const key = getFarmerAllocationKey(record);
+      const rows = grouped.get(key);
+      if (rows) rows.push(record);
+      else grouped.set(key, [record]);
+    }
+    return grouped;
+  }, [activeSubTab, activeRecords]);
+
+  const filteredFarmersPdfRows = useMemo(() => {
+    const header = ['NIK', 'Nama Petani', 'Kelompok Tani', 'Kios Pengecer', 'Komoditas', 'Luas (Ha)', 'Urea', 'NPK', 'SP-36', 'ZA', 'Organik', 'Organik Cair', 'NPK Khusus', 'Grand Total'];
+    if (activeSubTab !== 'per_petani') return [header];
+    return [
+    header,
     ...filteredFarmers.map((farmer) => {
-      const skAllocation = getSkAllocationForRows(
-        activeRecords.filter((record) => getFarmerAllocationKey(record) === getFarmerAllocationKey(farmer))
-      ).annual;
       const allocation = recapSource === 'erdkk' ? {
         urea: farmer.totalUrea1Tahun, npk: farmer.totalNpk1Tahun, sp36: farmer.totalSp361Tahun || 0,
         za: farmer.totalZa1Tahun, organik: farmer.totalOrganik1Tahun, organikCair: farmer.totalOrganikCair1Tahun || 0,
         npkFormula: farmer.totalNpkFormula1Tahun, total: farmer.grandTotalPupuk1Tahun,
-      } : skAllocation;
+      } : getSkAllocationForRows(
+        recordsByFarmerKey.get(getFarmerAllocationKey(farmer)) || []
+      ).annual;
       return [
         farmer.ktp, farmer.namaPetani, farmer.poktanList.join(', '),
         farmer.kiosList.map((k) => resolveKiosName(k.kode, k.nama)).join(', '),
@@ -341,11 +370,17 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         formatKg(allocation.npkFormula), formatKg(allocation.total),
       ];
     }),
-  ], [filteredFarmers, activeRecords, recapSource]);
+    ];
+  }, [activeSubTab, filteredFarmers, recordsByFarmerKey, recapSource]);
+  const filteredFarmersPdfRowsJson = useMemo(() => JSON.stringify(filteredFarmersPdfRows), [filteredFarmersPdfRows]);
 
 
   // Aggregate by Musim Tanam (All 7 Fertilizers)
   const mtSummary = useMemo(() => {
+    if (activeSubTab !== 'per_musim_tanam') {
+      const empty = { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, total: 0, luas: 0 };
+      return { mt1: { ...empty }, mt2: { ...empty }, mt3: { ...empty }, grand: { ...empty } };
+    }
     let u1 = 0, n1 = 0, nf1 = 0, o1 = 0, z1 = 0, sp1 = 0, oc1 = 0, l1 = 0;
     let u2 = 0, n2 = 0, nf2 = 0, o2 = 0, z2 = 0, sp2 = 0, oc2 = 0, l2 = 0;
     let u3 = 0, n3 = 0, nf3 = 0, o3 = 0, z3 = 0, sp3 = 0, oc3 = 0, l3 = 0;
@@ -399,14 +434,17 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         luas: l1 + l2 + l3,
       },
     };
-  }, [activeRecords]);
+  }, [activeSubTab, activeRecords]);
 
   const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
 
   const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : skMtDistribution;
 
   // Aggregate by Commodity
-  const commodityList = useMemo(() => aggregateCommodities(activeRecords), [activeRecords]);
+  const commodityList = useMemo(
+    () => activeSubTab === 'per_komoditas' ? aggregateCommodities(activeRecords) : [],
+    [activeSubTab, activeRecords]
+  );
 
   // View Modes for Poktan and Kios tables
   const [poktanViewMode, setPoktanViewMode] = useState<'all' | 'alokasi' | 'tebus' | 'sisa'>('all');
@@ -414,6 +452,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   // Master monitoring data aggregated across all e-RDKK safeRecords and transaction safeRecords (Kartu Tani + i-Pubers)
   const monitoringData = useMemo(() => {
+    // Perhitungan rekonsiliasi transaksi hanya dibutuhkan pada sub-tab Poktan/Kios.
+    // Sub-tab wilayah, petani, musim tanam, dan komoditas tetap memakai sumber
+    // agregatnya sendiri sehingga tidak perlu menunggu kalkulasi transaksi penuh.
+    if (activeSubTab !== 'per_poktan' && activeSubTab !== 'per_kios') return [];
+
     // Rekap alokasi harus tetap dapat dibuka meskipun ada satu baris transaksi lama
     // yang tidak lengkap. Isolasi kegagalan kalkulasi monitoring agar tab alokasi
     // (wilayah, petani, musim tanam, dan komoditas) tetap dapat dirender.
@@ -430,7 +473,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
       return [];
     }
-  }, [safeFarmers, activeRecords, safeKartuTaniRecords, safeIpubersRecords, filterKabupaten, filterKecamatan]);
+  }, [activeSubTab, safeFarmers, activeRecords, safeKartuTaniRecords, safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
   const kiosSummary = useMemo(() => {
@@ -680,6 +723,29 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         Array.from(k.desa || []).some((d) => String(d ?? '').toLowerCase().includes(q))
     );
   }, [kiosSummary, searchKios]);
+
+  const totalPoktanPages = Math.max(1, Math.ceil(filteredPoktanList.length / itemsPerPage));
+  const paginatedPoktanList = useMemo(() => {
+    const start = (currentPoktanPage - 1) * itemsPerPage;
+    return filteredPoktanList.slice(start, start + itemsPerPage);
+  }, [filteredPoktanList, currentPoktanPage, itemsPerPage]);
+
+  const totalKiosPages = Math.max(1, Math.ceil(filteredKiosList.length / itemsPerPage));
+  const paginatedKiosList = useMemo(() => {
+    const start = (currentKiosPage - 1) * itemsPerPage;
+    return filteredKiosList.slice(start, start + itemsPerPage);
+  }, [filteredKiosList, currentKiosPage, itemsPerPage]);
+  useEffect(() => {
+    if (currentPoktanPage > totalPoktanPages) setCurrentPoktanPage(totalPoktanPages);
+    if (currentKiosPage > totalKiosPages) setCurrentKiosPage(totalKiosPages);
+    if (currentPage > Math.max(1, totalPages)) setCurrentPage(Math.max(1, totalPages));
+  }, [currentPoktanPage, currentKiosPage, currentPage, totalPoktanPages, totalKiosPages, totalPages]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setCurrentPoktanPage(1);
+    setCurrentKiosPage(1);
+  }, [searchTerm, searchPoktan, searchKios, filterKabupaten, filterKecamatan]);
 
   const activeFilterText = useMemo(() => {
     return [
@@ -1343,7 +1409,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </div>
 
           <div className="max-h-[65vh] overflow-y-auto border border-slate-200 rounded-xl shadow-xs">
-            <table data-export-title="Rekapitulasi Alokasi per Petani" data-export-rows={JSON.stringify(filteredFarmersPdfRows)} className="w-full text-xs text-left border-collapse">
+            <table data-export-title="Rekapitulasi Alokasi per Petani" data-export-rows={filteredFarmersPdfRowsJson} className="w-full text-xs text-left border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200 sticky top-0 z-20 shadow-xs text-[10px]">
                 <tr>
                   <th className="p-2.5 bg-slate-100">No KTP (NIK)</th>
@@ -1365,12 +1431,13 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {paginatedFarmers.map((f) => {
-                  const skAllocation = getSkAllocationForRows(activeRecords.filter((r) => getFarmerAllocationKey(r) === getFarmerAllocationKey(f))).annual;
                   const displayAllocation = recapSource === 'erdkk' ? {
                     urea: f.totalUrea1Tahun, npk: f.totalNpk1Tahun, sp36: f.totalSp361Tahun || 0,
                     za: f.totalZa1Tahun, organik: f.totalOrganik1Tahun, organikCair: f.totalOrganikCair1Tahun || 0,
                     npkFormula: f.totalNpkFormula1Tahun, total: f.grandTotalPupuk1Tahun,
-                  } : skAllocation;
+                  } : getSkAllocationForRows(
+                    recordsByFarmerKey.get(getFarmerAllocationKey(f)) || []
+                  ).annual;
                   return (
                   <tr key={getFarmerAllocationKey(f)} className="hover:bg-slate-50">
                     <td className="p-2.5 font-mono font-medium text-slate-700">{f.ktp}</td>
@@ -1772,14 +1839,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 )}
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredPoktanList.map((p, idx) => {
+                {paginatedPoktanList.map((p, idx) => {
                   const displayAllocation = recapSource === 'erdkk' ? p.alokasi : scaleBreakdownForScope(p.alokasi, p.namaKabupaten, p.namaKecamatan);
                   const penyerapan = p.alokasi.total > 0 ? (p.tebus.total / p.alokasi.total) * 100 : 0;
                   return (
                     <React.Fragment key={idx}>
                       {poktanViewMode === 'all' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentPoktanPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5">
                             <div className="font-extrabold text-slate-900">{p.namaPoktan}</div>
                             <div className="text-[10px] text-slate-500 font-semibold mt-0.5">
@@ -1812,7 +1879,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {poktanViewMode === 'alokasi' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentPoktanPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-bold text-slate-900">{p.namaPoktan}</td>
                           <td className="p-2.5">
                             <div className="font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-block text-[11px]">
@@ -1838,7 +1905,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {poktanViewMode === 'tebus' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentPoktanPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-bold text-slate-900">{p.namaPoktan}</td>
                           <td className="p-2.5">
                             <div className="font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-block text-[11px]">
@@ -1860,7 +1927,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {poktanViewMode === 'sisa' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentPoktanPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-bold text-slate-900">{p.namaPoktan}</td>
                           <td className="p-2.5">
                             <div className="font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-block text-[11px]">
@@ -1885,6 +1952,16 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </tbody>
             </table>
           </div>
+          {filteredPoktanList.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <span className="text-xs text-slate-500">Menampilkan {((currentPoktanPage - 1) * itemsPerPage + 1).toLocaleString('id-ID')}–{Math.min(currentPoktanPage * itemsPerPage, filteredPoktanList.length).toLocaleString('id-ID')} dari {filteredPoktanList.length.toLocaleString('id-ID')} Poktan</span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={currentPoktanPage <= 1} onClick={() => setCurrentPoktanPage(page => Math.max(1, page - 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold disabled:opacity-40">Sebelumnya</button>
+                <span className="text-xs font-bold text-slate-600">{currentPoktanPage}/{totalPoktanPages}</span>
+                <button type="button" disabled={currentPoktanPage >= totalPoktanPages} onClick={() => setCurrentPoktanPage(page => Math.min(totalPoktanPages, page + 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold disabled:opacity-40">Berikutnya</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2026,7 +2103,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 )}
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredKiosList.map((k, idx) => {
+                {paginatedKiosList.map((k, idx) => {
                   const displayName = resolveKiosName(k.kode, k.nama);
                   const displayAllocation = recapSource === 'erdkk' ? k.alokasi : scaleBreakdownForScope(k.alokasi, k.kabupaten, k.kecamatan);
                   const penyerapan = k.alokasi.total > 0 ? (k.tebus.total / k.alokasi.total) * 100 : 0;
@@ -2034,7 +2111,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     <React.Fragment key={idx}>
                       {kiosViewMode === 'all' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentKiosPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-mono">
                             <div className="font-bold text-purple-700">{k.kode !== '-' ? k.kode : 'Tanpa Kode'}</div>
                             <div className="mt-0.5">
@@ -2075,7 +2152,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {kiosViewMode === 'alokasi' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentKiosPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-mono font-bold text-purple-700">{k.kode}</td>
                           <td className="p-2.5 font-extrabold text-slate-900">{displayName}</td>
                           <td className="p-2.5">
@@ -2099,7 +2176,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {kiosViewMode === 'tebus' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentKiosPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-mono font-bold text-purple-700">{k.kode}</td>
                           <td className="p-2.5 font-extrabold text-slate-900">{displayName}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{k.petani.size} NIK</td>
@@ -2116,7 +2193,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
                       {kiosViewMode === 'sisa' && (
                         <tr className="hover:bg-slate-50">
-                          <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2.5 font-mono text-slate-400">{(currentKiosPage - 1) * itemsPerPage + idx + 1}</td>
                           <td className="p-2.5 font-mono font-bold text-purple-700">{k.kode}</td>
                           <td className="p-2.5 font-extrabold text-slate-900">{displayName}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{k.petani.size} NIK</td>
@@ -2136,6 +2213,16 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               </tbody>
             </table>
           </div>
+          {filteredKiosList.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <span className="text-xs text-slate-500">Menampilkan {((currentKiosPage - 1) * itemsPerPage + 1).toLocaleString('id-ID')}–{Math.min(currentKiosPage * itemsPerPage, filteredKiosList.length).toLocaleString('id-ID')} dari {filteredKiosList.length.toLocaleString('id-ID')} kios</span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={currentKiosPage <= 1} onClick={() => setCurrentKiosPage(page => Math.max(1, page - 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold disabled:opacity-40">Sebelumnya</button>
+                <span className="text-xs font-bold text-slate-600">{currentKiosPage}/{totalKiosPages}</span>
+                <button type="button" disabled={currentKiosPage >= totalKiosPages} onClick={() => setCurrentKiosPage(page => Math.min(totalKiosPages, page + 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold disabled:opacity-40">Berikutnya</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <ModalAlokasiSKDinas
@@ -2144,7 +2231,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         kabupaten={filterKabupaten}
         kecamatan={skModalKecamatan}
         existingData={getSkFor(filterKabupaten, skModalKecamatan)}
-        erdkkStats={{ ...getSkStatsFor(filterKabupaten, skModalKecamatan), grandTotalPupuk: Object.values(getSkStatsFor(filterKabupaten, skModalKecamatan)).reduce((sum, value) => sum + Number(value || 0), 0) }}
+        erdkkStats={skModalErdkkStats}
         onSave={(entry) => setSkDinasList(upsertAlokasiSKDinasInList(skDinasList, entry))}
         onDelete={(kabupaten, kecamatan) => setSkDinasList(removeAlokasiSKDinasFromList(skDinasList, kabupaten, kecamatan))}
       />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useDeferredValue, useEffect } from 'react';
 import {
   Search,
   User,
@@ -41,6 +41,9 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   ipubersRecords = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 30;
   const [filterAnomalyOnly, setFilterAnomalyOnly] = useState(false);
   const [showKiosDetailModal, setShowKiosDetailModal] = useState<string | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -53,9 +56,9 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
         (f) => f.isMultiPoktan || f.isMultiKios || f.isDuplicateEntry || f.isExceedingMaxLand
       );
     }
-    if (!searchQuery.trim()) return list;
+    if (!deferredSearchQuery.trim()) return list;
 
-    const q = searchQuery.toLowerCase().trim();
+    const q = deferredSearchQuery.toLowerCase().trim();
     return list.filter(
       (f) =>
         f.ktp.toLowerCase().includes(q) ||
@@ -65,7 +68,14 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
         f.kiosList.some((k) => k.nama.toLowerCase().includes(q) || k.kode.toLowerCase().includes(q)) ||
         f.desaList.some((d) => d.toLowerCase().includes(q))
     );
-  }, [farmers, searchQuery, filterAnomalyOnly]);
+  }, [farmers, deferredSearchQuery, filterAnomalyOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
+  const visibleFarmers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredList.slice(start, start + pageSize);
+  }, [filteredList, currentPage, pageSize]);
 
   // Current active farmer (fallback to first if none selected)
   const activeFarmer = useMemo(() => {
@@ -79,8 +89,8 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   };
 
   const activeFilterText = useMemo(() => {
-    return `NIK / Nama Petani: "${searchQuery || activeFarmer?.namaPetani || 'Semua'}" | Filter Anomali: ${filterAnomalyOnly ? 'Ya' : 'Tidak'} | Total Data: ${filteredList.length} Petani`;
-  }, [searchQuery, activeFarmer, filterAnomalyOnly, filteredList.length]);
+    return `NIK / Nama Petani: "${deferredSearchQuery || activeFarmer?.namaPetani || 'Semua'}" | Filter Anomali: ${filterAnomalyOnly ? 'Ya' : 'Tidak'} | Total Data: ${filteredList.length} Petani`;
+  }, [deferredSearchQuery, activeFarmer, filterAnomalyOnly, filteredList.length]);
 
   const handleExportExcel = () => {
     exportRekap1TahunToExcel(filteredList, 'Rekapitulasi_By_Name_By_NIK.xlsx', activeFilterText);
@@ -211,7 +221,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
               <span>Export PDF</span>
             </button>
             <button
-              onClick={() => setFilterAnomalyOnly(!filterAnomalyOnly)}
+              onClick={() => { setFilterAnomalyOnly(!filterAnomalyOnly); setCurrentPage(1); }}
               className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition border cursor-pointer ${
                 filterAnomalyOnly
                   ? 'bg-rose-100 border-rose-300 text-rose-800'
@@ -228,13 +238,13 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
             placeholder="Cari berdasarkan NIK 16 digit, Nama Petani, Nama Ibu Kandung, Desa, atau Kios..."
             className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
           />
           {searchQuery && (
             <button
-              onClick={() => setSearchQuery('')}
+              onClick={() => { setSearchQuery(''); setCurrentPage(1); }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               Reset
@@ -252,7 +262,7 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
               Tidak ada petani yang cocok dengan pencarian Anda.
             </div>
           ) : (
-            filteredList.map((farmer) => {
+            visibleFarmers.map((farmer) => {
               const farmerKey = getFarmerAllocationKey(farmer);
               const isSelected = !!activeFarmer && getFarmerAllocationKey(activeFarmer) === farmerKey;
               const hasAnomaly =
@@ -306,6 +316,18 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
                 </div>
               );
             })
+          )}
+          {filteredList.length > 0 && (
+            <div className="sticky bottom-0 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur-sm">
+              <span className="text-[10px] font-semibold text-slate-500">
+                {((currentPage - 1) * pageSize + 1).toLocaleString('id-ID')}–{Math.min(currentPage * pageSize, filteredList.length).toLocaleString('id-ID')} dari {filteredList.length.toLocaleString('id-ID')} petani
+              </span>
+              <div className="flex items-center gap-1">
+                <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button>
+                <span className="px-1 text-[10px] font-bold text-slate-600">{currentPage}/{totalPages}</span>
+                <button type="button" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 disabled:opacity-40">Berikutnya</button>
+              </div>
+            </div>
           )}
         </div>
 
