@@ -96,13 +96,13 @@ import { HeaderBar } from './components/HeaderBar';
 import { DashboardOverview } from './components/DashboardOverview';
 import { SKDinasKecamatanView } from './components/SKDinasKecamatanView';
 import { AuditDashboard } from './components/AuditDashboard';
-import { ByNameByNik } from './components/ByNameByNik';
-import { RekapitulasiView } from './components/RekapitulasiView';
+const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
+const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
 import { MasterDataTable } from './components/MasterDataTable';
 import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
 import { TransaksiPetaniView } from './components/TransaksiPetaniView';
-import { MonitoringTransaksiPetaniView } from './components/MonitoringTransaksiPetaniView';
+const MonitoringTransaksiPetaniView = React.lazy(() => import('./components/MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
 import { KiosCoverageView } from './components/KiosCoverageView';
 import { UsersManagementView } from './components/UsersManagementView';
 import { DatabaseManagementView } from './components/DatabaseManagementView';
@@ -1883,25 +1883,29 @@ export default function App() {
 
           {/* Global By Name By NIK */}
           {activeTab === 'by_name_nik' && (
-            <ByNameByNik
-              farmers={farmers}
-              selectedFarmer={selectedFarmer}
-              onSelectFarmer={setSelectedFarmer}
-              kartuTaniRecords={kartuTaniRecords}
-              ipubersRecords={ipubersRecords}
-            />
+            <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul By Name By NIK...</div>}>
+              <ByNameByNik
+                farmers={farmers}
+                selectedFarmer={selectedFarmer}
+                onSelectFarmer={setSelectedFarmer}
+                kartuTaniRecords={kartuTaniRecords}
+                ipubersRecords={ipubersRecords}
+              />
+            </React.Suspense>
           )}
 
           {/* Global Rekapitulasi */}
           {activeTab === 'rekapitulasi' && currentUser.permissions?.canViewRekapitulasi !== false && (
             <ModuleErrorBoundary moduleName="Rekapitulasi Alokasi">
-            <RekapitulasiView
-              farmers={farmers}
-              records={scopedRecords}
-              onSelectFarmer={handleSelectFarmer}
-              kartuTaniRecords={kartuTaniRecords}
-              ipubersRecords={ipubersRecords}
-            />
+              <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul Rekapitulasi Alokasi...</div>}>
+                <RekapitulasiView
+                  farmers={farmers}
+                  records={scopedRecords}
+                  onSelectFarmer={handleSelectFarmer}
+                  kartuTaniRecords={kartuTaniRecords}
+                  ipubersRecords={ipubersRecords}
+                />
+              </React.Suspense>
             </ModuleErrorBoundary>
           )}
 
@@ -1999,14 +2003,16 @@ export default function App() {
 
           {/* Modul Monitoring Tebusan Global (e-RDKK vs Realisasi Seluruh Kecamatan) */}
           {activeTab === 'monitoring_tebusan' && currentUser.permissions?.canViewMonitoringTebusan !== false && (
-            <MonitoringTransaksiPetaniView
-              records={scopedRecords}
-              farmers={farmers}
-              kartuTaniRecords={scopedKartuTaniRecords}
-              ipubersRecords={scopedIpubersRecords}
-              selectedKabupaten={selectedKabupaten}
-              selectedKecamatan="ALL"
-            />
+            <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul Monitoring Tebusan...</div>}>
+              <MonitoringTransaksiPetaniView
+                records={scopedRecords}
+                farmers={farmers}
+                kartuTaniRecords={scopedKartuTaniRecords}
+                ipubersRecords={scopedIpubersRecords}
+                selectedKabupaten={selectedKabupaten}
+                selectedKecamatan="ALL"
+              />
+            </React.Suspense>
           )}
 
           {activeTab === 'kios_coverage' && isGlobalAdmin && currentUser.permissions?.canViewKiosCoverage !== false && (
