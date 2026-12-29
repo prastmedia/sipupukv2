@@ -1,0 +1,51 @@
+/* Shared modal and form presentation. Business state and validation remain component-owned. */
+.sipupuk-modal-shell {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.sipupuk-modal-shell > :first-child {
+  min-width: 0;
+  max-height: min(92dvh, 60rem);
+  overflow-y: auto;
+}
+.sipupuk-modal-shell :is(input, select, textarea, button) {
+  accent-color: #1685E0;
+}
+.sipupuk-modal-shell :is(input, select, textarea):focus-visible {
+  outline-color: #1685E0;
+}
+.sipupuk-modal-shell :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.sipupuk-modal-shell :is(form, [role="form"]) {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .sipupuk-modal-shell {
+    align-items: center;
+    padding: .65rem;
+    padding-bottom: max(.65rem, env(safe-area-inset-bottom));
+  }
+  .sipupuk-modal-shell > :first-child {
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 1rem;
+  }
+  .sipupuk-modal-shell :is(form, .overflow-y-auto) {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sipupuk-modal-shell :is(form, .overflow-y-auto).p-6 {
+    padding: 1rem;
+  }
+  .sipupuk-modal-shell :is(h2, h3) {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 380px) {
+  .sipupuk-modal-shell { padding: .45rem; }
+  .sipupuk-modal-shell > :first-child { border-radius: .85rem; }
+  .sipupuk-modal-shell :is(form, .overflow-y-auto).p-6 { padding: .8rem; }
+}
