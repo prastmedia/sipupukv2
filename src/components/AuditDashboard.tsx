@@ -638,6 +638,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                         </tbody>
                       </table>
                     </div>
+                    </div>
                     )}
                   </div>
                 ) : (
