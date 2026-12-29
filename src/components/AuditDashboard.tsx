@@ -103,6 +103,21 @@ function getMultiKiosAuditFarmers(farmers: FarmerAggregated[]): FarmerAggregated
   });
 }
 
+function getMultiKiosAuditCount(farmers: FarmerAggregated[]): number {
+  const normalize = (value?: string) =>
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
+  const groupKeys = new Set<string>();
+  farmers.forEach((farmer) => {
+    if (!farmer.isMultiKios) return;
+    const firstRecord = farmer.records[0];
+    const nik = (farmer.ktp || '').replace(/\s+/g, '').trim();
+    const kabupaten = normalize(firstRecord?.kabupaten || farmer.kabupatenList[0]);
+    const kecamatan = normalize(firstRecord?.kecamatan || farmer.kecamatanList[0]);
+    groupKeys.add([nik, kabupaten, kecamatan].join('::'));
+  });
+  return groupKeys.size;
+}
+
 export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   farmers,
   records,
@@ -113,13 +128,17 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [inspectingFarmer, setInspectingFarmer] = useState<FarmerAggregated | null>(null);
-  const pageSize = 30;
+  const [expandedAuditKeys, setExpandedAuditKeys] = useState<Set<string>>(() => new Set());
+  const pageSize = 10;
 
   // Categorized counts
   const multiPoktanList = useMemo(() => farmers.filter((f) => f.isMultiPoktan), [farmers]);
+  const multiKiosCount = useMemo(() => getMultiKiosAuditCount(farmers), [farmers]);
   const multiKiosList = useMemo(
-    () => getMultiKiosAuditFarmers(farmers.filter((farmer) => farmer.isMultiKios)),
-    [farmers]
+    () => selectedCategory === 'multi_kios'
+      ? getMultiKiosAuditFarmers(farmers.filter((farmer) => farmer.isMultiKios))
+      : [],
+    [farmers, selectedCategory]
   );
   const duplicateList = useMemo(() => farmers.filter((f) => f.isDuplicateEntry), [farmers]);
   const exceedingLandList = useMemo(() => farmers.filter((f) => f.isExceedingMaxLand), [farmers]);
@@ -200,7 +219,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
         </div>
         <div class="card">
           <div class="label">Multi Kios</div>
-          <div class="value">${multiKiosList.length}</div>
+          <div class="value">${multiKiosCount}</div>
         </div>
         <div class="card">
           <div class="label">Duplikat & Lahan &gt; 2 Ha</div>
@@ -466,7 +485,6 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
       ) : (
         <div className="space-y-3">
           {paginatedFarmers.map((farmer) => {
-            const kiosAuditGroups = farmer.isMultiKios ? getKiosAuditGroups(farmer.records) : [];
             return (
             <div
               key={getFarmerAllocationKey(farmer)}
@@ -532,9 +550,25 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Rincian Multi-Kios menggunakan format tabel Bandingkan yang ringkas */}
+                {/* Rincian Multi-Kios dimuat hanya saat diminta agar daftar awal tetap ringan */}
                 {farmer.isMultiKios ? (
-                  <div className="mt-3 rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedAuditKeys((current) => {
+                        const next = new Set(current);
+                        const key = getFarmerAllocationKey(farmer);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      })}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      {expandedAuditKeys.has(getFarmerAllocationKey(farmer)) ? 'Sembunyikan rincian' : `Lihat rincian ${farmer.records.length} baris data`}
+                    </button>
+                    {expandedAuditKeys.has(getFarmerAllocationKey(farmer)) && (
+                    <div className="mt-2 rounded-xl border border-slate-200 overflow-hidden">
                     <div className="px-3 py-2 bg-sky-50 border-b border-sky-100 flex items-center justify-between gap-2">
                       <h4 className="text-xs font-bold text-slate-800">Rincian Data Multi-Kios</h4>
                       <span className="text-[10px] font-semibold text-sky-700">{farmer.kiosList.length} kios · {farmer.records.length} baris data</span>
@@ -603,6 +637,8 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
                         </tbody>
                       </table>
                     </div>
+                    </div>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -634,7 +670,6 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
               </div>
             </div>
           ); })}
-        </div>
         {totalPages > 1 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
             <p className="text-xs text-slate-600">
@@ -647,6 +682,7 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
             </div>
           </div>
         )}
+        </div>
       )}
 
       {/* Comparison Inspection Modal with Sticky Table Header */}
