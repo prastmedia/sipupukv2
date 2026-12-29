@@ -1020,6 +1020,22 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     const start = (currentPage - 1) * pageSize;
     return sortedRows.slice(start, start + pageSize);
   }, [sortedRows, currentPage, pageSize]);
+  // Full filtered/sorted monitoring data for PDF export, matching the active MT/month selection.
+  const monitoringPdfRows = useMemo(() => [
+    ['No', 'NIK', 'Nama Petani', 'Nama Kios', 'Kode Kios', 'Kelompok Tani', 'Alokasi e-RDKK (Kg)', 'Tebus Kartu Tani (Kg)', 'Tebus i-Pubers (Kg)', 'Total Transaksi (Kg)', 'Sisa Kuota (Kg)', 'Status Monitoring'],
+    ...sortedRows.map((row, index) => {
+      const metrics = getActiveRowMetrics(row);
+      return [
+        index + 1, row.ktp, row.namaPetani, row.namaKios,
+        row.kodeKios !== '-' ? row.kodeKios : 'Belum Ada Kode',
+        (row.poktanList || []).join(', '),
+        metrics.alok.total, metrics.kt.total, metrics.ip.total,
+        metrics.tebus.total, metrics.sisa.total,
+        metrics.status === 'BELUM_TEBUS' ? 'BELUM TEBUS' : metrics.status,
+      ];
+    }),
+  ], [sortedRows, selectedMT, selectedBulan]);
+
 
   // Pagination & Sorting for Poktan Summary Table
   const totalPoktanPages = Math.ceil(filteredPoktanSummaries.length / poktanPageSize) || 1;
@@ -2844,7 +2860,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           <div>
             {/* Monitoring Main Table */}
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-          <table className="w-full text-xs text-left border-collapse">
+          <table data-export-title="Monitoring Transaksi Petani" data-export-rows={JSON.stringify(monitoringPdfRows)} className="w-full text-xs text-left border-collapse">
             <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
               <tr>
                 <th className="p-3 text-center">No</th>
