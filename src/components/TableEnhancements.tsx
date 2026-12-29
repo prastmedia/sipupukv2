@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import * as XLSX from 'xlsx';
 
 const hiddenColumnsByTable = new WeakMap<HTMLTableElement, Set<number>>();
 
@@ -101,6 +102,88 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
   });
 }
 
+
+function getExportRows(table: HTMLTableElement): any[][] {
+  const customRows = table.dataset.exportRows;
+  if (customRows) {
+    try {
+      const parsed = JSON.parse(customRows);
+      if (Array.isArray(parsed)) return parsed as any[][];
+    } catch {
+      // Fall back to the currently rendered table if a custom export payload is invalid.
+    }
+  }
+  const clone = table.cloneNode(true) as HTMLTableElement;
+  clone.querySelectorAll('button, .sipupuk-column-sort, [data-export-ignore]').forEach((node) => node.remove());
+  clone.querySelectorAll('.sipupuk-column-hidden').forEach((node) => node.remove());
+  return XLSX.utils.sheet_to_json<any[]>(XLSX.utils.table_to_sheet(clone), { header: 1, raw: true });
+}
+
+function exportTableToExcel(table: HTMLTableElement) {
+  const rows = getExportRows(table);
+  if (!rows.length) {
+    alert('Tidak ada data tabel untuk diekspor.');
+    return;
+  }
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Data Tabel');
+  const stamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(workbook, `SI-PUPUK_Export_Tabel_${stamp}.xlsx`);
+}
+
+function exportTableToPdf(table: HTMLTableElement) {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    alert('Pop-up terblokir. Izinkan pop-up untuk mencetak atau menyimpan PDF.');
+    return;
+  }
+  const clone = table.cloneNode(true) as HTMLTableElement;
+  clone.querySelectorAll('button, .sipupuk-column-sort, [data-export-ignore]').forEach((node) => node.remove());
+  clone.querySelectorAll('.sipupuk-column-hidden').forEach((node) => node.remove());
+  const title = table.closest<HTMLElement>('[data-export-title]')?.dataset.exportTitle
+    || table.caption?.textContent?.trim()
+    || 'Laporan SI-PUPUK';
+  printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${title}</title>
+    <style>
+      @page { size: landscape; margin: 12mm; }
+      body { font: 10px Arial, sans-serif; color: #172033; }
+      h1 { font-size: 16px; margin: 0 0 8px; text-align: center; }
+      p { font-size: 9px; margin: 0 0 12px; text-align: center; color: #475569; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border: 1px solid #94a3b8; padding: 4px 5px; text-align: left; }
+      th { background: #e2e8f0; font-weight: 700; }
+      tr { break-inside: avoid; }
+      thead { display: table-header-group; }
+      button { display: none !important; }
+    </style></head><body><h1>${title}</h1>
+    <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${clone.outerHTML}
+    <script>window.onload = () => { window.print(); };</script></body></html>`);
+  printWindow.document.close();
+}
+
+function addExportActions(toolbar: HTMLDivElement, table: HTMLTableElement) {
+  const actions = document.createElement('div');
+  actions.className = 'sipupuk-table-export-actions';
+  const context = table.closest<HTMLElement>('[data-export-container]') || table.parentElement?.parentElement || table.parentElement;
+  const existingButtons = Array.from(context?.querySelectorAll('button') || [])
+    .map((button) => (button.innerText || button.getAttribute('aria-label') || '').toLocaleLowerCase('id-ID'));
+  const hasExcel = existingButtons.some((label) => /excel|xlsx|unduh.*excel|export.*excel/.test(label));
+  const hasPdf = existingButtons.some((label) => /pdf|cetak|print|export.*pdf/.test(label));
+  const makeButton = (label: string, className: string, action: () => void, title: string) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = label;
+    button.title = title;
+    button.addEventListener('click', action);
+    actions.appendChild(button);
+  };
+  if (!hasExcel) makeButton('Excel', 'sipupuk-export-button sipupuk-export-excel', () => exportTableToExcel(table), 'Ekspor data tabel ke Excel');
+  if (!hasPdf) makeButton('PDF', 'sipupuk-export-button sipupuk-export-pdf', () => exportTableToPdf(table), 'Cetak atau simpan tabel sebagai PDF');
+  if (actions.childElementCount) toolbar.appendChild(actions);
+}
+
 function enhanceTable(table: HTMLTableElement) {
   if (table.dataset.sipupukEnhanced === 'true' && table.querySelector('.sipupuk-column-sort')) {
     const hidden = hiddenColumnsByTable.get(table);
@@ -188,6 +271,7 @@ function enhanceTable(table: HTMLTableElement) {
 
   details.appendChild(menu);
   toolbar.appendChild(details);
+  addExportActions(toolbar, table);
   table.parentElement?.insertBefore(toolbar, table);
 }
 
