@@ -239,6 +239,19 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [currentPoktanPage, setCurrentPoktanPage] = useState(1);
   const [currentKiosPage, setCurrentKiosPage] = useState(1);
   const itemsPerPage = 12;
+  const skModalErdkkStats = useMemo(() => {
+    if (!isSkModalOpen) {
+      return {
+        totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0,
+        totalZa: 0, totalSp36: 0, totalOrganikCair: 0, grandTotalPupuk: 0,
+      };
+    }
+    const stats = getSkStatsFor(filterKabupaten, skModalKecamatan);
+    return {
+      ...stats,
+      grandTotalPupuk: Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0),
+    };
+  }, [isSkModalOpen, safeRecords, filterKabupaten, skModalKecamatan]);
 
   // Unique options for Kabupaten & Kecamatan filters
   const kabupatenOptions = useMemo(() => {
@@ -363,6 +376,10 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   // Aggregate by Musim Tanam (All 7 Fertilizers)
   const mtSummary = useMemo(() => {
+    if (activeSubTab !== 'per_musim_tanam') {
+      const empty = { urea: 0, npk: 0, npkFormula: 0, organik: 0, za: 0, sp36: 0, organikCair: 0, total: 0, luas: 0 };
+      return { mt1: { ...empty }, mt2: { ...empty }, mt3: { ...empty }, grand: { ...empty } };
+    }
     let u1 = 0, n1 = 0, nf1 = 0, o1 = 0, z1 = 0, sp1 = 0, oc1 = 0, l1 = 0;
     let u2 = 0, n2 = 0, nf2 = 0, o2 = 0, z2 = 0, sp2 = 0, oc2 = 0, l2 = 0;
     let u3 = 0, n3 = 0, nf3 = 0, o3 = 0, z3 = 0, sp3 = 0, oc3 = 0, l3 = 0;
@@ -416,14 +433,17 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         luas: l1 + l2 + l3,
       },
     };
-  }, [activeRecords]);
+  }, [activeSubTab, activeRecords]);
 
   const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
 
   const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : skMtDistribution;
 
   // Aggregate by Commodity
-  const commodityList = useMemo(() => aggregateCommodities(activeRecords), [activeRecords]);
+  const commodityList = useMemo(
+    () => activeSubTab === 'per_komoditas' ? aggregateCommodities(activeRecords) : [],
+    [activeSubTab, activeRecords]
+  );
 
   // View Modes for Poktan and Kios tables
   const [poktanViewMode, setPoktanViewMode] = useState<'all' | 'alokasi' | 'tebus' | 'sisa'>('all');
@@ -2210,7 +2230,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         kabupaten={filterKabupaten}
         kecamatan={skModalKecamatan}
         existingData={getSkFor(filterKabupaten, skModalKecamatan)}
-        erdkkStats={{ ...getSkStatsFor(filterKabupaten, skModalKecamatan), grandTotalPupuk: Object.values(getSkStatsFor(filterKabupaten, skModalKecamatan)).reduce((sum, value) => sum + Number(value || 0), 0) }}
+        erdkkStats={skModalErdkkStats}
         onSave={(entry) => setSkDinasList(upsertAlokasiSKDinasInList(skDinasList, entry))}
         onDelete={(kabupaten, kecamatan) => setSkDinasList(removeAlokasiSKDinasFromList(skDinasList, kabupaten, kecamatan))}
       />
