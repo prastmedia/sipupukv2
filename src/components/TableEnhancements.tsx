@@ -144,6 +144,20 @@ function exportTableToPdf(table: HTMLTableElement) {
   const title = table.closest<HTMLElement>('[data-export-title]')?.dataset.exportTitle
     || table.caption?.textContent?.trim()
     || 'Laporan SI-PUPUK';
+  const customRows = table.dataset.exportRows;
+  let printableTable = clone.outerHTML;
+  if (customRows) {
+    try {
+      const rows = JSON.parse(customRows) as unknown[][];
+      const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
+      if (Array.isArray(rows) && rows.length) {
+        const [headers, ...body] = rows;
+        printableTable = `<table><thead><tr>${headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join('')}</tr></thead><tbody>${body.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      }
+    } catch {
+      // Keep the rendered table if the supplied export rows cannot be parsed.
+    }
+  }
   printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${title}</title>
     <style>
       @page { size: landscape; margin: 12mm; }
@@ -157,7 +171,7 @@ function exportTableToPdf(table: HTMLTableElement) {
       thead { display: table-header-group; }
       button { display: none !important; }
     </style></head><body><h1>${title}</h1>
-    <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${clone.outerHTML}
+    <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
     <script>window.onload = () => { window.print(); };</script></body></html>`);
   printWindow.document.close();
 }
