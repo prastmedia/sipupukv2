@@ -110,6 +110,7 @@ const ModalImport = React.lazy(() => import('./components/ModalImport').then((m)
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { ModalMongoSync } from './components/ModalMongoSync';
+import { FarmerHarvestLoader } from './components/FarmerHarvestLoader';
 import { getStoredAlokasiSKDinasList } from './utils/skDinasStorage';
 import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
@@ -1682,10 +1683,7 @@ export default function App() {
   if (isAuthChecking) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-600 shadow-sm">
-          <RefreshCw className="h-5 w-5 animate-spin text-[#1685E0]" />
-          Memeriksa sesi login...
-        </div>
+        <FarmerHarvestLoader label="Memeriksa sesi login..." />
       </div>
     );
   }
@@ -1807,7 +1805,7 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="sipupuk-main-content flex-1 p-3 sm:p-5 lg:p-7 space-y-5">
-          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul...</div>}>
+          <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul..." /></div>}>
           {/* Banner Rekomendasi Muat Ulang Database Cloud (jika terdeteksi update) */}
           {hasCloudUpdates && (
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
@@ -1920,7 +1918,7 @@ export default function App() {
 
           {/* Global By Name By NIK */}
           {activeTab === 'by_name_nik' && (
-            <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul By Name By NIK...</div>}>
+            <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul By Name By NIK..." /></div>}>
               <ByNameByNik
                 farmers={farmers}
                 selectedFarmer={selectedFarmer}
@@ -1934,7 +1932,7 @@ export default function App() {
           {/* Global Rekapitulasi */}
           {activeTab === 'rekapitulasi' && currentUser.permissions?.canViewRekapitulasi !== false && (
             <ModuleErrorBoundary moduleName="Rekapitulasi Alokasi">
-              <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul Rekapitulasi Alokasi...</div>}>
+              <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul Rekapitulasi Alokasi..." /></div>}>
                 <RekapitulasiView
                   farmers={farmers}
                   records={scopedRecords}
@@ -2040,7 +2038,7 @@ export default function App() {
 
           {/* Modul Monitoring Tebusan Global (e-RDKK vs Realisasi Seluruh Kecamatan) */}
           {activeTab === 'monitoring_tebusan' && currentUser.permissions?.canViewMonitoringTebusan !== false && (
-            <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul Monitoring Tebusan...</div>}>
+            <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul Monitoring Tebusan..." /></div>}>
               <MonitoringTransaksiPetaniView
                 records={scopedRecords}
                 farmers={farmers}
@@ -2177,7 +2175,7 @@ export default function App() {
       />
 
       {/* Excel / CSV Import Modal */}
-      <React.Suspense fallback={<div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 text-sm text-white">Memuat fitur import...</div>}>
+      <React.Suspense fallback={<div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm"><FarmerHarvestLoader overlay label="Memuat fitur import..." /></div>}>
       <ModalImport
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
