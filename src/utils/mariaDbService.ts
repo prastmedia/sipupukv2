@@ -38,8 +38,8 @@ import {
   saveRawSingleDatabaseSnapshotToDB,
   SingleDatabaseSnapshot,
   UnpackedSingleDatabase,
-  incrementPendingMariaDBPush,
-  clearPendingMariaDBPush,
+  incrementPendingMariaDbPush,
+  clearPendingMariaDbPush,
 } from './dbStorage';
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
@@ -247,7 +247,7 @@ export async function pullDatabaseFromMariaDb(
 } | null> {
   if (typeof window === 'undefined') return null;
 
-  onProgress?.(15, 'Menghubungkan ke MariaDB MariaDB (CasaOS) (sipupukv2)...');
+  onProgress?.(15, 'Menghubungkan ke MariaDB (CasaOS) (sipupukv2)...');
   await new Promise((r) => setTimeout(r, 180));
 
   onProgress?.(40, 'Mengunduh & mendekompresi paket data biner GZIP Level-9...');
@@ -335,7 +335,7 @@ export async function pullDatabaseFromMariaDb(
     localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', snapChecksum);
     localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(rawSnapshot.updatedAt));
   } catch {}
-  clearPendingMariaDBPush();
+  clearPendingMariaDbPush();
   onProgress?.(100, 'Database berhasil dimuat & siap digunakan!');
 
   const compressionStats: MariaDbCompressionStats = serverSnap.compressionStats || {
@@ -583,7 +583,7 @@ export async function pushDatabaseToMariaDb(
     }
 
     const commitRes = await commitResp.json();
-    clearPendingMariaDBPush();
+    clearPendingMariaDbPush();
     try {
       localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', commitRes.dbChecksum || dbChecksum);
       localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(commitRes.updatedAt || now));
@@ -649,7 +649,7 @@ export async function pushDatabaseToMariaDb(
   }
 
   // 3. Finalize & Persist GZIP Binary to MariaDB (CasaOS) MariaDB (includes full metadata for self-healing)
-  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MariaDB (CasaOS) (MariaDB)...');
+  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MariaDB (CasaOS) ...');
   let finResult: any = null;
   for (let finAttempt = 0; finAttempt < 2; finAttempt++) {
     const finResp = await fetch('/api/single-db/push-finalize', {
@@ -686,7 +686,7 @@ export async function pushDatabaseToMariaDb(
   }
 
   const result = finResult || {};
-  clearPendingMariaDBPush();
+  clearPendingMariaDbPush();
   try {
     localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', result.dbChecksum || dbChecksum);
     localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(result.updatedAt || now));
@@ -720,7 +720,7 @@ async function saveLocalStagedChanges(payload: {
   isCleared: boolean;
   skDinas?: AlokasiSKDinas[];
 }): Promise<void> {
-  incrementPendingMariaDBPush(1);
+  incrementPendingMariaDbPush(1);
   await saveSingleDatabaseToDB(payload);
 }
 
