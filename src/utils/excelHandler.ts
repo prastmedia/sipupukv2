@@ -89,19 +89,8 @@ export const EXCEL_HEADERS = [
   'Pupuk ZA (Kg) MT3',
 ];
 
-export const BRAND_FOOTER_ROW = [
-  'https://sipupuk.prastmediapro.my.id @prast_AR',
-];
-
-export function buildReportTitleHeader(title: string, filterInfo?: string): string[][] {
-  const fText = filterInfo ? `JUDUL FILTER / WILAYAH: ${filterInfo}` : 'FILTER / WILAYAH: SEMUA DATA (GLOBAL)';
-  return [
-    [`SI-PUPUK - ${title.toUpperCase()}`],
-    [fText],
-    [`WAKTU CETAK: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')} WIB`],
-    [''],
-  ];
-}
+import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
+export { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 export function exportMasterDataToExcel(
   records: PetaniRecord[],
