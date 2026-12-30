@@ -16,8 +16,6 @@ import {
   X,
   RefreshCw,
   Info,
-  Upload,
-  Download,
 } from 'lucide-react';
 import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
@@ -49,9 +47,9 @@ interface DatabaseManagementViewProps {
   isSyncing?: boolean;
   isMariaDbConnected?: boolean;
   compressionStats?: MariaDbCompressionStats;
-  pendingMariaDbChanges?: number;
-  onOpenMariaDbPush?: () => void;
-  onOpenMariaDbPull?: () => void;
+  pendingMariaDBChanges?: number;
+  onOpenMariaDBPush?: () => void;
+  onOpenMariaDBPull?: () => void;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -71,9 +69,9 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   isSyncing = false,
   isMariaDbConnected = true,
   compressionStats,
-  pendingMariaDbChanges = 0,
-  onOpenMariaDbPush,
-  onOpenMariaDbPull,
+  pendingMariaDBChanges = 0,
+  onOpenMariaDBPush,
+  onOpenMariaDBPull,
 }) => {
   const isSuperAdmin = isUserGlobalAdmin(currentUser);
   const canPushDatabase = Boolean(currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase);
@@ -437,22 +435,22 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
                 }`}
               />
               <h2 className="text-base font-extrabold tracking-tight">
-                PENYIMPANAN UTAMA MONGODB ATLAS (KOMPRESI TINGGI GZIP) + LOCAL STORAGE
+                PENYIMPANAN UTAMA MARIADB + LOCAL STORAGE
               </h2>
               <span className="px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-700 text-emerald-300 text-[10px] font-extrabold">
                 Hemat ~{compressionStats?.savedPercent || 88}% Kuota
               </span>
             </div>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Database disimpan secara terkompresi biner (<code className="text-emerald-300 font-mono">GZIP Level-9 + Dictionary Encoding</code>) di <strong>MariaDB (`cluster0.pjvjiwl.mariaDbdb.net / sipupuk_single_db`)</strong> agar sangat ringan dan hemat kuota. Setiap penambahan, pengubahan, atau impor data disimpan ke <strong>Local Storage</strong> terlebih dahulu, dan <strong>khusus Super Admin</strong> dapat melakukan <strong>Push Manual ke MariaDB</strong> setelah seluruh input data selesai.
+              Database disimpan secara terkompresi biner (<code className="text-emerald-300 font-mono">GZIP Level-9 + Dictionary Encoding</code>) di <strong>MariaDB pusat (database tenant Kabupaten/tahun)</strong> agar sangat ringan dan hemat kuota. Setiap penambahan, pengubahan, atau impor data disimpan ke <strong>Local Storage</strong> terlebih dahulu, dan <strong>khusus Super Admin</strong> dapat melakukan <strong>Push Manual ke MariaDB</strong> setelah seluruh input data selesai.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {onOpenMariaDbPull && (
+            {onOpenMariaDBPull && (
               <button
                 type="button"
-                onClick={onOpenMariaDbPull}
+                onClick={onOpenMariaDBPull}
                 disabled={isSyncing}
                 className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
@@ -461,21 +459,21 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
               </button>
             )}
 
-            {canPushDatabase && onOpenMariaDbPush ? (
+            {canPushDatabase && onOpenMariaDBPush ? (
               <button
                 type="button"
-                onClick={onOpenMariaDbPush}
+                onClick={onOpenMariaDBPush}
                 disabled={isSyncing}
                 className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition shadow-md cursor-pointer disabled:opacity-50 ${
-                  pendingMariaDbChanges > 0
+                  pendingMariaDBChanges > 0
                     ? 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400'
                 }`}
               >
                 <Upload className="w-4 h-4" />
                 <span>
-                  {pendingMariaDbChanges > 0
-                    ? `Push Database ke MariaDB (${pendingMariaDbChanges} Perubahan)`
+                  {pendingMariaDBChanges > 0
+                    ? `Push Database ke MariaDB (${pendingMariaDBChanges} Perubahan)`
                      : 'Push Database ke MariaDB'}
                 </span>
               </button>
