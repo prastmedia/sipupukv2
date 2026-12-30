@@ -225,9 +225,10 @@ export function getPoktanTransactionBreakdowns(
     const desa = normalizeDimension(txKodeDesa || txDesa);
     return row.poktanDetails.filter((candidate) => {
       const candidatePoktan = normalizeDimension(candidate.namaPoktan);
-      const candidateDesa = normalizeDimension(candidate.kodeDesa);
+      const candidateDesaCode = normalizeDimension(candidate.kodeDesa);
+      const candidateDesaName = normalizeDimension(candidate.namaDesa);
       if (poktan && candidatePoktan !== poktan) return false;
-      if (desa && candidateDesa !== desa) return false;
+      if (desa && candidateDesaCode !== desa && candidateDesaName !== desa) return false;
       return true;
     }).length;
   };
@@ -236,7 +237,8 @@ export function getPoktanTransactionBreakdowns(
     const desa = normalizeDimension(txKodeDesa || txDesa);
     if (!poktan && !desa) return row.poktanDetails.length === 1;
     if (matchingDetailCount(txPoktan, txKodeDesa, txDesa) !== 1) return false;
-    return (!poktan || poktan === targetPoktan) && (!desa || desa === targetDesa);
+    const targetDesaName = normalizeDimension(detail.namaDesa);
+    return (!poktan || poktan === targetPoktan) && (!desa || desa === targetDesa || desa === targetDesaName);
   };
   const kt = createEmptyBreakdown();
   const ip = createEmptyBreakdown();
