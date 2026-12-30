@@ -185,7 +185,7 @@ export async function readSipupukSnapshot(user?: {
           ipubers: packIpubersCompact(await readRelationalRows(conn, 'sipupuk_ipubers_records', 'ipubers')),
         }
       : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
-    const globalAccess = user?.role === 'super_admin';
+    const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
     const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
     const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
     const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
