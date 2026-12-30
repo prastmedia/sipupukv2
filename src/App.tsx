@@ -34,7 +34,7 @@ import {
   loadSingleDatabaseFromDB,
   saveSingleDatabaseToDB,
   purgeLegacyLocalCaches,
-  getPendingMariaDBPushCount,
+  getPendingMariaDbPushCount,
   getLocalDatabaseChecksum,
 } from './utils/dbStorage';
 import { updateGlobalPoktanIndex } from './utils/poktanUtils';
@@ -109,10 +109,10 @@ import { ModalFarmerForm } from './components/ModalFarmerForm';
 const ModalImport = React.lazy(() => import('./components/ModalImport').then((m) => ({ default: m.ModalImport })));
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
-import { ModalMariaDBSync } from './components/ModalMariaDBSync';
+import { ModalMariaDbSync } from './components/ModalMariaDbSync';
 import { FarmerHarvestLoader } from './components/FarmerHarvestLoader';
 import { getStoredAlokasiSKDinasList } from './utils/skDinasStorage';
-import { LogOut, MariaDBDownload, RefreshCw, X, Sparkles } from 'lucide-react';
+import { LogOut, Download, RefreshCw, X, Sparkles } from 'lucide-react';
 
 const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
 const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
@@ -297,7 +297,7 @@ export default function App() {
   const [isMariaDbConnected, setIsMariaDbConnected] = useState(true);
   const [hasMariaDbUpdates, setHasMariaDbUpdates] = useState(false);
   const [pendingMariaDBChanges, setPendingMariaDBChanges] = useState<number>(() =>
-    getPendingMariaDBPushCount()
+    getPendingMariaDbPushCount()
   );
   const [mariaDbOnlineMeta, setMariaDBOnlineMeta] = useState<MariaDbOnlineMetadata | null>(null);
   const [compressionStats, setCompressionStats] = useState<MariaDbCompressionStats>({
@@ -315,7 +315,7 @@ export default function App() {
   const [mariaDbProgressStage, setMariaDBProgressStage] = useState('');
 
   const refreshPendingPushState = () => {
-    setPendingMariaDBChanges(getPendingMariaDBPushCount());
+    setPendingMariaDBChanges(getPendingMariaDbPushCount());
   };
 
   // Hydrate Single Unified Database in 1 fast operation on startup
@@ -477,7 +477,7 @@ export default function App() {
     setIsMariaDBProcessing(true);
     setIsSyncing(true);
     setMariaDBProgressPercent(10);
-    setMariaDBProgressStage('Menghubungkan ke MariaDB MariaDB (CasaOS)...');
+    setMariaDBProgressStage('Menghubungkan ke MariaDB (CasaOS)...');
 
     try {
       const result = await pullDatabaseFromMariaDb((percent, stage) => {
@@ -1815,7 +1815,7 @@ export default function App() {
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
               <div className="flex items-center gap-3 text-xs sm:text-sm font-bold min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 shadow-xs">
-                  <MariaDBDownload className="w-5 h-5 text-white animate-bounce" />
+                  <Download className="w-5 h-5 text-white animate-bounce" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -2119,7 +2119,7 @@ export default function App() {
       </div>
 
       {/* Modal Konfirmasi Muat Database Online MariaDB / Push Database Manual Super Admin */}
-      <ModalMariaDBSync
+      <ModalMariaDbSync
         isOpen={mariaDbModalMode !== null}
         mode={mariaDbModalMode || 'pull_confirm'}
         isProcessing={isMariaDBProcessing}
