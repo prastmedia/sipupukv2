@@ -551,7 +551,7 @@ export async function readTransactionCutoff(): Promise<{ date: string; time: str
 }
 
 export async function saveTransactionCutoff(setting: { date: string; time: string; isManualOverride?: boolean }): Promise<void> {
-  if (!/^\\d{2}-\\d{2}-\\d{4}$/.test(setting.date) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(setting.time)) {
+  if (!/^\d{2}-\d{2}-\d{4}$/.test(setting.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(setting.time)) {
     throw new Error('Tanggal atau waktu batas transaksi tidak valid.');
   }
   await getMariaDbPool().execute(
