@@ -11,7 +11,7 @@ import {
 import { saveKartuTaniToDB, saveIpubersToDB, LS_COMPACT_KT, LS_COMPACT_IP } from './dbStorage';
 import { unpackKartuTaniCompact, unpackIpubersCompact } from './compactCodec';
 import { readExcelRowsInWorker } from './xlsxWorker';
-import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './excelHandler';
+import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 export const STORAGE_KEY_KARTU_TANI = 'si_pupuk_transaksi_kartu_tani_v1';
 export const STORAGE_KEY_IPUBERS = 'si_pupuk_transaksi_ipubers_v1';
