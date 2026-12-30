@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { FarmerHarvestLoader } from './FarmerHarvestLoader';
 import {
   X,
   Upload,
