@@ -20,7 +20,7 @@ import {
   MariaDbConnectionCheckResult,
 } from '../utils/mariaDbService';
 
-export interface ModalMariaDBSyncProps {
+export interface ModalMariaDbSyncProps {
   isOpen: boolean;
   mode: 'pull_confirm' | 'push_confirm';
   isProcessing: boolean;
@@ -59,7 +59,7 @@ function formatBytes(bytes?: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-export const ModalMariaDBSync: React.FC<ModalMariaDBSyncProps> = ({
+export const ModalMariaDbSync: React.FC<ModalMariaDbSyncProps> = ({
   isOpen,
   mode,
   isProcessing,
