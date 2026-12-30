@@ -128,7 +128,7 @@ async function startServer() {
       res.json(snap);
     } catch (error) {
       console.error('[SIPUPUK] Gagal membaca metadata:', error);
-      res.status(503).json({ mongoConnected: false, error: 'Tidak dapat membaca database SIPUPUK.' });
+      res.status(503).json({ mariaDbConnected: false, error: 'Tidak dapat membaca database SIPUPUK.' });
     }
   });
 
