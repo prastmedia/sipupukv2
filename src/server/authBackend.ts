@@ -54,6 +54,9 @@ function safeUser(raw: any, activeKabupaten?: string): AppUser {
   const profile = typeof raw.profile_json === 'string' ? JSON.parse(raw.profile_json) : raw.profile_json;
   return {
     ...profile,
+    adminScope: raw.role === 'super_admin'
+      ? (profile.adminScope === 'central' || (!profile.adminScope && profile.assignedKabupaten?.includes('ALL')) ? 'central' : 'kabupaten')
+      : profile.adminScope,
     id: String(raw.id),
     username: String(raw.username),
     password: '',
@@ -69,6 +72,8 @@ function getCookie(req: Request, name: string): string | undefined {
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : undefined;
 }
 function isGlobal(user: AppUser): boolean {
+  // Only the central administrator has cross-Kabupaten access.
+  // County administrators retain full admin capabilities inside their assignment.
   return user.role === 'super_admin' && (user as any).adminScope === 'central';
 }
 function normalizeKabupaten(value: string): string {
@@ -178,15 +183,15 @@ export function requireSipupukCentralAdmin(req: Request, res: Response, next: Ne
 
 export function requireSipupukDatabasePush(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
-  if (!user || user.role !== 'super_admin' || !user.permissions?.canPushDatabase) {
-    res.status(403).json({ error: 'Izin Push Database tidak diberikan untuk akun ini.' }); return;
+  if (!user || user.role !== 'super_admin') {
+    res.status(403).json({ error: 'Fitur Push Database hanya untuk Super Admin.' }); return;
   }
   next();
 }
 
 export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
-  if (!user || user.role !== 'super_admin' || user.permissions?.canManageUsers === false) { res.status(403).json({ error: 'Izin Kelola Pengguna tidak diberikan untuk akun ini.' }); return; }
+  if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Fitur ini hanya untuk Super Admin.' }); return; }
   next();
 }
 
