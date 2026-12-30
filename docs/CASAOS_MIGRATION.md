@@ -8,7 +8,7 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - The backend rejects any `DB_NAME` other than `sipupukv2`; SQL tables are application-prefixed.
 - No MariaDB service is created, restarted, or reconfigured by this stack. The app joins the external Docker network `prastmedia_db_network` and connects to host `mariadb:3306`.
 - The `hrd` and `simpro` databases are out of scope and must not be accessed.
-- SIPUPUK uses MariaDB as its only central database. Legacy MariaDB and Firebase integrations are removed from the active application source. Existing localStorage and IndexedDB remain the browser-side working store.
+- SIPUPUK uses MariaDB as its only central database. Legacy MariaDB and MariaDB integrations are removed from the active application source. Existing localStorage and IndexedDB remain the browser-side working store.
 - Existing application data is not imported. The SIPUPUK snapshot starts empty.
 - The repository's `.data` directory and legacy bundled database snapshots (`public/database.json` and `src/data/compiledDatabase.json`) are excluded from the Docker build context.
 
