@@ -16,7 +16,7 @@ export function fnv1aHash(str: string, seed = 0x811c9dc5): number {
 
 /**
  * Deduplicates repeated strings (Kabupaten, Kecamatan, Poktan, Kios, Desa, Penyuluh, Bulan, Status, Tanggal)
- * into compact integer indices (0, 1, 2...) for 85%-90% payload reduction in both Firestore & LocalStorage.
+ * into compact integer indices (0, 1, 2...) for 85%-90% payload reduction in both MariaDB & LocalStorage.
  */
 export class StringDictBuilder {
   public dict: string[] = [];
