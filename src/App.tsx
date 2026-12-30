@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ActiveTab, PetaniRecord, FarmerAggregated, UserAccount } from './types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from './data/sampleData';
 import { aggregateFarmers } from './utils/analytics';
-import { exportMasterDataToExcel } from './utils/excelHandler';
+
 import {
   getStoredUsers,
   saveStoredUsers,
@@ -93,19 +93,20 @@ import { LoginPage } from './components/LoginPage';
 import { FirstLoginPasswordChange } from './components/FirstLoginPasswordChange';
 import { Sidebar } from './components/Sidebar';
 import { HeaderBar } from './components/HeaderBar';
-import { DashboardOverview } from './components/DashboardOverview';
-import { SKDinasKecamatanView } from './components/SKDinasKecamatanView';
-import { AuditDashboard } from './components/AuditDashboard';
+const DashboardOverview = React.lazy(() => import('./components/DashboardOverview').then((m) => ({ default: m.DashboardOverview })));
+const SKDinasKecamatanView = React.lazy(() => import('./components/SKDinasKecamatanView').then((m) => ({ default: m.SKDinasKecamatanView })));
+const AuditDashboard = React.lazy(() => import('./components/AuditDashboard').then((m) => ({ default: m.AuditDashboard })));
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
-import { MasterDataTable } from './components/MasterDataTable';
-import { KecamatanDataView, KecamatanSubTab } from './components/KecamatanDataView';
-import { TransaksiPetaniView } from './components/TransaksiPetaniView';
-import { KiosCoverageView } from './components/KiosCoverageView';
-import { UsersManagementView } from './components/UsersManagementView';
-import { DatabaseManagementView } from './components/DatabaseManagementView';
-import { MasterWilayahView } from './components/MasterWilayahView';
+const MasterDataTable = React.lazy(() => import('./components/MasterDataTable').then((m) => ({ default: m.MasterDataTable })));
+import type { KecamatanSubTab } from './components/KecamatanDataView';
+const KecamatanDataView = React.lazy(() => import('./components/KecamatanDataView').then((m) => ({ default: m.KecamatanDataView })));
+const TransaksiPetaniView = React.lazy(() => import('./components/TransaksiPetaniView').then((m) => ({ default: m.TransaksiPetaniView })));
+const KiosCoverageView = React.lazy(() => import('./components/KiosCoverageView').then((m) => ({ default: m.KiosCoverageView })));
+const UsersManagementView = React.lazy(() => import('./components/UsersManagementView').then((m) => ({ default: m.UsersManagementView })));
+const DatabaseManagementView = React.lazy(() => import('./components/DatabaseManagementView').then((m) => ({ default: m.DatabaseManagementView })));
+const MasterWilayahView = React.lazy(() => import('./components/MasterWilayahView').then((m) => ({ default: m.MasterWilayahView })));
 import { ModalFarmerForm } from './components/ModalFarmerForm';
-import { ModalImport } from './components/ModalImport';
+const ModalImport = React.lazy(() => import('./components/ModalImport').then((m) => ({ default: m.ModalImport })));
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
 import { ModalMongoSync } from './components/ModalMongoSync';
@@ -1727,7 +1728,10 @@ export default function App() {
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebarCollapse}
         onOpenImport={() => setIsImportOpen(true)}
-        onExportMaster={() => exportMasterDataToExcel(scopedRecords)}
+        onExportMaster={async () => {
+              const { exportMasterDataToExcel } = await import('./utils/excelHandler');
+              exportMasterDataToExcel(scopedRecords);
+            }}
         registeredWilayah={scopedRegisteredWilayah}
         transaksiSubTab={transaksiSubTab}
         setTransaksiSubTab={setTransaksiSubTab}
@@ -1772,6 +1776,7 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="sipupuk-main-content flex-1 p-3 sm:p-5 lg:p-7 space-y-5">
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat modul...</div>}>
           {/* Banner Rekomendasi Muat Ulang Database Cloud (jika terdeteksi update) */}
           {hasCloudUpdates && (
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
@@ -2062,6 +2067,7 @@ export default function App() {
                 onOpenMongoPull={() => setMongoModalMode('pull_confirm')}
               />
             )}
+          </React.Suspense>
         </main>
 
         {/* Footer */}
@@ -2140,6 +2146,7 @@ export default function App() {
       />
 
       {/* Excel / CSV Import Modal */}
+      <React.Suspense fallback={<div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 text-sm text-white">Memuat fitur import...</div>}>
       <ModalImport
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
@@ -2156,6 +2163,7 @@ export default function App() {
         defaultKecamatan={selectedKecamatan}
         isLockedKabupaten={!isGlobalAdmin && userAllowedKabs.length <= 1}
       />
+      </React.Suspense>
 
       {/* Delete Kabupaten / Kecamatan Confirmation Modal */}
       {deleteWilayahModal && (

@@ -132,6 +132,9 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
   // in optional text columns. This component calculates several views before a tab is selected,
   // so one malformed field must never crash the entire Kecamatan screen.
   const safeRecords = useMemo<PetaniRecord[]>(() => {
+    const source = (Array.isArray(records) ? records : []).filter(
+      (r): r is PetaniRecord => !!r && typeof r === 'object'
+    );
     const textFields = [
       'id', 'kabupaten', 'kecamatan', 'namaPenyuluh', 'kodeDesa', 'kodeKios',
       'namaKios', 'gapoktan', 'namaPoktan', 'namaPetani', 'ktp', 'desa',
@@ -143,19 +146,43 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       ...['Urea', 'Npk', 'NpkFormula', 'Organik', 'Za', 'Sp36', 'OrganikCair']
         .flatMap((name) => [`pupuk${name}MT1`, `pupuk${name}MT2`, `pupuk${name}MT3`]),
     ];
-    return (Array.isArray(records) ? records : [])
-      .filter((r): r is PetaniRecord => !!r && typeof r === 'object')
-      .map((r) => {
-        const normalized: Record<string, unknown> = { ...r };
+
+    // Most imported/current records are already normalized. Keep their original object
+    // references and avoid allocating a second copy of every row on this screen.
+    let needsNormalization = source.length !== records.length;
+    if (!needsNormalization) {
+      for (let i = 0; i < source.length && !needsNormalization; i++) {
+        const row = source[i] as unknown as Record<string, unknown>;
         for (const key of textFields) {
-          normalized[key] = r[key as keyof PetaniRecord] == null ? '' : String(r[key as keyof PetaniRecord]);
+          if (row[key] == null || typeof row[key] !== 'string') {
+            needsNormalization = true;
+            break;
+          }
         }
-        for (const key of numberFields) {
-          const value = Number(r[key as keyof PetaniRecord]);
-          normalized[key] = Number.isFinite(value) ? value : 0;
+        if (!needsNormalization) {
+          for (const key of numberFields) {
+            const value = Number(row[key]);
+            if (!Number.isFinite(value) || typeof row[key] !== 'number') {
+              needsNormalization = true;
+              break;
+            }
+          }
         }
-        return normalized as unknown as PetaniRecord;
-      });
+      }
+    }
+    if (!needsNormalization) return source;
+
+    return source.map((r) => {
+      const normalized: Record<string, unknown> = { ...r };
+      for (const key of textFields) {
+        normalized[key] = r[key as keyof PetaniRecord] == null ? '' : String(r[key as keyof PetaniRecord]);
+      }
+      for (const key of numberFields) {
+        const value = Number(r[key as keyof PetaniRecord]);
+        normalized[key] = Number.isFinite(value) ? value : 0;
+      }
+      return normalized as unknown as PetaniRecord;
+    });
   }, [records]);
 
   const safeKartuTaniRecords = useMemo(() => {

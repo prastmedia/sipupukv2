@@ -243,44 +243,61 @@ export const ModalImport: React.FC<ModalImportProps> = ({
     const explicitKab = namaKabupaten.trim();
     const explicitKec = namaKecamatan.trim();
 
-    // Cache Desa lookups in a Map for O(1) resolution across 100,000+ rows
+    // Cache Desa lookups in a Map for O(1) resolution across large imports.
+    // Process in short batches so the browser can paint progress and remain responsive.
     const desaCache = new Map<string, string>();
+    const finalizedRecords: PetaniRecord[] = [];
+    const chunkSize = 3000;
 
-    const finalizedRecords = previewRecords.map((r) => {
-      const targetKab = explicitKab || r.kabupaten || fallbackKab;
-      const targetKec = isBatchImport ? (r.kecamatan || '') : (explicitKec || r.kecamatan || fallbackKec);
+    for (let start = 0; start < previewRecords.length; start += chunkSize) {
+      const end = Math.min(start + chunkSize, previewRecords.length);
+      for (let index = start; index < end; index++) {
+        const r = previewRecords[index];
+        const targetKab = explicitKab || r.kabupaten || fallbackKab;
+        const targetKec = isBatchImport ? (r.kecamatan || '') : (explicitKec || r.kecamatan || fallbackKec);
 
-      let resolvedKodeDesa = r.kodeDesa || '';
-      if (resolvedKodeDesa && registeredDesa.length > 0) {
-        const cacheKey = `${targetKab}|${targetKec}|${resolvedKodeDesa}`;
-        const cached = desaCache.get(cacheKey);
-        if (cached !== undefined) {
-          resolvedKodeDesa = cached;
-        } else {
-          const desaMatch = lookupDesaByKode(
-            resolvedKodeDesa,
-            targetKab,
-            targetKec,
-            registeredDesa
-          );
-          if (
-            desaMatch &&
-            desaMatch.namaDesa &&
-            !resolvedKodeDesa.toLowerCase().includes(desaMatch.namaDesa.toLowerCase())
-          ) {
-            resolvedKodeDesa = `${desaMatch.kodeDesa} - ${desaMatch.namaDesa}`;
+        let resolvedKodeDesa = r.kodeDesa || '';
+        if (resolvedKodeDesa && registeredDesa.length > 0) {
+          const cacheKey = `${targetKab}|${targetKec}|${resolvedKodeDesa}`;
+          const cached = desaCache.get(cacheKey);
+          if (cached !== undefined) {
+            resolvedKodeDesa = cached;
+          } else {
+            const desaMatch = lookupDesaByKode(
+              resolvedKodeDesa,
+              targetKab,
+              targetKec,
+              registeredDesa
+            );
+            if (
+              desaMatch &&
+              desaMatch.namaDesa &&
+              !resolvedKodeDesa.toLowerCase().includes(desaMatch.namaDesa.toLowerCase())
+            ) {
+              resolvedKodeDesa = `${desaMatch.kodeDesa} - ${desaMatch.namaDesa}`;
+            }
+            desaCache.set(cacheKey, resolvedKodeDesa);
           }
-          desaCache.set(cacheKey, resolvedKodeDesa);
         }
+
+        finalizedRecords.push({
+          ...r,
+          kabupaten: targetKab,
+          kecamatan: targetKec,
+          kodeDesa: resolvedKodeDesa,
+        });
       }
 
-      return {
-        ...r,
-        kabupaten: targetKab,
-        kecamatan: targetKec,
-        kodeDesa: resolvedKodeDesa,
-      };
-    });
+      setParseProgress({
+        processed: end,
+        total: previewRecords.length,
+        phase: `Menyiapkan ${end.toLocaleString('id-ID')} dari ${previewRecords.length.toLocaleString('id-ID')} data untuk disimpan...`,
+      });
+      if (end < previewRecords.length) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+    setParseProgress(null);
 
     onImportComplete(finalizedRecords, isBatchImport ? false : replaceMode);
     setIsSavingImport(false);
