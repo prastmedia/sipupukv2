@@ -149,6 +149,54 @@
 }
 
 
+
+/* Shared farmer planting-to-harvest loading experience */
+.farmer-harvest-loader {
+  width: min(100%, 360px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 12px;
+  text-align: center;
+  color: #14532d;
+}
+.farmer-harvest-loader--compact { width: 100%; padding: 8px 4px; gap: 6px; }
+.farmer-harvest-loader--overlay {
+  width: min(92vw, 390px);
+  padding: 22px 24px;
+  border: 1px solid rgba(187, 247, 208, .9);
+  border-radius: 22px;
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 24px 70px rgba(2, 44, 34, .24);
+}
+.farmer-harvest-scene { width: min(100%, 240px); }
+.farmer-harvest-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.farmer-worker { transform-origin: 120px 72px; animation: farmerPlantWork 1.8s ease-in-out infinite; }
+.harvest-plant { transform-box: fill-box; transform-origin: bottom center; animation: riceSeason 3.6s ease-in-out infinite; }
+.harvest-plant--two { animation-delay: 1.8s; }
+.harvest-sparkles { animation: harvestSparkle 1.8s ease-in-out infinite alternate; }
+.farmer-harvest-season { display:flex; justify-content:space-between; padding:0 12px; margin-top:-4px; color:#64748b; font-size:9px; font-weight:900; letter-spacing:.12em; }
+.season-plant { animation: seasonGlow 3.6s infinite; }
+.season-grow { animation: seasonGlow 3.6s 1.2s infinite; }
+.season-harvest { animation: seasonGlow 3.6s 2.4s infinite; }
+.farmer-harvest-label { color:#14532d; font-size:13px; font-weight:900; letter-spacing:.01em; }
+.farmer-harvest-pipebar { display:grid; grid-template-columns:repeat(18,minmax(0,1fr)); gap:3px; width:min(100%,290px); height:9px; }
+.farmer-harvest-pipe { border-radius:3px; background:#dcfce7; border:1px solid #bbf7d0; min-width:0; }
+.farmer-harvest-pipe.is-filled { background:linear-gradient(180deg,#4ade80,#15803d); border-color:#16a34a; box-shadow:0 0 5px rgba(34,197,94,.2); }
+.farmer-harvest-pipe.is-indeterminate { animation: pipebarFlow 1.25s ease-in-out infinite; }
+.farmer-harvest-percent { color:#15803d; font:800 10px ui-monospace,monospace; }
+@keyframes farmerPlantWork { 0%,100% { transform:rotate(0) translateY(0); } 45%,60% { transform:rotate(-5deg) translateY(3px); } }
+@keyframes riceSeason { 0%,18% { transform:scaleY(.18); opacity:.35; } 45% { transform:scaleY(.65); opacity:.8; } 75%,100% { transform:scaleY(1); opacity:1; } }
+@keyframes harvestSparkle { from { opacity:.25; transform:translateY(3px) scale(.8); } to { opacity:1; transform:translateY(-3px) scale(1.08); } }
+@keyframes seasonGlow { 0%,100% { color:#94a3b8; opacity:.55; } 30%,60% { color:#15803d; opacity:1; } }
+@keyframes pipebarFlow { 0%,100% { background:#dcfce7; transform:scaleY(.65); } 50% { background:#16a34a; transform:scaleY(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .farmer-worker,.harvest-plant,.harvest-sparkles,.season-plant,.season-grow,.season-harvest,.farmer-harvest-pipe.is-indeterminate { animation:none !important; }
+}
+
 /* Universal table experience: frozen headers, compact column menu and sort controls. */
 .sipupuk-table-scroll-host {
   max-height: min(70vh, 760px);

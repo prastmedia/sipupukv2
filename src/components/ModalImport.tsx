@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { FarmerHarvestLoader } from './FarmerHarvestLoader';
 import {
   X,
   Upload,
@@ -508,27 +509,12 @@ export const ModalImport: React.FC<ModalImportProps> = ({
 
           {/* Animated Loading Card while Reading / Parsing Excel or Saving Import */}
           {(isProcessing || isSavingImport) && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5 animate-fade-in">
-              <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
-                <span className="flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
-                  <span>
-                    {isSavingImport
-                      ? `Sedang Memuat & Menyimpan ${previewRecords.length.toLocaleString('id-ID')} Data ke Sistem...`
-                      : parseProgress?.phase || 'Sedang membaca & memvalidasi file Excel e-RDKK...'}
-                  </span>
-                </span>
-                {parseProgress && parseProgress.total > 0 && !isSavingImport && (
-                  <span className="font-mono text-emerald-700">
-                    {Math.min(100, Math.round((parseProgress.processed / parseProgress.total) * 100))}%
-                  </span>
-                )}
-              </div>
-              <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-emerald-200">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 rounded-full transition-all duration-200 animate-progress-indeterminate"
-                />
-              </div>
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 animate-fade-in">
+              <FarmerHarvestLoader
+                compact
+                label={isSavingImport ? 'Menyimpan data ke database lokal...' : parseProgress?.phase || 'Membaca data e-RDKK...'}
+                progress={!isSavingImport && parseProgress?.total ? (parseProgress.processed / parseProgress.total) * 100 : undefined}
+              />
             </div>
           )}
 
