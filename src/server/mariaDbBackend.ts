@@ -177,15 +177,19 @@ export async function readSipupukSnapshot(user?: {
       'SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1 LIMIT 1'
     );
     let skDinas: any = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : undefined;
-    const stored = Number(row.version) >= 5
-      ? {
+    const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
+    // Central super admins can use the exact compact snapshot already stored in
+    // MariaDB. Avoid reading every relational row, unpacking it, and packing it
+    // again when no regional filtering or identity masking is required.
+    const globalCompactFastPath = globalAccess && user?.permissions?.canViewByNameNik !== false;
+    const stored = globalCompactFastPath || Number(row.version) < 5
+      ? JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'))
+      : {
           petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
           desa: packDesaCompact(await readRelationalRows(conn, 'sipupuk_desa_records', 'desa')),
           kartuTani: packKartuTaniCompact(await readRelationalRows(conn, 'sipupuk_kartu_tani_records', 'kartuTani')),
           ipubers: packIpubersCompact(await readRelationalRows(conn, 'sipupuk_ipubers_records', 'ipubers')),
-        }
-      : JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'));
-    const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
+        };
     const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
     const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
     const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
@@ -195,11 +199,26 @@ export async function readSipupukSnapshot(user?: {
       allowedKabupaten.has(normalizeKab(kabupaten)) &&
       (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
     );
+    let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
+    if (globalCompactFastPath) {
+      return {
+        v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
+        deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
+        mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
+        compressionStats: JSON.parse(row.compression_stats_json),
+        wilayahList, usersList: [], deletedUsernames: [],
+        desa: stored.desa || EMPTY_COMPACT,
+        petani: stored.petani || EMPTY_COMPACT,
+        kartuTani: stored.kartuTani || EMPTY_COMPACT,
+        ipubers: stored.ipubers || EMPTY_COMPACT,
+        ...(kiosCoverage ? { kiosCoverage } : stored.kiosCoverage ? { kiosCoverage: stored.kiosCoverage } : {}),
+        ...(Array.isArray(skDinas) ? { skDinas } : Array.isArray(stored.skDinas) ? { skDinas: stored.skDinas } : {}),
+      };
+    }
     let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
     let desa = unpackDesaCompact(stored.desa || EMPTY_COMPACT);
     let kartuTani = unpackKartuTaniCompact(stored.kartuTani || EMPTY_COMPACT);
     let ipubers = unpackIpubersCompact(stored.ipubers || EMPTY_COMPACT);
-    let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
     if (!globalAccess) {
       if (Array.isArray(skDinas)) skDinas = skDinas.filter((item: any) => permitted(item.kabupaten, item.kecamatan));
       petani = petani.filter(item => permitted(item.kabupaten, item.kecamatan));
