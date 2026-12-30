@@ -568,16 +568,21 @@ export function computeKecamatanMonitoringData(
     const candidateKiosKey = getKiosIdentityKey(cleanKode, resolvedNama);
 
     const existingListForNik = bucketsByNik.get(cleanNik) || [];
-    const fallbackBucket = existingListForNik[0];
+    const firstFallbackBucket = existingListForNik[0];
 
     const effectiveKec =
       (targetKecKey ? selectedKecamatan : '') ||
       meta.kecamatan ||
       (isErdkk ? selectedKecamatan : '') ||
-      fallbackBucket?.kecamatan ||
+      firstFallbackBucket?.kecamatan ||
       selectedKecamatan ||
       'Rawamerta';
     const effectiveKecKey = cleanKecamatanKey(effectiveKec);
+    // Metadata fallback harus berasal dari kecamatan yang sama, bukan bucket
+    // NIK yang kebetulan dibuat lebih dulu di kecamatan lain.
+    const fallbackBucket =
+      existingListForNik.find((bucket) => cleanKecamatanKey(bucket.kecamatan) === effectiveKecKey) ||
+      (targetKecKey || meta.kecamatan ? undefined : firstFallbackBucket);
 
     const cleanPoktan = (meta.poktan || '').trim() || (fallbackBucket?.primaryNamaPoktan || 'Tanpa Poktan');
     const rawKodeDesa = (meta.kodeDesa || meta.desa || '').trim() || (fallbackBucket?.primaryKodeDesa || '-');
