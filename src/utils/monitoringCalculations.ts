@@ -217,7 +217,7 @@ export function getPoktanTransactionBreakdowns(
   selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
 ): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
   const normalizeDimension = (value?: string) =>
-    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
   const targetPoktan = normalizeDimension(detail.namaPoktan);
   const targetDesa = normalizeDimension(detail.kodeDesa);
   const matchingDetailCount = (txPoktan?: string, txKodeDesa?: string, txDesa?: string) => {
