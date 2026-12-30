@@ -120,7 +120,7 @@ export function extractMonthFromDateString(dateStr?: string): number {
   }
 
   // Compact Indonesian date DDMMYYYY (e.g. 15032026).
-  const compactDmy = s.match(/^(\\d{2})(\\d{2})(\\d{4})$/);
+  const compactDmy = s.match(/^(\d{2})(\d{2})(\d{4})$/);
   if (compactDmy) {
     const day = Number(compactDmy[1]);
     const month = Number(compactDmy[2]);
@@ -187,7 +187,7 @@ export const formatExcelDateValue = (
   }
 
   // Normalize compact DDMMYYYY -> YYYY-MM-DD.
-  const compactDmy = str.match(/^(\\d{2})(\\d{2})(\\d{4})$/);
+  const compactDmy = str.match(/^(\d{2})(\d{2})(\d{4})$/);
   if (compactDmy) {
     const d = Number(compactDmy[1]);
     const m = Number(compactDmy[2]);
@@ -199,7 +199,7 @@ export const formatExcelDateValue = (
   }
 
   // Normalize DD-MM-YYYY or DD/MM/YYYY -> YYYY-MM-DD
-  const dmyMatch = str.match(/^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})/);
+  const dmyMatch = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
   if (dmyMatch) {
     const p1 = parseInt(dmyMatch[1], 10);
     const p2 = parseInt(dmyMatch[2], 10);
