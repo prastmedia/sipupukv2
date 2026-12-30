@@ -116,6 +116,18 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
 
   if (!isOpen) return null;
 
+  if (isProcessing) {
+    return (
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+        <FarmerHarvestLoader
+          overlay
+          label={mode === 'pull_confirm' ? 'Loading database terbaru' : 'Menyimpan database terbaru'}
+          progress={progressPercent}
+        />
+      </div>
+    );
+  }
+
   const isConnected100 = connCheck.ok && connCheck.status === 'connected';
   const displayCounts =
     mode === 'pull_confirm'
