@@ -300,6 +300,34 @@ export const mergeInitialKiosCoverage = (
   };
 };
 
+
+/** Applies the exact same date/id ordered coverage transitions while yielding between batches. */
+export const applyCoverageTransactionsInBatches = async (
+  current: KiosCoverageState,
+  transactions: Array<{ record: CoverageTransaction; type: 'kartu_tani' | 'ipubers' }>,
+  records: PetaniRecord[],
+  onProgress?: (processed: number, total: number) => void,
+  now = Date.now(),
+  batchSize = 250,
+): Promise<KiosCoverageState> => {
+  const ordered = [...transactions].sort((a, b) => {
+    const dateA = String(a.record.tglInput || a.record.tglTebus || '').slice(0, 10);
+    const dateB = String(b.record.tglInput || b.record.tglTebus || '').slice(0, 10);
+    return dateA.localeCompare(dateB) || String(a.record.id).localeCompare(String(b.record.id));
+  });
+  let state = current;
+  for (let start = 0; start < ordered.length; start += batchSize) {
+    const end = Math.min(start + batchSize, ordered.length);
+    for (let i = start; i < end; i++) {
+      const item = ordered[i];
+      state = applyCoverageTransaction(state, item.record, item.type, records, now).state;
+    }
+    onProgress?.(end, ordered.length);
+    if (end < ordered.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  return state;
+};
+
 export const applyCoverageTransactions = (
   current: KiosCoverageState,
   transactions: Array<{ record: CoverageTransaction; type: 'kartu_tani' | 'ipubers' }>,
