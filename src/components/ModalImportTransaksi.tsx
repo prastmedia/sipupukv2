@@ -199,44 +199,59 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   if (!isOpen) return null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     setErrorMsg(null);
     setIsParsing(true);
     setParseProgress({ processed: 0, total: 100, phase: 'Membaca file Excel...' });
     try {
+      const allKartuTani: TransaksiKartuTani[] = [];
+      const allIpubers: TransaksiIpubers[] = [];
+      let emptyFiles = 0;
+      for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+        const file = files[fileIndex];
+        const filePrefix = `File ${fileIndex + 1}/${files.length} — ${file.name}: `;
+        if (isKartuTani) {
+          const parsed = await parseExcelTransaksiKartuTani(
+            file,
+            selectedKabupaten.trim(),
+            selectedBulan.trim(),
+            (processed, total, phase) => {
+              setParseProgress({ processed, total, phase: filePrefix + phase });
+            }
+          );
+          if (parsed?.length) allKartuTani.push(...parsed);
+          else emptyFiles++;
+        } else {
+          const parsed = await parseExcelTransaksiIpubers(
+            file,
+            selectedKabupaten.trim(),
+            selectedBulan.trim(),
+            (processed, total, phase) => {
+              setParseProgress({ processed, total, phase: filePrefix + phase });
+            }
+          );
+          if (parsed?.length) allIpubers.push(...parsed);
+          else emptyFiles++;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      setCurrentFileName(files.map((file) => file.name).join(', '));
       if (isKartuTani) {
-        const parsed = await parseExcelTransaksiKartuTani(
-          file,
-          selectedKabupaten.trim(),
-          selectedBulan.trim(),
-          (processed, total, phase) => {
-            setParseProgress({ processed, total, phase });
-          }
-        );
-        if (!parsed || parsed.length === 0) {
-          setErrorMsg('File Excel tidak memiliki baris data transaksi Kartu Tani yang valid.');
+        if (allKartuTani.length === 0) {
+          setErrorMsg('Semua file Excel tidak memiliki baris transaksi Kartu Tani yang valid.');
           setRawKartuTani([]);
         } else {
-          setCurrentFileName(file.name);
-          setRawKartuTani(parsed);
+          setRawKartuTani(allKartuTani);
+          if (emptyFiles) setErrorMsg(`${emptyFiles} file tidak berisi transaksi valid dan dilewati.`);
         }
+      } else if (allIpubers.length === 0) {
+        setErrorMsg('Semua file Excel tidak memiliki baris transaksi i-Pubers yang valid.');
+        setRawIpubers([]);
       } else {
-        const parsed = await parseExcelTransaksiIpubers(
-          file,
-          selectedKabupaten.trim(),
-          selectedBulan.trim(),
-          (processed, total, phase) => {
-            setParseProgress({ processed, total, phase });
-          }
-        );
-        if (!parsed || parsed.length === 0) {
-          setErrorMsg('File Excel tidak memiliki baris data transaksi i-Pubers yang valid.');
-          setRawIpubers([]);
-        } else {
-          setCurrentFileName(file.name);
-          setRawIpubers(parsed);
-        }
+        setRawIpubers(allIpubers);
+        if (emptyFiles) setErrorMsg(`${emptyFiles} file tidak berisi transaksi valid dan dilewati.`);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Gagal membaca file Excel Transaksi.');
@@ -465,6 +480,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                   ref={fileInputRef}
                   onChange={handleFileChange}
                   accept=".xlsx,.xls,.csv"
+                  multiple
                   className="hidden"
                 />
                 <button
@@ -494,7 +510,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
                       ? 'Memproses File...'
                       : currentFileName
                       ? 'Ganti File Excel'
-                      : 'Pilih File Excel'}
+                      : 'Pilih Banyak File Excel'}
                   </span>
                 </button>
               </div>
