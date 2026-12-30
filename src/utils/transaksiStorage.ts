@@ -120,6 +120,16 @@ export function extractMonthFromDateString(dateStr?: string): number {
     if (first >= 1 && first <= 12 && second > 12) return first;
   }
 
+  // Compact Indonesian date DDMMYYYY (e.g. 15032026).
+  const compactDmy = s.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (compactDmy) {
+    const day = Number(compactDmy[1]);
+    const month = Number(compactDmy[2]);
+    const year = Number(compactDmy[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (month >= 1 && month <= 12 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) return month;
+  }
+
   // Check month name inside string e.g. "12 Mei 2024" or "15-Agt-2024"
   const mFromText = parseMonthFromText(s);
   if (mFromText >= 1 && mFromText <= 12) return mFromText;
@@ -173,6 +183,18 @@ export const formatExcelDateValue = (
     const m = parseInt(isoMatch[2], 10);
     const d = parseInt(isoMatch[3], 10);
     if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // Normalize compact DDMMYYYY -> YYYY-MM-DD.
+  const compactDmy = str.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (compactDmy) {
+    const d = Number(compactDmy[1]);
+    const m = Number(compactDmy[2]);
+    const y = Number(compactDmy[3]);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (m >= 1 && m <= 12 && date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d) {
       return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     }
   }
@@ -666,9 +688,12 @@ export const parseExcelTransaksiKartuTani = async (
         tglTebus,
         hintBulan
       );
+      const monthFromTglTebus = extractMonthFromDateString(tglTebus);
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(rawCellBulan || undefined, tglTebus);
+        (monthFromTglTebus >= 1 && monthFromTglTebus <= 12
+          ? BULAN_LIST[monthFromTglTebus - 1]
+          : normalizeBulan(rawCellBulan || undefined, tglTebus));
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
       const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
@@ -961,9 +986,12 @@ export const parseExcelTransaksiIpubers = async (
         tglTebus,
         hintBulan
       );
+      const monthFromTglTebus = extractMonthFromDateString(tglTebus);
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(rawCellBulan || undefined, tglTebus);
+        (monthFromTglTebus >= 1 && monthFromTglTebus <= 12
+          ? BULAN_LIST[monthFromTglTebus - 1]
+          : normalizeBulan(rawCellBulan || undefined, tglTebus));
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
       const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
@@ -1254,11 +1282,13 @@ export const mergeTransaksiKartuTani = (
 
   if (mode === 'replace_scope' && newList.length > 0) {
     const targetKab = newList[0].kabupaten;
-    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const targetMonths = new Set(newList.map((record) =>
+      (record.bulan || getBulanFromDate(record.tglTebus)).toLowerCase()
+    ));
     const kept = existingList.filter((ex) => {
       const sameKab = isSameKabupaten(ex.kabupaten, targetKab);
       const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-      return !(sameKab && exBulan === targetBulan);
+      return !(sameKab && targetMonths.has(exBulan));
     });
     return [...newList, ...kept];
   }
@@ -1301,11 +1331,13 @@ export const mergeTransaksiIpubers = (
 
   if (mode === 'replace_scope' && newList.length > 0) {
     const targetKab = newList[0].kabupaten;
-    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const targetMonths = new Set(newList.map((record) =>
+      (record.bulan || getBulanFromDate(record.tglTebus)).toLowerCase()
+    ));
     const kept = existingList.filter((ex) => {
       const sameKab = isSameKabupaten(ex.kabupaten, targetKab);
       const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-      return !(sameKab && exBulan === targetBulan);
+      return !(sameKab && targetMonths.has(exBulan));
     });
     return [...newList, ...kept];
   }
@@ -1425,14 +1457,16 @@ export async function mergeTransaksiKartuTaniInBatches(
   if (mode === 'replace_all') return [...newList];
   if (mode === 'replace_scope' && newList.length > 0) {
     const targetKab = newList[0].kabupaten;
-    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const targetMonths = new Set(newList.map((record) =>
+      (record.bulan || getBulanFromDate(record.tglTebus)).toLowerCase()
+    ));
     const kept: TransaksiKartuTani[] = [];
     for (let start = 0; start < existingList.length; start += IMPORT_BATCH_SIZE) {
       const end = Math.min(start + IMPORT_BATCH_SIZE, existingList.length);
       for (let i = start; i < end; i++) {
         const ex = existingList[i];
         const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-        if (!(isSameKabupaten(ex.kabupaten, targetKab) && exBulan === targetBulan)) kept.push(ex);
+        if (!(isSameKabupaten(ex.kabupaten, targetKab) && targetMonths.has(exBulan))) kept.push(ex);
       }
       onProgress?.(end, existingList.length, 'Menyiapkan data transaksi Kartu Tani...');
       if (end < existingList.length) await yieldToBrowser();
@@ -1465,14 +1499,16 @@ export async function mergeTransaksiIpubersInBatches(
   if (mode === 'replace_all') return [...newList];
   if (mode === 'replace_scope' && newList.length > 0) {
     const targetKab = newList[0].kabupaten;
-    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const targetMonths = new Set(newList.map((record) =>
+      (record.bulan || getBulanFromDate(record.tglTebus)).toLowerCase()
+    ));
     const kept: TransaksiIpubers[] = [];
     for (let start = 0; start < existingList.length; start += IMPORT_BATCH_SIZE) {
       const end = Math.min(start + IMPORT_BATCH_SIZE, existingList.length);
       for (let i = start; i < end; i++) {
         const ex = existingList[i];
         const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
-        if (!(isSameKabupaten(ex.kabupaten, targetKab) && exBulan === targetBulan)) kept.push(ex);
+        if (!(isSameKabupaten(ex.kabupaten, targetKab) && targetMonths.has(exBulan))) kept.push(ex);
       }
       onProgress?.(end, existingList.length, 'Menyiapkan data transaksi i-Pubers...');
       if (end < existingList.length) await yieldToBrowser();
