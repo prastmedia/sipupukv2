@@ -39,6 +39,7 @@ import {
   diffBreakdowns,
   checkExceeded,
   finalizeBreakdownTotal,
+  getPoktanTransactionBreakdowns,
 } from '../utils/monitoringCalculations';
 import { ModalDetailMonitoringKios } from './ModalDetailMonitoringKios';
 import { BULAN_LIST, getMusimTanamFromDate } from '../utils/transaksiStorage';
@@ -384,27 +385,11 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               : pd.alokasiTahunan;
 
           item.alokasi = sumBreakdowns(item.alokasi, pdAlok);
-          const allocRatio = alok.total > 0 ? Math.min(1, pdAlok.total / alok.total) : (1 / r.poktanDetails.length);
-          const pdKt: FertilizerBreakdown = {
-            urea: kt.urea * allocRatio,
-            npk: kt.npk * allocRatio,
-            za: kt.za * allocRatio,
-            sp36: kt.sp36 * allocRatio,
-            organik: kt.organik * allocRatio,
-            organikCair: kt.organikCair * allocRatio,
-            npkFormula: kt.npkFormula * allocRatio,
-            total: kt.total * allocRatio,
-          };
-          const pdIp: FertilizerBreakdown = {
-            urea: ip.urea * allocRatio,
-            npk: ip.npk * allocRatio,
-            za: ip.za * allocRatio,
-            sp36: ip.sp36 * allocRatio,
-            organik: ip.organik * allocRatio,
-            organikCair: ip.organikCair * allocRatio,
-            npkFormula: ip.npkFormula * allocRatio,
-            total: ip.total * allocRatio,
-          };
+          // Atribusikan transaksi ke Poktan/Desa berdasarkan metadata transaksi,
+          // bukan membagi transaksi secara proporsional terhadap alokasi.
+          const { kt: pdKt, ip: pdIp } = getPoktanTransactionBreakdowns(
+            r, pd, selectedBulan, selectedMT
+          );
           const pdTebus = sumBreakdowns(pdKt, pdIp);
           const pdSisa = diffBreakdowns(pdAlok, pdTebus);
 
