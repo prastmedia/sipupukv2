@@ -106,6 +106,16 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
   const [selectedKartuTaniIds, setSelectedKartuTaniIds] = useState<Set<string>>(new Set());
   const [selectedIpubersIds, setSelectedIpubersIds] = useState<Set<string>>(new Set());
 
+  const activeExportFilterText = [
+    filterKabupaten && `Kabupaten: ${filterKabupaten}`,
+    filterKecamatan && `Kecamatan: ${filterKecamatan}`,
+    filterDesa && `Desa: ${filterDesa}`,
+    filterPoktan && `Poktan: ${filterPoktan}`,
+    filterStatus && `Status: ${filterStatus}`,
+    filterBulan && `Bulan: ${filterBulan}`,
+    searchTerm && `Pencarian: "${searchTerm}"`,
+  ].filter(Boolean).join(' | ') || 'Semua Data';
+ 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(15);
@@ -1079,10 +1089,10 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
             <button
               onClick={() => {
                 if (activeSubTab === 'kartu_tani') {
-                  exportTransaksiKartuTaniToExcel(filteredKartuTani);
+                  exportTransaksiKartuTaniToExcel(filteredKartuTani, 'Transaksi_Kartu_Tani.xlsx', activeExportFilterText);
                   showToast('File Transaksi Kartu Tani berhasil diekspor!');
                 } else {
-                  exportTransaksiIpubersToExcel(filteredIpubers);
+                  exportTransaksiIpubersToExcel(filteredIpubers, 'Transaksi_Ipubers.xlsx', activeExportFilterText);
                   showToast('File Transaksi i-Pubers berhasil diekspor!');
                 }
               }}
