@@ -924,18 +924,24 @@ export function computeKecamatanMonitoringData(
       let regAlokMT3 = createEmptyBreakdown();
       let regKiosNames = '';
       let refErdkkRecord: PetaniRecord | undefined;
+      let registeredSourceKiosKey = '';
 
-      if (regBuckets.length > 0) {
-        for (const rb of regBuckets) {
-          regAlokMT1 = sumBreakdowns(regAlokMT1, rb.alokasiMT1);
-          regAlokMT2 = sumBreakdowns(regAlokMT2, rb.alokasiMT2);
-          regAlokMT3 = sumBreakdowns(regAlokMT3, rb.alokasiMT3);
-        }
-        regKiosNames = regBuckets.map((rb) => rb.namaKios).join(', ');
-      } else {
-        // Fallback ke data e-RDKK master jika petani terdaftar di kecamatan/kios lain
-        const globalErdkk = erdkkRecordsByNik.get(nik) || [];
-        if (globalErdkk.length > 0) {
+      if (regBuckets.length === 1) {
+        const rb = regBuckets[0];
+        regAlokMT1 = sumBreakdowns(regAlokMT1, rb.alokasiMT1);
+        regAlokMT2 = sumBreakdowns(regAlokMT2, rb.alokasiMT2);
+        regAlokMT3 = sumBreakdowns(regAlokMT3, rb.alokasiMT3);
+        regKiosNames = rb.namaKios;
+        registeredSourceKiosKey = rb.kiosKey;
+      } else if (regBuckets.length === 0) {
+        // Fallback hanya dari kecamatan yang sama dan satu kios sumber yang jelas.
+        // NIK multi-kios tidak boleh menggabungkan alokasi beberapa pengecer.
+        const globalErdkk = (erdkkRecordsByNik.get(nik) || []).filter(
+          (record) => cleanKecamatanKey(record.kecamatan) === cleanKecamatanKey(nrb.kecamatan)
+        );
+        const sourceKiosKeys = new Set(globalErdkk.map((record) => getKiosIdentityKey(record.kodeKios, record.namaKios)));
+        if (globalErdkk.length > 0 && sourceKiosKeys.size === 1) {
+          registeredSourceKiosKey = Array.from(sourceKiosKeys)[0];
           refErdkkRecord = globalErdkk[0];
           const kNames = new Set<string>();
           for (const gr of globalErdkk) {
@@ -1015,7 +1021,7 @@ export function computeKecamatanMonitoringData(
               const kt = kartuTaniRecords[i];
               if (cleanNikFast(kt.nik) === nik && isTransactionInTargetKecamatan(kt.nik, kt.kabupaten, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) {
                 const kKey = getKiosIdentityKey(undefined, kt.namaKios);
-                if (kKey !== nrb.kiosKey) {
+                if (registeredSourceKiosKey && kKey === registeredSourceKiosKey) {
                   priorTebus.urea += Number(kt.urea) || 0;
                   priorTebus.npk += Number(kt.npk) || 0;
                   priorTebus.za += Number(kt.za) || 0;
@@ -1030,7 +1036,7 @@ export function computeKecamatanMonitoringData(
               const ip = ipubersRecords[i];
               if (cleanNikFast(ip.nik) === nik && isTransactionInTargetKecamatan(ip.nik, ip.kabupaten, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) {
                 const kKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
-                if (kKey !== nrb.kiosKey) {
+                if (registeredSourceKiosKey && kKey === registeredSourceKiosKey) {
                   priorTebus.urea += Number(ip.urea) || 0;
                   priorTebus.npk += Number(ip.npk) || 0;
                   priorTebus.za += Number(ip.za) || 0;
