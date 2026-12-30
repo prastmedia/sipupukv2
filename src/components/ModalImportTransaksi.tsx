@@ -501,26 +501,12 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
 
             {/* Live Progress Bar for Large Excel Files or Saving */}
             {(isParsing || isSavingImport) && (
-              <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-1.5 animate-fade-in">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                    <span>
-                      {isSavingImport
-                        ? `Sedang memuat & menyimpan ${stats.total.toLocaleString('id-ID')} transaksi ke database...`
-                        : parseProgress?.phase || 'Membaca & memproses file Excel...'}
-                    </span>
-                  </span>
-                  {!isSavingImport && <span className="font-mono text-emerald-700">{progressPercent}%</span>}
-                </div>
-                <div className="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full bg-gradient-to-r from-emerald-500 to-teal-600 transition-all duration-150 ${
-                      isSavingImport ? 'w-full animate-progress-indeterminate' : ''
-                    }`}
-                    style={isSavingImport ? undefined : { width: `${Math.max(5, progressPercent)}%` }}
-                  />
-                </div>
+              <div className="p-3 rounded-xl bg-white border border-emerald-200 animate-fade-in">
+                <FarmerHarvestLoader
+                  compact
+                  label={isSavingImport ? 'Menyimpan transaksi ke database lokal...' : parseProgress?.phase || 'Membaca file transaksi...'}
+                  progress={!isSavingImport ? progressPercent : undefined}
+                />
               </div>
             )}
           </div>
