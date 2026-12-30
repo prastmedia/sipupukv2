@@ -1041,7 +1041,8 @@ export function computeKecamatanMonitoringData(
           if (primaryNamaDesa !== '-') nrb.desaSet.add(primaryNamaDesa);
           if (primaryKodeDesa !== '-') nrb.kodeDesaSet.add(primaryKodeDesa);
 
-          let pDetail = nrb.poktanDetailsMap.get(primaryPoktan);
+          const primaryPoktanDesaKey = `${primaryPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(primaryKodeDesa)}`;
+          let pDetail = nrb.poktanDetailsMap.get(primaryPoktanDesaKey);
           if (!pDetail) {
             pDetail = {
               namaPoktan: primaryPoktan,
@@ -1059,7 +1060,7 @@ export function computeKecamatanMonitoringData(
               alokasiTahunan: { ...sisaAtTx },
               erdkkRecordCount: 0,
             };
-            nrb.poktanDetailsMap.set(primaryPoktan, pDetail);
+            nrb.poktanDetailsMap.set(primaryPoktanDesaKey, pDetail);
           } else {
             pDetail.alokasiMT1 = { ...nrb.alokasiMT1 };
             pDetail.alokasiMT2 = { ...nrb.alokasiMT2 };
