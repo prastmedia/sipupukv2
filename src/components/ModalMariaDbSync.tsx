@@ -312,18 +312,18 @@ export const ModalMariaDbSync: React.FC<ModalMariaDbSyncProps> = ({
                     <ol className="list-decimal pl-4 space-y-1 text-slate-700 font-medium leading-relaxed">
                       <li>Pastikan container MariaDB aktif dan dapat dijangkau dari network Docker yang sama dengan SIPUPUK.</li>
                       <li>Pastikan nama network eksternal pada Compose sesuai dengan network MariaDB, dan host database diatur ke <code>mariadb</code>.</li>
-                      <li>Pastikan database yang dipilih adalah <code>sipupukv2</code> dan user aplikasi memiliki hak akses pada database tersebut.</li>
-                      <li>Periksa nilai <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_NAME</code>, <code>DB_USER</code>, dan <code>DB_PASSWORD</code> pada environment container SIPUPUK.</li>
+                      <li>Pastikan tenant Kabupaten/tahun yang dipilih sudah terdaftar dan akun memiliki akses ke tenant tersebut.</li>
+                      <li>Jika pemeriksaan seluruh tenant berhasil tetapi metadata gagal, login ulang lalu periksa sesi dan hak akses akun pada tenant aktif. Jangan mengubah environment database sebelum hasil diagnostik diperiksa.</li>
                     </ol>
                     <div className="pt-1 flex items-center justify-end gap-2">
                       <a
-                        href="/api/health"
+                        href="/api/single-db/checksum"
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-emerald-700 text-[11px] font-bold shadow-2xs hover:bg-slate-50 transition"
                       >
                         <Zap className="w-3 h-3 text-amber-500" />
-                        <span>Buka Cek Diagnostik API (/api/health)</span>
+                        <span>Cek Metadata Tenant Aktif (/api/single-db/checksum)</span>
                       </a>
                     </div>
                   </div>
