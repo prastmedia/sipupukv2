@@ -44,7 +44,7 @@ import {
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-// 180 KB per HTTP POST chunk — guaranteed to pass through any Cloud Run / Nginx / Reverse Proxy body size limit
+// 180 KB per HTTP POST chunk — guaranteed to pass through any HTTP / Nginx / Reverse Proxy body size limit
 const PUSH_CHUNK_CHAR_SIZE = 180_000;
 
 export interface MariaDbCompressionStats {
@@ -75,7 +75,7 @@ export interface MariaDbOnlineMetadata {
   };
 }
 
-export interface CloudSyncStatus {
+export interface LocalStagingStatus {
   isSyncing: boolean;
   isConnected: boolean;
   lastSyncedAt?: number;
