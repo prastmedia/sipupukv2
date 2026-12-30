@@ -118,10 +118,11 @@ export const ModalMariaDbSync: React.FC<ModalMariaDbSyncProps> = ({
 
   if (isProcessing) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/25 p-4">
         <FarmerHarvestLoader
           overlay
-          label={mode === 'pull_confirm' ? 'Loading database terbaru' : 'Menyimpan database terbaru'}
+          userName={userName}
+          label={progressStage || (mode === 'pull_confirm' ? 'Database sedang dimuat...' : 'Menyimpan database terbaru...')}
           progress={progressPercent}
         />
       </div>
