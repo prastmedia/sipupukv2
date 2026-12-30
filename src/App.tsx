@@ -2125,7 +2125,7 @@ export default function App() {
         isProcessing={isMariaDBProcessing}
         progressPercent={mariaDbProgressPercent}
         progressStage={mariaDbProgressStage}
-        userName={currentUser?.namaLengkap || currentUser?.username}
+        userName={currentUser?.username || currentUser?.namaLengkap}
         isSuperAdmin={isGlobalAdmin}
         pendingChangesCount={pendingMariaDBChanges}
         onlineCounts={mariaDbOnlineMeta?.counts}
