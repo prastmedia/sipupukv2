@@ -320,7 +320,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   const activeIpubersRecords = useMemo(() => safeIpubersRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
-    const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
+    const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
   }), [safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
