@@ -64,6 +64,13 @@ export async function initializeSipupukSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_transaction_cutoff (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      setting_json LONGTEXT NOT NULL,
+      updated_at BIGINT UNSIGNED NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
     CREATE TABLE IF NOT EXISTS sipupuk_sk_dinas_state (
       id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
       state_json LONGTEXT NOT NULL,
@@ -523,4 +530,32 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     conn.release();
   }
   return { ok: true, dbChecksum: meta.dbChecksum, updatedAt: meta.updatedAt, counts: meta.counts };
+}
+
+
+export async function readTransactionCutoff(): Promise<{ date: string; time: string; isManualOverride?: boolean }> {
+  const [rows] = await getMariaDbPool().execute<RowDataPacket[]>(
+    'SELECT setting_json FROM sipupuk_transaction_cutoff WHERE id = 1 LIMIT 1'
+  );
+  if (!rows.length) return { date: '02-10-2026', time: '18:00', isManualOverride: false };
+  try {
+    const setting = JSON.parse(String(rows[0].setting_json || '{}'));
+    return {
+      date: typeof setting.date === 'string' ? setting.date : '02-10-2026',
+      time: typeof setting.time === 'string' ? setting.time : '18:00',
+      isManualOverride: Boolean(setting.isManualOverride),
+    };
+  } catch {
+    return { date: '02-10-2026', time: '18:00', isManualOverride: false };
+  }
+}
+
+export async function saveTransactionCutoff(setting: { date: string; time: string; isManualOverride?: boolean }): Promise<void> {
+  if (!/^\\d{2}-\\d{2}-\\d{4}$/.test(setting.date) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(setting.time)) {
+    throw new Error('Tanggal atau waktu batas transaksi tidak valid.');
+  }
+  await getMariaDbPool().execute(
+    'INSERT INTO sipupuk_transaction_cutoff (id, setting_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE setting_json=VALUES(setting_json), updated_at=VALUES(updated_at)',
+    [JSON.stringify({ date: setting.date, time: setting.time, isManualOverride: Boolean(setting.isManualOverride) }), Date.now()]
+  );
 }
