@@ -10,6 +10,7 @@ import {
 } from './wilayahUtils';
 import { saveKartuTaniToDB, saveIpubersToDB, LS_COMPACT_KT, LS_COMPACT_IP } from './dbStorage';
 import { unpackKartuTaniCompact, unpackIpubersCompact } from './compactCodec';
+import { readExcelRowsInWorker } from './xlsxWorker';
 
 export const STORAGE_KEY_KARTU_TANI = 'si_pupuk_transaksi_kartu_tani_v1';
 export const STORAGE_KEY_IPUBERS = 'si_pupuk_transaksi_ipubers_v1';
@@ -530,20 +531,9 @@ export const parseExcelTransaksiKartuTani = async (
   onProgress?.(0, 100, 'Membaca file Excel ke memori...');
   await new Promise((r) => setTimeout(r, 0));
 
-  const buffer = await file.arrayBuffer();
-  onProgress?.(0, 100, 'Mengurai struktur lembar kerja Excel...');
+  onProgress?.(0, 100, 'Mengurai struktur lembar kerja Excel di background...');
+  const rawData = await readExcelRowsInWorker(file);
   await new Promise((r) => setTimeout(r, 0));
-
-  const workbook = XLSX.read(buffer, {
-    type: 'array',
-    dense: true,
-    cellFormula: false,
-    cellHTML: false,
-    cellStyles: false,
-  });
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
-  const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
   if (!rawData || rawData.length < 2) {
     throw new Error('File tidak memiliki data atau tidak memiliki baris header.');
@@ -816,20 +806,9 @@ export const parseExcelTransaksiIpubers = async (
   onProgress?.(0, 100, 'Membaca file Excel ke memori...');
   await new Promise((r) => setTimeout(r, 0));
 
-  const buffer = await file.arrayBuffer();
-  onProgress?.(0, 100, 'Mengurai struktur lembar kerja Excel...');
+  onProgress?.(0, 100, 'Mengurai struktur lembar kerja Excel di background...');
+  const rawData = await readExcelRowsInWorker(file);
   await new Promise((r) => setTimeout(r, 0));
-
-  const workbook = XLSX.read(buffer, {
-    type: 'array',
-    dense: true,
-    cellFormula: false,
-    cellHTML: false,
-    cellStyles: false,
-  });
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
-  const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
   if (!rawData || rawData.length < 2) {
     throw new Error('File tidak memiliki data atau tidak memiliki baris header.');
