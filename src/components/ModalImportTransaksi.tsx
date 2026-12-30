@@ -84,6 +84,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
   const [isSavingImport, setIsSavingImport] = useState<boolean>(false);
+  const [isCalculatingStats, setIsCalculatingStats] = useState<boolean>(false);
   const [parseProgress, setParseProgress] = useState<{
     processed: number;
     total: number;
@@ -166,9 +167,13 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     if (!isOpen) return;
     let cancelled = false;
     setStats({ total: 0, willOverwrite: 0, willInsert: 0, detectedMonths: [] });
+    const list = isKartuTani ? effectiveKartuTani : effectiveIpubers;
+    if (list.length === 0) {
+      setIsCalculatingStats(false);
+      return;
+    }
+    setIsCalculatingStats(true);
     const calculate = async () => {
-      const list = isKartuTani ? effectiveKartuTani : effectiveIpubers;
-      if (list.length === 0) return;
       setParseProgress({ processed: 0, total: list.length, phase: 'Menyiapkan indeks kecocokan data lama...' });
       try {
         const result = isKartuTani
@@ -180,7 +185,10 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
       } catch (error) {
         if (!cancelled) setErrorMsg(error instanceof Error ? error.message : 'Gagal menghitung kecocokan transaksi.');
       } finally {
-        if (!cancelled) setParseProgress(null);
+        if (!cancelled) {
+          setParseProgress(null);
+          setIsCalculatingStats(false);
+        }
       }
     };
     void calculate();
@@ -731,7 +739,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
             </button>
             <button
               onClick={handleConfirm}
-              disabled={!hasRecords || isParsing || isSavingImport}
+              disabled={!hasRecords || isParsing || isSavingImport || isCalculatingStats}
               className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-emerald-950/20 transition cursor-pointer"
             >
               {isSavingImport ? (
