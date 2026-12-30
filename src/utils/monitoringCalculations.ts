@@ -498,17 +498,42 @@ export function computeKecamatanMonitoringData(
     kodeKiosRaw: string | undefined, namaKiosRaw: string | undefined, desaRaw: string | undefined
   ): boolean => {
     if (selectedKabupaten && kabupatenRaw && !isSameKabupaten(kabupatenRaw, selectedKabupaten)) return false;
-    if (!targetKecKey) return true;
     const txKecKey = cleanKecamatanKey(kecamatanRaw);
+    // In tampilan semua kecamatan, transaksi lama tanpa kecamatan tidak boleh
+    // ditebak masuk ke kecamatan pertama yang kebetulan ditemukan.
+    if (!targetKecKey) return !!txKecKey;
     if (txKecKey) return txKecKey === targetKecKey;
-    const kiosKey = getKiosIdentityKey(kodeKiosRaw, namaKiosRaw);
-    if ((kodeKiosRaw || namaKiosRaw) && (kecKiosKeys.has(kiosKey) || kecKiosNames.has(normalizeDesaKey(namaKiosRaw)))) return true;
-    const desaKey = normalizeDesaKey(desaRaw);
-    if (desaKey && kecDesaKeys.has(desaKey)) return true;
-    // When a legacy transaction has no kecamatan, allow it only if the NIK
-    // has e-RDKK registration in exactly one kecamatan and that is this one.
+
     const registrations = erdkkRecordsByNik.get(cleanNikFast(nikRaw)) || [];
     const registeredKecamatans = new Set(registrations.map((record) => cleanKecamatanKey(record.kecamatan)).filter(Boolean));
+    const desaKey = normalizeDesaKey(desaRaw);
+
+    // Untuk NIK lintas kecamatan, bukti kios/desa harus menunjuk tepat ke satu
+    // kecamatan. Nama kios yang kebetulan sama di dua kecamatan tidak cukup.
+    if (registeredKecamatans.size > 1) {
+      const matchingKiosRecords = registrations.filter((record) =>
+        (kodeKiosRaw || namaKiosRaw) && isSameKios(record.kodeKios, record.namaKios, kodeKiosRaw, namaKiosRaw)
+      );
+      if (matchingKiosRecords.length > 0) {
+        const matchingKecamatans = new Set(matchingKiosRecords.map((record) => cleanKecamatanKey(record.kecamatan)).filter(Boolean));
+        return matchingKecamatans.size === 1 && matchingKecamatans.has(targetKecKey);
+      }
+      if (desaKey) {
+        const matchingDesaRecords = registrations.filter((record) => {
+          const recordCode = normalizeDesaKey(record.kodeDesa);
+          const recordName = normalizeDesaKey(getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan));
+          return desaKey === recordCode || desaKey === recordName;
+        });
+        const matchingKecamatans = new Set(matchingDesaRecords.map((record) => cleanKecamatanKey(record.kecamatan)).filter(Boolean));
+        return matchingDesaRecords.length > 0 && matchingKecamatans.size === 1 && matchingKecamatans.has(targetKecKey);
+      }
+      return false;
+    }
+
+    const kiosKey = getKiosIdentityKey(kodeKiosRaw, namaKiosRaw);
+    if ((kodeKiosRaw || namaKiosRaw) && (kecKiosKeys.has(kiosKey) || kecKiosNames.has(normalizeDesaKey(namaKiosRaw)))) return true;
+    if (desaKey && kecDesaKeys.has(desaKey)) return true;
+    // Legacy transaksi hanya boleh masuk bila registrasi NIK menunjukkan satu kecamatan.
     return registeredKecamatans.size === 1 && registeredKecamatans.has(targetKecKey);
   };
 
