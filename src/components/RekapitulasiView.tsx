@@ -22,9 +22,10 @@ import {
 } from 'lucide-react';
 import { FarmerAggregated, PetaniRecord } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
-import { formatKg, formatHa, aggregateCommodities, aggregateByWilayah, getFarmerAllocationKey } from '../utils/analytics';
+import { formatKg, formatHa, aggregateFarmers, aggregateCommodities, aggregateByWilayah, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
+import { cleanKecamatanKey } from '../utils/wilayahUtils';
 import {
   computeKecamatanMonitoringData,
   diffBreakdowns,
@@ -232,6 +233,10 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
   const [filterKecamatan, setFilterKecamatan] = useState(initialKecamatan);
+  useEffect(() => {
+    if (initialKabupaten) setFilterKabupaten(initialKabupaten);
+    if (initialKecamatan) setFilterKecamatan(initialKecamatan);
+  }, [initialKabupaten, initialKecamatan]);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchPoktan, setSearchPoktan] = useState('');
   const [searchKios, setSearchKios] = useState('');
@@ -303,13 +308,21 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
   }, [activeRecords, skDinasList]);
 
-  const activeFarmers = useMemo(() => {
-    return safeFarmers.filter((f) => {
-      const matchKab = !filterKabupaten || f.kabupatenList.includes(filterKabupaten);
-      const matchKec = !filterKecamatan || f.kecamatanList.includes(filterKecamatan);
-      return matchKab && matchKec;
-    });
-  }, [safeFarmers, filterKabupaten, filterKecamatan]);
+  // Re-aggregate only the active district rows so a NIK registered in multiple
+  // kecamatan never carries another kecamatan's allocation into this recap.
+  const activeFarmers = useMemo(() => aggregateFarmers(activeRecords).farmers, [activeRecords]);
+
+  const activeKartuTaniRecords = useMemo(() => safeKartuTaniRecords.filter((tx) => {
+    const matchKab = !filterKabupaten || tx.kabupaten === filterKabupaten;
+    const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
+    return matchKab && matchKec;
+  }), [safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
+
+  const activeIpubersRecords = useMemo(() => safeIpubersRecords.filter((tx) => {
+    const matchKab = !filterKabupaten || tx.kabupaten === filterKabupaten;
+    const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
+    return matchKab && matchKec;
+  }), [safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
   // Wilayah summary data
   const wilayahSummary = useMemo(() => {
@@ -464,8 +477,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       return computeKecamatanMonitoringData(
         safeFarmers,
         Array.isArray(activeRecords) ? activeRecords : [],
-        safeKartuTaniRecords,
-        safeIpubersRecords,
+        activeKartuTaniRecords,
+        activeIpubersRecords,
         filterKabupaten || '',
         filterKecamatan || ''
       );
@@ -473,7 +486,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
       return [];
     }
-  }, [activeSubTab, safeFarmers, activeRecords, safeKartuTaniRecords, safeIpubersRecords, filterKabupaten, filterKecamatan]);
+  }, [activeSubTab, safeFarmers, activeRecords, activeKartuTaniRecords, activeIpubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
   const kiosSummary = useMemo(() => {
