@@ -595,12 +595,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
 
-      if (r.isMultiPoktanInSameKios && r.poktanDetails && r.poktanDetails.length > 0) {
+      if (r.poktanDetails && r.poktanDetails.length > 1) {
         for (const pd of r.poktanDetails) {
           const p = String(pd?.namaPoktan ?? '').trim();
           if (!p || p === '-') continue;
           const pDesa = String(pd?.namaDesa || r.namaDesa || '-');
-          const key = `${r.kabupaten}_${r.kecamatan}_${pDesa}_${p}_${r.namaKios}`.toLowerCase();
+          const key = `${r.kabupaten}_${r.kecamatan}_${pDesa}_${pd?.kodeDesa || r.kodeDesa}_${p}_${r.kodeKios}_${r.namaKios}`.toLowerCase();
           let item = map.get(key);
           if (!item) {
             item = {
@@ -660,7 +660,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         }
       } else {
         const p = (r.namaPoktan || '').trim() || 'Tanpa Poktan';
-        const key = `${r.kabupaten}_${r.kecamatan}_${r.namaDesa}_${p}_${r.namaKios}`.toLowerCase();
+        const key = `${r.kabupaten}_${r.kecamatan}_${r.namaDesa}_${r.kodeDesa}_${p}_${r.kodeKios}_${r.namaKios}`.toLowerCase();
         let item = map.get(key);
         if (!item) {
           item = {
