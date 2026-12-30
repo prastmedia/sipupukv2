@@ -612,7 +612,7 @@ export function computeKecamatanMonitoringData(
     const r = sourceRecords[i];
     if (targetKecKey) {
       const rKecKey = cleanKecamatanKey(r.kecamatan);
-      if (rKecKey && rKecKey !== targetKecKey) continue;
+      if (rKecKey !== targetKecKey) continue;
     }
     const fNik = cleanNikFast(r.ktp);
     if (!fNik) continue;
