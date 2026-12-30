@@ -566,7 +566,7 @@ export function computeKecamatanMonitoringData(
     // menggunakan aturan normalisasi nama/kode yang sama dengan isSameKios.
     // Kunci kecamatan hanya dipakai saat perhitungan dibatasi ke satu kecamatan,
     // sama seperti kondisi filter pada pencarian bucket sebelumnya.
-    const kiosBucketIndexKey = `${cleanNik}::${candidateKiosKey}::${targetKecKey ? effectiveKecKey : ''}`;
+    const kiosBucketIndexKey = `${cleanNik}::${candidateKiosKey}::${effectiveKecKey}`;
     let existingKiosBucket = identityBucketByNikKios.get(kiosBucketIndexKey);
     if (!existingKiosBucket) {
       // Fallback untuk alias lama yang identitas kiosnya berubah dari DEFAULT_KIOS
@@ -574,7 +574,7 @@ export function computeKecamatanMonitoringData(
       existingKiosBucket = existingListForNik.find((b) => {
         const matchKios = isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama);
         if (!matchKios) return false;
-        if (targetKecKey && cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) return false;
+        if (cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) return false;
         return true;
       });
       if (existingKiosBucket) identityBucketByNikKios.set(kiosBucketIndexKey, existingKiosBucket);
@@ -918,7 +918,10 @@ export function computeKecamatanMonitoringData(
       (b) => !b.isRegisteredInErdkk && (b.ktTransactions.length > 0 || b.ipTransactions.length > 0)
     );
 
-    if (nonRegBuckets.length > 0) {
+    const nikKecamatanScopeCount = new Set(nikBuckets.map((bucket) => cleanKecamatanKey(bucket.kecamatan))).size;
+    // Transfer sisa hanya aman jika seluruh bucket NIK berada pada satu kecamatan;
+    // selain itu alokasi lintas kecamatan tidak boleh dipakai sebagai sumber.
+    if (nonRegBuckets.length > 0 && nikKecamatanScopeCount === 1) {
       let regAlokMT1 = createEmptyBreakdown();
       let regAlokMT2 = createEmptyBreakdown();
       let regAlokMT3 = createEmptyBreakdown();
@@ -1235,11 +1238,12 @@ export function computeKecamatanMonitoringData(
     };
 
     finalizedByRowKey.set(b.rowKey, kiosMonitoringObj);
-    const arr = finalizedListByNik.get(b.ktp);
+    const nikDistrictKey = `${b.ktp}::${cleanKecamatanKey(b.kecamatan)}`;
+    const arr = finalizedListByNik.get(nikDistrictKey);
     if (arr) {
       arr.push(kiosMonitoringObj);
     } else {
-      finalizedListByNik.set(b.ktp, [kiosMonitoringObj]);
+      finalizedListByNik.set(nikDistrictKey, [kiosMonitoringObj]);
     }
   }
 
@@ -1248,7 +1252,7 @@ export function computeKecamatanMonitoringData(
 
   for (const b of identityMap.values()) {
     const kObj = finalizedByRowKey.get(b.rowKey)!;
-    const siblingsForNik = finalizedListByNik.get(b.ktp) || [kObj];
+    const siblingsForNik = finalizedListByNik.get(`${b.ktp}::${cleanKecamatanKey(b.kecamatan)}`) || [kObj];
     const totalKiosForThisNik = siblingsForNik.length;
     const kiosIndexForThisNik =
       siblingsForNik.findIndex((s) => s.rowKey === b.rowKey) + 1;
