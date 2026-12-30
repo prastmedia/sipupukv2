@@ -115,8 +115,8 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
   if (!rows.length) {
     return {
       dbChecksum: 'v4_init_empty', updatedAt: Date.now(), deviceId: 'casaos',
-      isCleared: false, mongoConnected: true, mongoCluster: 'CasaOS / MariaDB',
-      mongoDatabase: getCurrentSipupukTenant().databaseName,
+      isCleared: false, mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB',
+      mariaDbDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
       counts: { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
     };
@@ -124,8 +124,8 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
   const row = rows[0];
   return {
     dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at), deviceId: row.device_id,
-    isCleared: Boolean(row.is_cleared), mongoConnected: true,
-    mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+    isCleared: Boolean(row.is_cleared), mariaDbConnected: true,
+    mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
     compressionStats: JSON.parse(row.compression_stats_json),
     counts: JSON.parse(row.counts_json),
   };
@@ -153,7 +153,7 @@ export async function readSipupukSnapshot(user?: {
         updatedAt: Number(meta?.updated_at || Date.now()),
         deviceId: meta?.device_id || 'casaos',
         isCleared: Boolean(meta?.is_cleared),
-        mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+        mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
         compressionStats: meta ? JSON.parse(meta.compression_stats_json) : { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
         counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
         v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
@@ -228,7 +228,7 @@ export async function readSipupukSnapshot(user?: {
     return {
       v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
       deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
-      mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+      mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: JSON.parse(row.compression_stats_json),
       wilayahList, usersList: [], deletedUsernames: [],
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
