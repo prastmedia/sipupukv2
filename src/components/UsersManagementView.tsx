@@ -1027,7 +1027,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                       <tr><th className="p-3">Modul</th><th className="p-3 text-center">Lihat</th><th className="p-3 text-center">Edit</th><th className="p-3 text-center">Tambah</th><th className="p-3 text-center">Hapus</th></tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {[
+                      {([
                         { label: 'Dashboard Utama', view: 'canViewDashboard' as const },
                         { label: 'Audit & Deteksi Anomali NIK', view: 'canViewAudit' as const },
                         { label: 'By Name By NIK', view: 'canViewByNameNik' as const },
@@ -1041,7 +1041,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                         { label: 'Kelola Pengguna', view: 'canManageUsers' as const, add: 'canManageUsers' as const, edit: 'canManageUsers' as const, remove: 'canManageUsers' as const },
                         { label: 'Kelola Database', view: 'canManageDatabase' as const, edit: 'canManageDatabase' as const },
                         ...(formData.role === 'super_admin' ? [{ label: 'Push Database ke MariaDB', view: 'canManageDatabase' as const, add: 'canPushDatabase' as const }] : []),
-                      ].map(item => {
+                      ] as Array<{ label: string; view: keyof UserPermissions; edit?: keyof UserPermissions; add?: keyof UserPermissions; remove?: keyof UserPermissions }>).map(item => {
                         const renderPermission = (key?: keyof UserPermissions) => key ? (
                           <input aria-label={`${item.label} - ${key}`} type="checkbox" checked={Boolean(formData.permissions[key])} onChange={() => handleTogglePermission(key)} className="w-4 h-4 rounded text-emerald-600" />
                         ) : <span className="text-slate-300">—</span>;
