@@ -24,7 +24,6 @@ import {
   CreditCard,
   Smartphone,
   Activity,
-  Download,
   PanelLeftClose,
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
