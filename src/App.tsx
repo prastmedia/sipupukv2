@@ -34,7 +34,7 @@ import {
   loadSingleDatabaseFromDB,
   saveSingleDatabaseToDB,
   purgeLegacyLocalCaches,
-  getPendingMongoPushCount,
+  getPendingMariaDBPushCount,
   getLocalDatabaseChecksum,
 } from './utils/dbStorage';
 import { updateGlobalPoktanIndex } from './utils/poktanUtils';
@@ -74,19 +74,19 @@ import {
   mergeTransaksiIpubersInBatches,
 } from './utils/transaksiStorage';
 import {
-  fetchMongoMetadata,
-  pullDatabaseFromMongo,
-  pushDatabaseToMongo,
-  MongoCompressionStats,
-  MongoOnlineMetadata,
-  syncPetaniToCloud,
-  syncWilayahToCloud,
-  syncDesaToCloud,
-  syncKartuTaniToCloud,
-  syncIpubersToCloud,
-  syncUsersToCloud,
-  syncFullStateToCloud,
-} from './utils/firebaseService';
+  fetchMariaDbMetadata,
+  pullDatabaseFromMariaDb,
+  pushDatabaseToMariaDb,
+  MariaDbCompressionStats,
+  MariaDbOnlineMetadata,
+  stagePetaniLocally,
+  stageWilayahLocally,
+  stageDesaLocally,
+  stageKartuTaniLocally,
+  stageIpubersLocally,
+  stageUsersLocally,
+  stageFullStateLocally,
+} from './utils/mariaDbService';
 
 // Components
 import { LoginPage } from './components/LoginPage';
@@ -109,10 +109,10 @@ import { ModalFarmerForm } from './components/ModalFarmerForm';
 const ModalImport = React.lazy(() => import('./components/ModalImport').then((m) => ({ default: m.ModalImport })));
 import { ModalAddKecamatan } from './components/ModalAddKecamatan';
 import { ModalDeleteWilayah } from './components/ModalDeleteWilayah';
-import { ModalMongoSync } from './components/ModalMongoSync';
+import { ModalMariaDBSync } from './components/ModalMariaDBSync';
 import { FarmerHarvestLoader } from './components/FarmerHarvestLoader';
 import { getStoredAlokasiSKDinasList } from './utils/skDinasStorage';
-import { LogOut, CloudDownload, RefreshCw, X, Sparkles } from 'lucide-react';
+import { LogOut, MariaDBDownload, RefreshCw, X, Sparkles } from 'lucide-react';
 
 const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
 const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
@@ -167,8 +167,8 @@ export default function App() {
         setCurrentUser(safeUser);
 
         // Lightweight metadata only; this does not download or replace the tenant dataset.
-        fetchMongoMetadata().then((meta) => {
-          if (active && meta) setMongoOnlineMeta(meta);
+        fetchMariaDbMetadata().then((meta) => {
+          if (active && meta) setMariaDBOnlineMeta(meta);
         }).catch(() => {});
       } catch (error) {
         console.warn('[SIPUPUK] Gagal memulihkan sesi login:', error);
@@ -180,7 +180,7 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  // Purge any legacy localStorage and IndexedDB databases so Firebase Firestore is the sole primary database
+  // Purge any legacy localStorage and IndexedDB databases so MariaDB is the sole primary database
   useEffect(() => {
     purgeLegacyLocalCaches();
   }, []);
@@ -294,28 +294,28 @@ export default function App() {
   } | null>(null);
 
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isCloudConnected, setIsCloudConnected] = useState(true);
-  const [hasCloudUpdates, setHasCloudUpdates] = useState(false);
-  const [pendingMongoChanges, setPendingMongoChanges] = useState<number>(() =>
-    getPendingMongoPushCount()
+  const [isMariaDbConnected, setIsMariaDbConnected] = useState(true);
+  const [hasMariaDbUpdates, setHasMariaDbUpdates] = useState(false);
+  const [pendingMariaDBChanges, setPendingMariaDBChanges] = useState<number>(() =>
+    getPendingMariaDBPushCount()
   );
-  const [mongoOnlineMeta, setMongoOnlineMeta] = useState<MongoOnlineMetadata | null>(null);
-  const [compressionStats, setCompressionStats] = useState<MongoCompressionStats>({
+  const [mariaDbOnlineMeta, setMariaDBOnlineMeta] = useState<MariaDbOnlineMetadata | null>(null);
+  const [compressionStats, setCompressionStats] = useState<MariaDbCompressionStats>({
     rawBytes: 0,
     compressedBytes: 0,
     savedPercent: 88,
   });
 
   // MariaDB Pull / Push Confirmation & Animated Loading Modal State
-  const [mongoModalMode, setMongoModalMode] = useState<'pull_confirm' | 'push_confirm' | null>(
+  const [mariaDbModalMode, setMariaDBModalMode] = useState<'pull_confirm' | 'push_confirm' | null>(
     null
   );
-  const [isMongoProcessing, setIsMongoProcessing] = useState(false);
-  const [mongoProgressPercent, setMongoProgressPercent] = useState(0);
-  const [mongoProgressStage, setMongoProgressStage] = useState('');
+  const [isMariaDBProcessing, setIsMariaDBProcessing] = useState(false);
+  const [mariaDbProgressPercent, setMariaDBProgressPercent] = useState(0);
+  const [mariaDbProgressStage, setMariaDBProgressStage] = useState('');
 
   const refreshPendingPushState = () => {
-    setPendingMongoChanges(getPendingMongoPushCount());
+    setPendingMariaDBChanges(getPendingMariaDBPushCount());
   };
 
   // Hydrate Single Unified Database in 1 fast operation on startup
@@ -425,10 +425,10 @@ export default function App() {
   // Fetch lightweight MariaDB metadata (counts, compression stats, users & wilayah) on initial mount for Login Page
   useEffect(() => {
     let active = true;
-    fetchMongoMetadata().then((meta) => {
+    fetchMariaDbMetadata().then((meta) => {
       if (!active || !meta) return;
-      setMongoOnlineMeta(meta);
-      setIsCloudConnected(Boolean(meta.mongoConnected));
+      setMariaDBOnlineMeta(meta);
+      setIsMariaDbConnected(Boolean(meta.mariaDbConnected));
       if (meta.compressionStats) {
         setCompressionStats(meta.compressionStats);
       }
@@ -444,16 +444,16 @@ export default function App() {
         setRegisteredWilayah((prev) => (prev.length === 0 ? meta.wilayahList : prev));
       }
 
-      // Detect if Cloud DB has updates compared to local storage cache
+      // Detect if MariaDB has updates compared to local storage cache
       const localChecksum = getLocalDatabaseChecksum();
       if (meta.dbChecksum && localChecksum && meta.dbChecksum !== localChecksum) {
-        setHasCloudUpdates(true);
+        setHasMariaDbUpdates(true);
       } else if (
         typeof meta.counts?.petani === 'number' &&
         meta.counts.petani > 0 &&
         meta.counts.petani !== records.length
       ) {
-        setHasCloudUpdates(true);
+        setHasMariaDbUpdates(true);
       }
     });
 
@@ -473,21 +473,21 @@ export default function App() {
   }, []);
 
   // Handler to Pull Database Online from MariaDB (CasaOS) after Login Confirmation (with Loading Animation)
-  const handleConfirmPullFromMongo = async () => {
-    setIsMongoProcessing(true);
+  const handleConfirmPullFromMariaDB = async () => {
+    setIsMariaDBProcessing(true);
     setIsSyncing(true);
-    setMongoProgressPercent(10);
-    setMongoProgressStage('Menghubungkan ke MariaDB MariaDB (CasaOS)...');
+    setMariaDBProgressPercent(10);
+    setMariaDBProgressStage('Menghubungkan ke MariaDB MariaDB (CasaOS)...');
 
     try {
-      const result = await pullDatabaseFromMongo((percent, stage) => {
-        setMongoProgressPercent(percent);
-        setMongoProgressStage(stage);
+      const result = await pullDatabaseFromMariaDb((percent, stage) => {
+        setMariaDBProgressPercent(percent);
+        setMariaDBProgressStage(stage);
       });
 
       if (result) {
-        const { unpacked, compressionStats: cStats, mongoConnected } = result;
-        setIsCloudConnected(mongoConnected);
+        const { unpacked, compressionStats: cStats, mariaDbConnected } = result;
+        setIsMariaDbConnected(mariaDbConnected);
         setCompressionStats(cStats);
         setDatabaseClearedFlag(unpacked.isCleared);
 
@@ -515,8 +515,8 @@ export default function App() {
           setUsers(cleanUsers);
         }
 
-        setPendingMongoChanges(0);
-        setHasCloudUpdates(false);
+        setPendingMariaDBChanges(0);
+        setHasMariaDbUpdates(false);
         setIsDataLoaded(true);
 
         const totalLoaded =
@@ -536,26 +536,26 @@ export default function App() {
           : 'Gagal memuat database dari MariaDB, menggunakan data Local Storage.'
       );
     } finally {
-      setIsMongoProcessing(false);
+      setIsMariaDBProcessing(false);
       setIsSyncing(false);
-      setMongoModalMode(null);
+      setMariaDBModalMode(null);
     }
   };
 
   // Handler for Super Admin to Manually Push Local Database to MariaDB (CasaOS) (with Loading Animation)
-  const handleConfirmPushToMongo = async () => {
+  const handleConfirmPushToMariaDB = async () => {
     if (!currentUser || !isUserGlobalAdmin(currentUser)) {
       showToast('Akses Ditolak: Hanya akun Super Admin yang dapat melakukan Push Database ke MariaDB.');
       return;
     }
 
-    setIsMongoProcessing(true);
+    setIsMariaDBProcessing(true);
     setIsSyncing(true);
-    setMongoProgressPercent(10);
-    setMongoProgressStage('Menyiapkan & mengompresi data Local Storage...');
+    setMariaDBProgressPercent(10);
+    setMariaDBProgressStage('Menyiapkan & mengompresi data Local Storage...');
 
     try {
-      const res = await pushDatabaseToMongo(
+      const res = await pushDatabaseToMariaDb(
         {
           userRole: isUserGlobalAdmin(currentUser) ? 'super_admin' : currentUser.role,
           records,
@@ -570,16 +570,16 @@ export default function App() {
           isCleared: isDatabaseCleared() && records.length === 0,
         },
         (percent, stage) => {
-          setMongoProgressPercent(percent);
-          setMongoProgressStage(stage);
+          setMariaDBProgressPercent(percent);
+          setMariaDBProgressStage(stage);
         }
       );
 
       if (res.compressionStats) {
         setCompressionStats(res.compressionStats);
       }
-      setPendingMongoChanges(0);
-      setMongoOnlineMeta((prev) =>
+      setPendingMariaDBChanges(0);
+      setMariaDBOnlineMeta((prev) =>
         prev
           ? {
               ...prev,
@@ -610,9 +610,9 @@ export default function App() {
         err instanceof Error ? err.message : 'Gagal melakukan Push Database ke MariaDB (CasaOS).'
       );
     } finally {
-      setIsMongoProcessing(false);
+      setIsMariaDBProcessing(false);
       setIsSyncing(false);
-      setMongoModalMode(null);
+      setMariaDBModalMode(null);
     }
   };
 
@@ -716,7 +716,7 @@ export default function App() {
     return getWilayahHierarchy(scopedRecords, farmers, scopedRegisteredWilayah);
   }, [scopedRecords, farmers, scopedRegisteredWilayah]);
 
-  // Auto-align activeKabupaten ONLY for Global Admin if current filter hides existing cloud data
+  // Auto-align activeKabupaten ONLY for Global Admin if current filter hides existing MariaDB data
   useEffect(() => {
     if (!currentUser || !isGlobalAdmin) return;
     if (
@@ -860,7 +860,7 @@ export default function App() {
     setKecamatanSubTab(subTab);
   };
 
-  // Add New Kecamatan Handler: updates state and syncs directly to Firebase Firestore
+  // Add New Kecamatan Handler: updates state and syncs directly to MariaDB
   const handleAddKecamatan = (kab: string, kec: string) => {
     if (currentUser && !isGlobalAdmin) {
       const allowedMatch = userAllowedKabs.find((k) => isSameKabupaten(k, kab));
@@ -878,7 +878,7 @@ export default function App() {
     const updatedWilayahList = addRegisteredKecamatan(kab, kec);
     setRegisteredWilayah(updatedWilayahList);
     saveWilayahToDB(updatedWilayahList).catch(() => {});
-    syncWilayahToCloud(updatedWilayahList).catch(() => {});
+    stageWilayahLocally(updatedWilayahList).catch(() => {});
     setSelectedKabupaten(kab);
     setSelectedKecamatan(kec);
     setActiveTab('wilayah_kecamatan');
@@ -892,7 +892,7 @@ export default function App() {
     saveStoredWilayahList(newWilayahList);
     saveWilayahToDB(newWilayahList).catch(() => {});
     setRegisteredWilayah(newWilayahList);
-    syncWilayahToCloud(newWilayahList).catch(() => {});
+    stageWilayahLocally(newWilayahList).catch(() => {});
   };
 
   // Request to delete a Kecamatan (opens confirmation modal with accurate stats)
@@ -954,7 +954,7 @@ export default function App() {
       saveMasterRecordsToDB(remainingRecords).catch(() => {});
       setRegisteredWilayah(updatedWilayah);
       setRecords(remainingRecords);
-      syncPetaniToCloud(remainingRecords, updatedWilayah, remainingRecords.length === 0).catch(
+      stagePetaniLocally(remainingRecords, updatedWilayah, remainingRecords.length === 0).catch(
         () => {}
       );
 
@@ -986,7 +986,7 @@ export default function App() {
       saveMasterRecordsToDB(remainingRecords).catch(() => {});
       setRegisteredWilayah(updatedWilayah);
       setRecords(remainingRecords);
-      syncPetaniToCloud(remainingRecords, updatedWilayah, remainingRecords.length === 0).catch(
+      stagePetaniLocally(remainingRecords, updatedWilayah, remainingRecords.length === 0).catch(
         () => {}
       );
 
@@ -1045,7 +1045,7 @@ export default function App() {
     saveMasterRecordsToDB(nextRecords).catch(() => {});
     setRecords(nextRecords);
     setKiosCoverage(prev => mergeInitialKiosCoverage(prev, nextRecords));
-    syncPetaniToCloud(nextRecords, updatedWilayah, false).catch(() => {});
+    stagePetaniLocally(nextRecords, updatedWilayah, false).catch(() => {});
 
     showToast(
       `Data petani ${cleanRecord.namaPetani} (${targetKab}) tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
@@ -1064,7 +1064,7 @@ export default function App() {
       saveStoredMasterRecords(nextRecords);
       saveMasterRecordsToDB(nextRecords).catch(() => {});
       setRecords(nextRecords);
-      syncPetaniToCloud(nextRecords, undefined, nextRecords.length === 0).catch(() => {});
+      stagePetaniLocally(nextRecords, undefined, nextRecords.length === 0).catch(() => {});
       showToast('Baris data berhasil dihapus dari Local Storage. (Super Admin dapat Push ke MariaDB)');
     }
   };
@@ -1072,7 +1072,7 @@ export default function App() {
   const handleResetSample = () => {
     if (
       window.confirm(
-        'Muat ulang data percontohan e-RDKK standar? Seluruh data di Firebase Cloud akan diperbarui.'
+        'Muat ulang data percontohan e-RDKK standar? Seluruh data di MariaDB akan diperbarui.'
       )
     ) {
       setDatabaseClearedFlag(false);
@@ -1080,7 +1080,7 @@ export default function App() {
       setSelectedFarmer(null);
       saveStoredMasterRecords(INITIAL_SAMPLE_PETANI);
       saveMasterRecordsToDB(INITIAL_SAMPLE_PETANI).catch(() => {});
-      syncPetaniToCloud(INITIAL_SAMPLE_PETANI, undefined, false).catch(() => {});
+      stagePetaniLocally(INITIAL_SAMPLE_PETANI, undefined, false).catch(() => {});
       showToast('Data percontohan berhasil dimuat ulang & tersimpan otomatis ke Firebase!');
     }
   };
@@ -1154,7 +1154,7 @@ export default function App() {
     saveMasterRecordsToDB(finalRecordsList).catch(() => {});
 
     try {
-      await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
+      await stagePetaniLocally(finalRecordsList, updatedWilayah, false);
       showToast(
         `Sukses mengimpor ${processed.length.toLocaleString('id-ID')} data ke Local Storage! Silakan klik "Push ke MariaDB" setelah selesai.`
       );
@@ -1189,7 +1189,7 @@ export default function App() {
     saveMasterRecordsToDB(finalRecordsList).catch(() => {});
 
     try {
-      await syncPetaniToCloud(finalRecordsList, updatedWilayah, false);
+      await stagePetaniLocally(finalRecordsList, updatedWilayah, false);
       showToast('Sukses memulihkan data ke Local Storage! (Super Admin dapat Push ke MariaDB)');
     } catch (e) {
       console.error('Restore sync error:', e);
@@ -1208,7 +1208,7 @@ export default function App() {
     }
     setRegisteredDesa(updatedDesa);
     saveDesaToDB(updatedDesa).catch(() => {});
-    syncDesaToCloud(updatedDesa, updatedWilayah).catch(() => {});
+    stageDesaLocally(updatedDesa, updatedWilayah).catch(() => {});
     showToast(`Desa ${entry.namaDesa} (${entry.kodeDesa}) berhasil disimpan ke Local Storage!`);
   };
 
@@ -1216,7 +1216,7 @@ export default function App() {
     const updatedDesa = removeRegisteredDesa(kodeDesa, kabupaten);
     setRegisteredDesa(updatedDesa);
     saveDesaToDB(updatedDesa).catch(() => {});
-    syncDesaToCloud(updatedDesa).catch(() => {});
+    stageDesaLocally(updatedDesa).catch(() => {});
     showToast(`Kode Desa ${kodeDesa} berhasil dihapus dari Local Storage.`);
   };
 
@@ -1229,7 +1229,7 @@ export default function App() {
       saveWilayahToDB(updatedWilayah).catch(() => {});
       setRegisteredWilayah(updatedWilayah);
     }
-    syncDesaToCloud(list, updatedWilayah).catch(() => {});
+    stageDesaLocally(list, updatedWilayah).catch(() => {});
   };
 
   const handleClearDatabase = (options?: {
@@ -1304,7 +1304,7 @@ export default function App() {
     saveStoredDesaList(nextDesa);
     saveDesaToDB(nextDesa).catch(() => {});
 
-    syncFullStateToCloud({
+    stageFullStateLocally({
       records: nextRecords,
       wilayahList: nextWilayah,
       desaList: nextDesa,
@@ -1317,11 +1317,11 @@ export default function App() {
 
     if (userActiveKab && userActiveKab !== 'ALL') {
       showToast(
-        `Database ${userActiveKab} berhasil dikosongkan & disinkronkan ke Cloud. Hak Akses tetap dipertahankan.`
+        `Database ${userActiveKab} berhasil dikosongkan & disinkronkan ke MariaDB. Hak Akses tetap dipertahankan.`
       );
     } else {
       showToast(
-        'Seluruh data master, transaksi, wilayah, dan desa berhasil dikosongkan & disinkronkan ke Cloud.'
+        'Seluruh data master, transaksi, wilayah, dan desa berhasil dikosongkan & disinkronkan ke MariaDB.'
       );
     }
   };
@@ -1380,15 +1380,15 @@ export default function App() {
     const merged = deduplicateUsers([...activeExisting, ...availableDefaults]);
     saveStoredUsers(merged);
     setUsers(merged);
-    syncUsersToCloud(merged, deletedUsernames).catch(() => {});
-    showToast('Hak akses & pengguna berhasil disinkronkan ke Firebase Cloud.');
+    stageUsersLocally(merged, deletedUsernames).catch(() => {});
+    showToast('Hak akses & pengguna berhasil disinkronkan ke MariaDB.');
   };
 
   const handleBatchSaveUsers = (newUsers: UserAccount[]) => {
     const clean = deduplicateUsers(newUsers);
     setUsers(clean);
     saveStoredUsers(clean);
-    syncUsersToCloud(clean, getDeletedUsernames()).catch(() => {});
+    stageUsersLocally(clean, getDeletedUsernames()).catch(() => {});
     if (currentUser) {
       const match = clean.find((u) => u.id === currentUser.id);
       if (match) {
@@ -1438,7 +1438,7 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
     setKiosCoverage(prev => applyCoverageTransaction(prev, cleanRecord, 'kartu_tani', records).state);
-    syncKartuTaniToCloud(next, updatedWilayah).catch(() => {});
+    stageKartuTaniLocally(next, updatedWilayah).catch(() => {});
     showToast('Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
@@ -1446,7 +1446,7 @@ export default function App() {
     const next = kartuTaniRecords.filter((r) => r.id !== id);
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
-    syncKartuTaniToCloud(next).catch(() => {});
+    stageKartuTaniLocally(next).catch(() => {});
     showToast('Transaksi Kartu Tani berhasil dihapus dari Local Storage.');
   };
 
@@ -1455,7 +1455,7 @@ export default function App() {
     const next = kartuTaniRecords.filter((r) => !idSet.has(r.id));
     saveStoredTransaksiKartuTani(next);
     setKartuTaniRecords(next);
-    syncKartuTaniToCloud(next).catch(() => {});
+    stageKartuTaniLocally(next).catch(() => {});
     showToast(`${ids.length} data Transaksi Kartu Tani berhasil dihapus dari Local Storage!`);
   };
 
@@ -1513,7 +1513,7 @@ export default function App() {
     setKiosCoverage(nextCoverage);
 
     try {
-      await syncKartuTaniToCloud(next, updatedWilayah);
+      await stageKartuTaniLocally(next, updatedWilayah);
       showToast(
         `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
       );
@@ -1545,7 +1545,7 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
     setKiosCoverage(prev => applyCoverageTransaction(prev, cleanRecord, 'ipubers', records).state);
-    syncIpubersToCloud(next, updatedWilayah).catch(() => {});
+    stageIpubersLocally(next, updatedWilayah).catch(() => {});
     showToast('Transaksi i-Pubers tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)');
   };
 
@@ -1553,7 +1553,7 @@ export default function App() {
     const next = ipubersRecords.filter((r) => r.id !== id);
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
-    syncIpubersToCloud(next).catch(() => {});
+    stageIpubersLocally(next).catch(() => {});
     showToast('Transaksi i-Pubers berhasil dihapus dari Local Storage.');
   };
 
@@ -1562,7 +1562,7 @@ export default function App() {
     const next = ipubersRecords.filter((r) => !idSet.has(r.id));
     saveStoredTransaksiIpubers(next);
     setIpubersRecords(next);
-    syncIpubersToCloud(next).catch(() => {});
+    stageIpubersLocally(next).catch(() => {});
     showToast(`${ids.length} data Transaksi i-Pubers berhasil dihapus dari Local Storage!`);
   };
 
@@ -1620,9 +1620,9 @@ export default function App() {
     setKiosCoverage(nextCoverage);
 
     try {
-      await syncIpubersToCloud(next, updatedWilayah);
+      await stageIpubersLocally(next, updatedWilayah);
       showToast(
-        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan ke Database & Cloud! (Super Admin dapat Push ke MariaDB)`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan ke Database & MariaDB! (Super Admin dapat Push ke MariaDB)`
       );
     } catch {
       showToast(`${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan di Database Lokal.`);
@@ -1652,17 +1652,17 @@ export default function App() {
       setSelectedKabupaten(user.activeKabupaten);
     }
 
-    fetchMongoMetadata().then((meta) => {
+    fetchMariaDbMetadata().then((meta) => {
       if (meta) {
-        setMongoOnlineMeta(meta);
+        setMariaDBOnlineMeta(meta);
         if (meta.compressionStats) setCompressionStats(meta.compressionStats);
       }
     });
 
     // Start the same verified pull workflow automatically; no confirmation dialog.
-    setMongoModalMode('pull_confirm');
+    setMariaDBModalMode('pull_confirm');
     showToast(`Selamat datang, ${user.namaLengkap}! Sinkronisasi database otomatis dimulai.`);
-    await handleConfirmPullFromMongo();
+    await handleConfirmPullFromMariaDB();
   };
 
   const handleLogout = () => {
@@ -1691,18 +1691,18 @@ export default function App() {
   // If not authenticated, render Login Page as the initial entry page
   if (!currentUser) {
     const totalUnifiedRows =
-      (mongoOnlineMeta?.counts?.petani || records.length) +
-      (mongoOnlineMeta?.counts?.kt || kartuTaniRecords.length) +
-      (mongoOnlineMeta?.counts?.ip || ipubersRecords.length) +
-      (mongoOnlineMeta?.counts?.desa || registeredDesa.length);
+      (mariaDbOnlineMeta?.counts?.petani || records.length) +
+      (mariaDbOnlineMeta?.counts?.kt || kartuTaniRecords.length) +
+      (mariaDbOnlineMeta?.counts?.ip || ipubersRecords.length) +
+      (mariaDbOnlineMeta?.counts?.desa || registeredDesa.length);
     return (
       <LoginPage
         onLoginSuccess={handleLoginSuccess}
         availableKabupatens={knownKabupatens}
         users={users}
         isSyncing={isSyncing}
-        isCloudConnected={isCloudConnected}
-        totalCloudRecords={totalUnifiedRows}
+        isMariaDbConnected={isMariaDbConnected}
+        totalMariaDbRecords={totalUnifiedRows}
       />
     );
   }
@@ -1770,8 +1770,8 @@ export default function App() {
         setTransaksiSubTab={setTransaksiSubTab}
         totalKartuTani={scopedKartuTaniRecords.length}
         totalIpubers={scopedIpubersRecords.length}
-        onOpenMongoPull={() => setMongoModalMode('pull_confirm')}
-        hasCloudUpdates={hasCloudUpdates}
+        onOpenMariaDBPull={() => setMariaDBModalMode('pull_confirm')}
+        hasMariaDbUpdates={hasMariaDbUpdates}
       />
 
       {/* Main Content Layout with Left Offset on Desktop (Collapsible) */}
@@ -1789,45 +1789,45 @@ export default function App() {
           onChangeActiveKabupaten={handleChangeActiveKabupaten}
           availableKabupatens={isGlobalAdmin ? knownKabupatens : userAllowedKabs}
           isSyncing={isSyncing}
-          isCloudConnected={isCloudConnected}
-          pendingMongoChanges={pendingMongoChanges}
-          hasCloudUpdates={hasCloudUpdates}
+          isMariaDbConnected={isMariaDbConnected}
+          pendingMariaDBChanges={pendingMariaDBChanges}
+          hasMariaDbUpdates={hasMariaDbUpdates}
           kartuTaniRecords={kartuTaniRecords}
           ipubersRecords={ipubersRecords}
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={handleToggleSidebarCollapse}
-          onOpenMongoPush={
+          onOpenMariaDBPush={
             currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase
               ? () => {
                   refreshPendingPushState();
-                  setMongoModalMode('push_confirm');
+                  setMariaDBModalMode('push_confirm');
                 }
               : undefined
           }
-          onOpenMongoPull={() => setMongoModalMode('pull_confirm')}
+          onOpenMariaDBPull={() => setMariaDBModalMode('pull_confirm')}
         />
 
         {/* Main Content Area */}
         <main className="sipupuk-main-content flex-1 p-3 sm:p-5 lg:p-7 space-y-5">
           <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul..." /></div>}>
-          {/* Banner Rekomendasi Muat Ulang Database Cloud (jika terdeteksi update) */}
-          {hasCloudUpdates && (
+          {/* Banner Rekomendasi Muat Ulang Database MariaDB (jika terdeteksi update) */}
+          {hasMariaDbUpdates && (
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-emerald-700 text-white p-4 rounded-2xl shadow-lg border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-300">
               <div className="flex items-center gap-3 text-xs sm:text-sm font-bold min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 shadow-xs">
-                  <CloudDownload className="w-5 h-5 text-white animate-bounce" />
+                  <MariaDBDownload className="w-5 h-5 text-white animate-bounce" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-extrabold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full text-[10px]">
-                      Pembaruan Cloud DB Terdeteksi
+                      Pembaruan MariaDB Terdeteksi
                     </span>
                     <span className="text-[11px] text-amber-100 font-semibold hidden md:inline">
                       Data Local Cache Browser
                     </span>
                   </div>
                   <p className="text-xs text-white/95 font-medium mt-0.5 leading-relaxed">
-                    Terdeteksi update data transaksi terbaru di Cloud Database. Disarankan untuk memuat ulang database agar data di browser Anda selalu akurat dan paling baru!
+                    Terdeteksi update data transaksi terbaru di MariaDB. Disarankan untuk memuat ulang database agar data di browser Anda selalu akurat dan paling baru!
                   </p>
                 </div>
               </div>
@@ -1835,7 +1835,7 @@ export default function App() {
               <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
                 <button
                   type="button"
-                  onClick={() => setMongoModalMode('pull_confirm')}
+                  onClick={() => setMariaDBModalMode('pull_confirm')}
                   className="px-4 py-2 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-black transition shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
@@ -1843,7 +1843,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHasCloudUpdates(false)}
+                  onClick={() => setHasMariaDbUpdates(false)}
                   className="p-1.5 rounded-xl bg-black/15 hover:bg-black/30 text-white/80 hover:text-white transition cursor-pointer"
                   title="Abaikan Dulu"
                 >
@@ -2086,18 +2086,18 @@ export default function App() {
                 onResetSampleData={handleResetSample}
                 showToast={showToast}
                 isSyncing={isSyncing}
-                isCloudConnected={isCloudConnected}
+                isMariaDbConnected={isMariaDbConnected}
                 compressionStats={compressionStats}
-                pendingMongoChanges={pendingMongoChanges}
-                onOpenMongoPush={
+                pendingMariaDBChanges={pendingMariaDBChanges}
+                onOpenMariaDBPush={
                   currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase
                     ? () => {
                         refreshPendingPushState();
-                        setMongoModalMode('push_confirm');
+                        setMariaDBModalMode('push_confirm');
                       }
                     : undefined
                 }
-                onOpenMongoPull={() => setMongoModalMode('pull_confirm')}
+                onOpenMariaDBPull={() => setMariaDBModalMode('pull_confirm')}
               />
             )}
           </React.Suspense>
@@ -2119,16 +2119,16 @@ export default function App() {
       </div>
 
       {/* Modal Konfirmasi Muat Database Online MariaDB / Push Database Manual Super Admin */}
-      <ModalMongoSync
-        isOpen={mongoModalMode !== null}
-        mode={mongoModalMode || 'pull_confirm'}
-        isProcessing={isMongoProcessing}
-        progressPercent={mongoProgressPercent}
-        progressStage={mongoProgressStage}
+      <ModalMariaDBSync
+        isOpen={mariaDbModalMode !== null}
+        mode={mariaDbModalMode || 'pull_confirm'}
+        isProcessing={isMariaDBProcessing}
+        progressPercent={mariaDbProgressPercent}
+        progressStage={mariaDbProgressStage}
         userName={currentUser?.namaLengkap || currentUser?.username}
         isSuperAdmin={isGlobalAdmin}
-        pendingChangesCount={pendingMongoChanges}
-        onlineCounts={mongoOnlineMeta?.counts}
+        pendingChangesCount={pendingMariaDBChanges}
+        onlineCounts={mariaDbOnlineMeta?.counts}
         localCounts={{
           petani: records.length,
           desa: registeredDesa.length,
@@ -2138,11 +2138,11 @@ export default function App() {
           users: users.length,
         }}
         compressionStats={compressionStats}
-        onConfirmPull={handleConfirmPullFromMongo}
-        onConfirmPush={handleConfirmPushToMongo}
+        onConfirmPull={handleConfirmPullFromMariaDB}
+        onConfirmPush={handleConfirmPushToMariaDB}
         onSkipOrClose={() => {
-          if (!isMongoProcessing) {
-            setMongoModalMode(null);
+          if (!isMariaDBProcessing) {
+            setMariaDBModalMode(null);
           }
         }}
       />
