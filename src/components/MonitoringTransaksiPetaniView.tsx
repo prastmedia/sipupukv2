@@ -339,11 +339,11 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       const r = monitoringData[i];
       const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
 
-      if (r.isMultiPoktanInSameKios && r.poktanDetails && r.poktanDetails.length > 0) {
+      if (r.poktanDetails && r.poktanDetails.length > 1) {
         for (const pd of r.poktanDetails) {
           const p = pd.namaPoktan.trim();
           if (!p || p === '-') continue;
-          const pKey = getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, r.namaKios, r.kecamatan);
+          const pKey = `${getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, r.namaKios, r.kecamatan)}::${pd.kodeDesa || r.kodeDesa || ''}::${r.kodeKios || ''}`;
           let item = map.get(pKey);
           if (!item) {
             const desaLabel = pd.namaDesa && pd.namaDesa !== '-' ? `Desa ${pd.namaDesa}` : `Desa ${r.desa}`;
