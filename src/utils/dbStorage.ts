@@ -148,6 +148,21 @@ export async function idbGet<T>(key: string): Promise<T | null> {
   });
 }
 
+export async function idbDelete(key: string): Promise<boolean> {
+  const db = await openHighCapDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_DATASETS, 'readwrite');
+      tx.objectStore(STORE_DATASETS).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 /**
  * Fast O(N) checksum for a CompactTablePayload without JSON.stringify
  */
