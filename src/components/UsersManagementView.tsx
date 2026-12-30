@@ -713,10 +713,10 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
       {/* Modal Add / Edit User */}
       {isModalOpen && (
-        <div className="sipupuk-user-edit-overlay fixed inset-0 z-[60] bg-white overflow-y-auto">
-          <div className="sipupuk-user-edit-modal min-h-full w-full flex flex-col bg-white overflow-hidden">
+        <div className="sipupuk-user-edit-overlay w-full min-h-screen bg-white">
+          <div className="sipupuk-user-edit-modal min-h-screen w-full flex flex-col bg-white overflow-hidden border border-slate-200 rounded-2xl shadow-sm">
             {/* Modal Header */}
-            <div className="sipupuk-user-edit-header sticky top-0 z-10 p-5 bg-slate-900 text-white flex items-center justify-between shadow-md">
+            <div className="sipupuk-user-edit-header p-5 bg-slate-900 text-white flex items-center justify-between shadow-md">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-emerald-600 text-white">
                   <ShieldCheck className="w-5 h-5" />
