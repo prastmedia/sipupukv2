@@ -39,7 +39,7 @@ import {
 } from '../utils/skDinasStorage';
 import { isSameKabupaten, normalizeKecamatan } from '../utils/wilayahUtils';
 import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
-import { incrementPendingMongoPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 
 interface DashboardOverviewProps {
   records: PetaniRecord[];
@@ -138,14 +138,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     const updated = upsertAlokasiSKDinasInList(skDinasList, data);
     setSkDinasList(updated);
     saveSingleDatabaseToDB({ skDinas: updated }).catch(() => {});
-    incrementPendingMongoPush();
+    incrementPendingMariaDbPush();
   };
 
   const handleDeleteSKDinas = (kab: string, kec: string) => {
     const updated = removeAlokasiSKDinasFromList(skDinasList, kab, kec);
     setSkDinasList(updated);
     saveSingleDatabaseToDB({ skDinas: updated }).catch(() => {});
-    incrementPendingMongoPush();
+    incrementPendingMariaDbPush();
   };
 
   const commodities = useMemo(() => aggregateCommodities(records), [records]);
