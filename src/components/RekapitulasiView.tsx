@@ -237,10 +237,6 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     if (initialKabupaten) setFilterKabupaten(initialKabupaten);
     if (initialKecamatan) setFilterKecamatan(initialKecamatan);
   }, [initialKabupaten, initialKecamatan]);
-  useEffect(() => {
-    if (initialKabupaten) setFilterKabupaten(initialKabupaten);
-    if (initialKecamatan) setFilterKecamatan(initialKecamatan);
-  }, [initialKabupaten, initialKecamatan]);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchPoktan, setSearchPoktan] = useState('');
   const [searchKios, setSearchKios] = useState('');
@@ -479,7 +475,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     // (wilayah, petani, musim tanam, dan komoditas) tetap dapat dirender.
     try {
       return computeKecamatanMonitoringData(
-        safeFarmers,
+        activeFarmers,
         Array.isArray(activeRecords) ? activeRecords : [],
         activeKartuTaniRecords,
         activeIpubersRecords,
@@ -490,7 +486,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       console.error('[RekapitulasiView] Gagal menghitung monitoring alokasi:', error);
       return [];
     }
-  }, [activeSubTab, safeFarmers, activeRecords, activeKartuTaniRecords, activeIpubersRecords, filterKabupaten, filterKecamatan]);
+  }, [activeSubTab, activeFarmers, activeRecords, activeKartuTaniRecords, activeIpubersRecords, filterKabupaten, filterKecamatan]);
 
   // Aggregate by Kios Pengecer Resmi (PPTS) - All 7 Fertilizers with Alokasi, Tebus (Transaksi), & Sisa Alokasi
   const kiosSummary = useMemo(() => {
