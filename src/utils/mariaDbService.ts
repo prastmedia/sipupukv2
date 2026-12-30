@@ -176,37 +176,59 @@ export async function checkMariaDbConnectionDetailed(): Promise<MariaDbConnectio
     const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const latencyMs = Math.max(1, Math.round(end - start));
 
+    const data = await resp.json().catch(() => null);
+
     if (!resp.ok) {
-      const errBody = await resp.json().catch(() => null);
-      let diagnosisMsg = errBody?.error || `Server HTTP ${resp.status}`;
+      const serverMessage =
+        data?.error || data?.message || `Endpoint metadata tenant mengembalikan HTTP ${resp.status}.`;
+      let healthSummary = '';
       try {
-        const healthResp = await fetch('/api/health', { cache: 'no-store' });
-        if (healthResp.ok) {
-          const healthData = await healthResp.json();
-          if (healthData.diagnosis) diagnosisMsg = healthData.diagnosis;
+        const healthResp = await fetch('/api/health', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const healthData = await healthResp.json().catch(() => null);
+        if (healthData?.ok === true) {
+          healthSummary = ' Koneksi MariaDB dasar dan database tenant terdeteksi sehat; periksa sesi login atau akses metadata tenant aktif.';
+        } else if (!healthResp.ok) {
+          healthSummary = ` Pemeriksaan seluruh tenant juga gagal (HTTP ${healthResp.status}).`;
         }
-      } catch {}
+      } catch {
+        healthSummary = ' Endpoint pemeriksaan kesehatan juga tidak dapat dijangkau.';
+      }
 
       return {
         ok: false,
         status: 'error',
         latencyMs,
-        cluster: 'MariaDB on Docker network',
-        database: 'sipupukv2',
+        cluster: 'MariaDB (CasaOS)',
+        database: data?.mariaDbDatabase || 'Tenant aktif',
         mariaDbConnected: false,
-        errorMessage: diagnosisMsg,
+        errorMessage: `${serverMessage}${healthSummary}`,
         testedAt,
       };
     }
 
-    const data = await resp.json();
-    const isConnected = Boolean(data && data.mariaDbConnected);
+    if (!data || typeof data !== 'object') {
+      return {
+        ok: false,
+        status: 'error',
+        latencyMs,
+        cluster: 'MariaDB (CasaOS)',
+        database: 'Tenant aktif',
+        mariaDbConnected: false,
+        errorMessage: 'Respons metadata MariaDB kosong atau bukan JSON yang valid.',
+        testedAt,
+      };
+    }
+
+    const isConnected = data.mariaDbConnected === true;
     return {
       ok: isConnected,
       status: isConnected ? 'connected' : 'error',
       latencyMs,
       cluster: data?.mariaDbServer || 'MariaDB on Docker network',
-      database: data?.mariaDbDatabase || 'sipupukv2',
+      database: data?.mariaDbDatabase || 'Tenant aktif',
       mariaDbConnected: isConnected,
       counts: data?.counts,
       compressionStats: data?.compressionStats,
