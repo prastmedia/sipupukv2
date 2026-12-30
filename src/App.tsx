@@ -1941,8 +1941,10 @@ export default function App() {
                   farmers={farmers}
                   records={scopedRecords}
                   onSelectFarmer={handleSelectFarmer}
-                  kartuTaniRecords={kartuTaniRecords}
-                  ipubersRecords={ipubersRecords}
+                  kartuTaniRecords={scopedKartuTaniRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                  ipubersRecords={scopedIpubersRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                  initialKabupaten={selectedKabupaten}
+                  initialKecamatan={selectedKecamatan}
                 />
               </React.Suspense>
             </ModuleErrorBoundary>
@@ -2049,7 +2051,7 @@ export default function App() {
                 kartuTaniRecords={scopedKartuTaniRecords}
                 ipubersRecords={scopedIpubersRecords}
                 selectedKabupaten={selectedKabupaten}
-                selectedKecamatan="ALL"
+                selectedKecamatan={selectedKecamatan}
               />
             </React.Suspense>
           )}
