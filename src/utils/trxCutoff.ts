@@ -142,7 +142,7 @@ export function saveStoredTrxCutOff(setting: TrxCutOffSetting): void {
 
 export async function fetchTrxCutOffFromServer(): Promise<TrxCutOffSetting | null> {
   try {
-    const resp = await fetch('/api/single-db/cutoff', { cache: 'no-store' });
+    const resp = await fetch('/api/settings/transaction-cutoff', { cache: 'no-store' });
     if (!resp.ok) return null;
     const data = await resp.json();
     if (data?.ok && data?.trxCutOff?.date) {
@@ -161,8 +161,8 @@ export async function saveTrxCutOffToServer(
   saveStoredTrxCutOff(setting);
 
   try {
-    const resp = await fetch('/api/single-db/cutoff', {
-      method: 'POST',
+    const resp = await fetch('/api/settings/transaction-cutoff', {
+      method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         date: setting.date,

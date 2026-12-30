@@ -64,6 +64,13 @@ export async function initializeSipupukSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS sipupuk_transaction_cutoff (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      setting_json LONGTEXT NOT NULL,
+      updated_at BIGINT UNSIGNED NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await db.query(`
     CREATE TABLE IF NOT EXISTS sipupuk_sk_dinas_state (
       id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
       state_json LONGTEXT NOT NULL,
@@ -115,8 +122,8 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
   if (!rows.length) {
     return {
       dbChecksum: 'v4_init_empty', updatedAt: Date.now(), deviceId: 'casaos',
-      isCleared: false, mongoConnected: true, mongoCluster: 'CasaOS / MariaDB',
-      mongoDatabase: getCurrentSipupukTenant().databaseName,
+      isCleared: false, mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB',
+      mariaDbDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
       counts: { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
     };
@@ -124,8 +131,8 @@ export async function readSipupukMetadata(): Promise<Record<string, unknown>> {
   const row = rows[0];
   return {
     dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at), deviceId: row.device_id,
-    isCleared: Boolean(row.is_cleared), mongoConnected: true,
-    mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+    isCleared: Boolean(row.is_cleared), mariaDbConnected: true,
+    mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
     compressionStats: JSON.parse(row.compression_stats_json),
     counts: JSON.parse(row.counts_json),
   };
@@ -153,7 +160,7 @@ export async function readSipupukSnapshot(user?: {
         updatedAt: Number(meta?.updated_at || Date.now()),
         deviceId: meta?.device_id || 'casaos',
         isCleared: Boolean(meta?.is_cleared),
-        mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+        mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
         compressionStats: meta ? JSON.parse(meta.compression_stats_json) : { rawBytes: 0, compressedBytes: 0, savedPercent: 0 },
         counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
         v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
@@ -228,7 +235,7 @@ export async function readSipupukSnapshot(user?: {
     return {
       v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
       deviceId: row.device_id, isCleared: Boolean(row.is_cleared),
-      mongoConnected: true, mongoCluster: 'CasaOS / MariaDB', mongoDatabase: getCurrentSipupukTenant().databaseName,
+      mariaDbConnected: true, mariaDbServer: 'CasaOS / MariaDB', mariaDbDatabase: getCurrentSipupukTenant().databaseName,
       compressionStats: JSON.parse(row.compression_stats_json),
       wilayahList, usersList: [], deletedUsernames: [],
       desa: packDesaCompact(desa), petani: packPetaniCompact(petani),
@@ -523,4 +530,32 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     conn.release();
   }
   return { ok: true, dbChecksum: meta.dbChecksum, updatedAt: meta.updatedAt, counts: meta.counts };
+}
+
+
+export async function readTransactionCutoff(): Promise<{ date: string; time: string; isManualOverride?: boolean }> {
+  const [rows] = await getMariaDbPool().execute<RowDataPacket[]>(
+    'SELECT setting_json FROM sipupuk_transaction_cutoff WHERE id = 1 LIMIT 1'
+  );
+  if (!rows.length) return { date: '02-10-2026', time: '18:00', isManualOverride: false };
+  try {
+    const setting = JSON.parse(String(rows[0].setting_json || '{}'));
+    return {
+      date: typeof setting.date === 'string' ? setting.date : '02-10-2026',
+      time: typeof setting.time === 'string' ? setting.time : '18:00',
+      isManualOverride: Boolean(setting.isManualOverride),
+    };
+  } catch {
+    return { date: '02-10-2026', time: '18:00', isManualOverride: false };
+  }
+}
+
+export async function saveTransactionCutoff(setting: { date: string; time: string; isManualOverride?: boolean }): Promise<void> {
+  if (!/^\d{2}-\d{2}-\d{4}$/.test(setting.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(setting.time)) {
+    throw new Error('Tanggal atau waktu batas transaksi tidak valid.');
+  }
+  await getMariaDbPool().execute(
+    'INSERT INTO sipupuk_transaction_cutoff (id, setting_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE setting_json=VALUES(setting_json), updated_at=VALUES(updated_at)',
+    [JSON.stringify({ date: setting.date, time: setting.time, isManualOverride: Boolean(setting.isManualOverride) }), Date.now()]
+  );
 }

@@ -16,8 +16,6 @@ import {
   X,
   RefreshCw,
   Info,
-  CloudUpload,
-  CloudDownload,
 } from 'lucide-react';
 import { PetaniRecord, UserAccount, FullBackupPayload } from '../types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
@@ -25,7 +23,7 @@ import { exportMasterDataToExcel } from '../utils/excelHandler';
 import { RegisteredWilayah } from '../utils/wilayahUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { isUserGlobalAdmin } from '../utils/auth';
-import { MongoCompressionStats } from '../utils/firebaseService';
+import { MariaDbCompressionStats } from '../utils/mariaDbService';
 
 interface DatabaseManagementViewProps {
   records: PetaniRecord[];
@@ -47,11 +45,11 @@ interface DatabaseManagementViewProps {
   onResetSampleData: () => void;
   showToast: (msg: string) => void;
   isSyncing?: boolean;
-  isCloudConnected?: boolean;
-  compressionStats?: MongoCompressionStats;
-  pendingMongoChanges?: number;
-  onOpenMongoPush?: () => void;
-  onOpenMongoPull?: () => void;
+  isMariaDbConnected?: boolean;
+  compressionStats?: MariaDbCompressionStats;
+  pendingMariaDBChanges?: number;
+  onOpenMariaDBPush?: () => void;
+  onOpenMariaDBPull?: () => void;
 }
 
 export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
@@ -69,11 +67,11 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   onResetSampleData,
   showToast,
   isSyncing = false,
-  isCloudConnected = true,
+  isMariaDbConnected = true,
   compressionStats,
-  pendingMongoChanges = 0,
-  onOpenMongoPush,
-  onOpenMongoPull,
+  pendingMariaDBChanges = 0,
+  onOpenMariaDBPush,
+  onOpenMariaDBPull,
 }) => {
   const isSuperAdmin = isUserGlobalAdmin(currentUser);
   const canPushDatabase = Boolean(currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase);
@@ -376,7 +374,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
           </div>
           <div>
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Ukuran Kompresi MongoDB
+              Ukuran Kompresi MariaDB
             </div>
             <div className="text-xl font-black text-slate-900 mt-0.5">
               ~{compressionStats?.compressedBytes ? Math.max(1, Math.round(compressionStats.compressedBytes / 1024)).toLocaleString('id-ID') : Math.max(1, Math.round(dataSizeKb * 0.14)).toLocaleString('id-ID')} KB
@@ -422,7 +420,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
         </div>
       </div>
 
-      {/* MongoDB Atlas Single Database & Super Admin Manual Push Control Panel */}
+      {/* MariaDB Single Database & Super Admin Manual Push Control Panel */}
       <div className="bg-slate-950 text-white rounded-2xl p-6 border border-slate-800 shadow-md space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -431,58 +429,58 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
                 className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                   isSyncing
                     ? 'bg-amber-400 animate-ping'
-                    : isCloudConnected
+                    : isMariaDbConnected
                     ? 'bg-emerald-500 animate-pulse'
                     : 'bg-slate-500'
                 }`}
               />
               <h2 className="text-base font-extrabold tracking-tight">
-                PENYIMPANAN UTAMA MONGODB ATLAS (KOMPRESI TINGGI GZIP) + LOCAL STORAGE
+                PENYIMPANAN UTAMA MARIADB + LOCAL STORAGE
               </h2>
               <span className="px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-700 text-emerald-300 text-[10px] font-extrabold">
                 Hemat ~{compressionStats?.savedPercent || 88}% Kuota
               </span>
             </div>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Database disimpan secara terkompresi biner (<code className="text-emerald-300 font-mono">GZIP Level-9 + Dictionary Encoding</code>) di <strong>MongoDB Atlas (`cluster0.pjvjiwl.mongodb.net / sipupuk_single_db`)</strong> agar sangat ringan dan hemat kuota. Setiap penambahan, pengubahan, atau impor data disimpan ke <strong>Local Storage</strong> terlebih dahulu, dan <strong>khusus Super Admin</strong> dapat melakukan <strong>Push Manual ke MongoDB</strong> setelah seluruh input data selesai.
+              Database disimpan secara terkompresi biner (<code className="text-emerald-300 font-mono">GZIP Level-9 + Dictionary Encoding</code>) di <strong>MariaDB pusat (database tenant Kabupaten/tahun)</strong> agar sangat ringan dan hemat kuota. Setiap penambahan, pengubahan, atau impor data disimpan ke <strong>Local Storage</strong> terlebih dahulu, dan <strong>khusus Super Admin</strong> dapat melakukan <strong>Push Manual ke MariaDB</strong> setelah seluruh input data selesai.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {onOpenMongoPull && (
+            {onOpenMariaDBPull && (
               <button
                 type="button"
-                onClick={onOpenMongoPull}
+                onClick={onOpenMariaDBPull}
                 disabled={isSyncing}
                 className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
-                <CloudDownload className="w-4 h-4 text-emerald-400" />
-                <span>Muat Database dari MongoDB</span>
+                <Download className="w-4 h-4 text-emerald-400" />
+                <span>Muat Database dari MariaDB</span>
               </button>
             )}
 
-            {canPushDatabase && onOpenMongoPush ? (
+            {canPushDatabase && onOpenMariaDBPush ? (
               <button
                 type="button"
-                onClick={onOpenMongoPush}
+                onClick={onOpenMariaDBPush}
                 disabled={isSyncing}
                 className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition shadow-md cursor-pointer disabled:opacity-50 ${
-                  pendingMongoChanges > 0
+                  pendingMariaDBChanges > 0
                     ? 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400'
                 }`}
               >
-                <CloudUpload className="w-4 h-4" />
+                <Upload className="w-4 h-4" />
                 <span>
-                  {pendingMongoChanges > 0
-                    ? `Push Database ke MongoDB (${pendingMongoChanges} Perubahan)`
-                     : 'Push Database ke MongoDB'}
+                  {pendingMariaDBChanges > 0
+                    ? `Push Database ke MariaDB (${pendingMariaDBChanges} Perubahan)`
+                     : 'Push Database ke MariaDB'}
                 </span>
               </button>
             ) : (
               <span className="text-[10px] uppercase font-bold tracking-wider px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Push ke MongoDB memerlukan izin khusus</span>
+                <span>Push ke MariaDB memerlukan izin khusus</span>
               </span>
             )}
           </div>

@@ -14,7 +14,7 @@ import {
   Check,
   RotateCcw,
   Sparkles,
-  CloudDownload,
+  Download,
   RefreshCw,
   Zap,
   PanelLeftClose,
@@ -50,11 +50,11 @@ interface HeaderBarProps {
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
   isSyncing?: boolean;
-  isCloudConnected?: boolean;
-  pendingMongoChanges?: number;
-  onOpenMongoPush?: () => void;
-  onOpenMongoPull?: () => void;
-  hasCloudUpdates?: boolean;
+  isMariaDbConnected?: boolean;
+  pendingMariaDBChanges?: number;
+  onOpenMariaDBPush?: () => void;
+  onOpenMariaDBPull?: () => void;
+  hasMariaDbUpdates?: boolean;
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
   isSidebarCollapsed?: boolean;
@@ -89,8 +89,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   selectedKabupaten,
   onChangeActiveKabupaten,
   availableKabupatens = [],
-  onOpenMongoPull,
-  hasCloudUpdates = false,
+  onOpenMariaDBPull,
+  hasMariaDbUpdates = false,
   kartuTaniRecords = [],
   ipubersRecords = [],
   isSidebarCollapsed = false,
@@ -388,21 +388,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           {/* Group Kanan: Update Data Tersedia + Information Login + Tombol Keluar */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Pintasan User Umum: Cek & Pull Database Cloud */}
-            {onOpenMongoPull && (
+            {/* Pintasan User Umum: Cek & Pull Database MariaDB */}
+            {onOpenMariaDBPull && (
               <button
                 type="button"
-                onClick={onOpenMongoPull}
+                onClick={onOpenMariaDBPull}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer ${
-                  hasCloudUpdates
+                  hasMariaDbUpdates
                     ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse border border-amber-400'
                     : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80'
                 }`}
-                title="Tombol Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
+                title="Tombol Pintasan User Umum: Cek & Muat Ulang Database MariaDB (Pull Only)"
               >
-                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-emerald-700'}`} />
+                <Download className={`w-3.5 h-3.5 ${hasMariaDbUpdates ? 'text-white' : 'text-emerald-700'}`} />
                 <span className="truncate">
-                  {hasCloudUpdates ? 'Update Data Tersedia' : 'Cek Update Data'}
+                  {hasMariaDbUpdates ? 'Update Data Tersedia' : 'Cek Update Data'}
                 </span>
               </button>
             )}

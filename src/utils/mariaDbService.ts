@@ -38,30 +38,30 @@ import {
   saveRawSingleDatabaseSnapshotToDB,
   SingleDatabaseSnapshot,
   UnpackedSingleDatabase,
-  incrementPendingMongoPush,
-  clearPendingMongoPush,
+  incrementPendingMariaDbPush,
+  clearPendingMariaDbPush,
 } from './dbStorage';
 
 export const CLIENT_DEVICE_ID = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-// 180 KB per HTTP POST chunk — guaranteed to pass through any Cloud Run / Nginx / Reverse Proxy body size limit
+// 180 KB per HTTP POST chunk — guaranteed to pass through any HTTP / Nginx / Reverse Proxy body size limit
 const PUSH_CHUNK_CHAR_SIZE = 180_000;
 
-export interface MongoCompressionStats {
+export interface MariaDbCompressionStats {
   rawBytes: number;
   compressedBytes: number;
   savedPercent: number;
 }
 
-export interface MongoOnlineMetadata {
+export interface MariaDbOnlineMetadata {
   v: 4;
   dbChecksum: string;
   updatedAt: number;
   isCleared: boolean;
-  mongoConnected: boolean;
-  mongoCluster: string;
-  mongoDatabase: string;
-  compressionStats: MongoCompressionStats;
+  mariaDbConnected: boolean;
+  mariaDbServer: string;
+  mariaDbDatabase: string;
+  compressionStats: MariaDbCompressionStats;
   wilayahList: RegisteredWilayah[];
   usersList: UserAccount[];
   deletedUsernames: string[];
@@ -75,7 +75,7 @@ export interface MongoOnlineMetadata {
   };
 }
 
-export interface CloudSyncStatus {
+export interface LocalStagingStatus {
   isSyncing: boolean;
   isConnected: boolean;
   lastSyncedAt?: number;
@@ -125,13 +125,13 @@ async function compressTablesInBrowser(jsonStr: string): Promise<{
   };
 }
 
-export interface MongoConnectionCheckResult {
+export interface MariaDbConnectionCheckResult {
   ok: boolean;
   status: 'checking' | 'connected' | 'error';
   latencyMs: number;
   cluster: string;
   database: string;
-  mongoConnected: boolean;
+  mariaDbConnected: boolean;
   counts?: {
     petani: number;
     desa: number;
@@ -140,7 +140,7 @@ export interface MongoConnectionCheckResult {
     wilayah: number;
     users: number;
   };
-  compressionStats?: MongoCompressionStats;
+  compressionStats?: MariaDbCompressionStats;
   errorMessage?: string;
   testedAt: number;
 }
@@ -148,13 +148,13 @@ export interface MongoConnectionCheckResult {
 /**
  * Checks connection & fetches lightweight metadata from MariaDB (CasaOS) (`GET /api/single-db/checksum`)
  */
-export async function fetchMongoMetadata(): Promise<MongoOnlineMetadata | null> {
+export async function fetchMariaDbMetadata(): Promise<MariaDbOnlineMetadata | null> {
   if (typeof window === 'undefined') return null;
   try {
     const resp = await fetch('/api/single-db/checksum', { cache: 'no-store' });
     if (!resp.ok) return null;
     const data = await resp.json();
-    return data as MongoOnlineMetadata;
+    return data as MariaDbOnlineMetadata;
   } catch {
     return null;
   }
@@ -164,7 +164,7 @@ export async function fetchMongoMetadata(): Promise<MongoOnlineMetadata | null> 
  * Performs a rigorous live connection test to MariaDB (CasaOS) (MariaDB • sipupukv2)
  * measuring response latency and confirming 100% online status before loading to Local Storage.
  */
-export async function checkMongoConnectionDetailed(): Promise<MongoConnectionCheckResult> {
+export async function checkMariaDbConnectionDetailed(): Promise<MariaDbConnectionCheckResult> {
   const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const testedAt = Date.now();
   try {
@@ -193,24 +193,24 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
         latencyMs,
         cluster: 'MariaDB on Docker network',
         database: 'sipupukv2',
-        mongoConnected: false,
+        mariaDbConnected: false,
         errorMessage: diagnosisMsg,
         testedAt,
       };
     }
 
     const data = await resp.json();
-    const isConnected = Boolean(data && data.mongoConnected);
+    const isConnected = Boolean(data && data.mariaDbConnected);
     return {
       ok: isConnected,
       status: isConnected ? 'connected' : 'error',
       latencyMs,
-      cluster: data?.mongoCluster || 'MariaDB on Docker network',
-      database: data?.mongoDatabase || 'sipupukv2',
-      mongoConnected: isConnected,
+      cluster: data?.mariaDbServer || 'MariaDB on Docker network',
+      database: data?.mariaDbDatabase || 'sipupukv2',
+      mariaDbConnected: isConnected,
       counts: data?.counts,
       compressionStats: data?.compressionStats,
-      errorMessage: isConnected ? undefined : (data?.mongoError || 'Cluster MariaDB (CasaOS) belum tersambung.'),
+      errorMessage: isConnected ? undefined : (data?.mariaDbError || 'Cluster MariaDB (CasaOS) belum tersambung.'),
       testedAt,
     };
   } catch (err) {
@@ -222,32 +222,32 @@ export async function checkMongoConnectionDetailed(): Promise<MongoConnectionChe
       latencyMs,
       cluster: 'MariaDB on Docker network',
       database: 'sipupukv2',
-      mongoConnected: false,
+      mariaDbConnected: false,
       errorMessage: err instanceof Error ? err.message : 'Koneksi jaringan ke server terputus',
       testedAt,
     };
   }
 }
 
-export async function testDatabaseConnection(): Promise<boolean> {
-  const meta = await fetchMongoMetadata();
-  return Boolean(meta?.mongoConnected);
+export async function testMariaDbConnection(): Promise<boolean> {
+  const meta = await fetchMariaDbMetadata();
+  return Boolean(meta?.mariaDbConnected);
 }
 
 /**
  * Pulls and unpacks the compressed database from MariaDB (CasaOS) on user confirmation after login,
  * reporting progress stages for the loading animation and saving to Local Storage & IndexedDB.
  */
-export async function pullDatabaseFromMongo(
+export async function pullDatabaseFromMariaDb(
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
   unpacked: UnpackedSingleDatabase;
-  compressionStats: MongoCompressionStats;
-  mongoConnected: boolean;
+  compressionStats: MariaDbCompressionStats;
+  mariaDbConnected: boolean;
 } | null> {
   if (typeof window === 'undefined') return null;
 
-  onProgress?.(15, 'Menghubungkan ke MariaDB MariaDB (CasaOS) (sipupukv2)...');
+  onProgress?.(15, 'Menghubungkan ke MariaDB (CasaOS) (sipupukv2)...');
   await new Promise((r) => setTimeout(r, 180));
 
   onProgress?.(40, 'Mengunduh & mendekompresi paket data biner GZIP Level-9...');
@@ -335,17 +335,17 @@ export async function pullDatabaseFromMongo(
     localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', snapChecksum);
     localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(rawSnapshot.updatedAt));
   } catch {}
-  clearPendingMongoPush();
+  clearPendingMariaDbPush();
   onProgress?.(100, 'Database berhasil dimuat & siap digunakan!');
 
-  const compressionStats: MongoCompressionStats = serverSnap.compressionStats || {
+  const compressionStats: MariaDbCompressionStats = serverSnap.compressionStats || {
     rawBytes: 0,
     compressedBytes: 0,
     savedPercent: 88,
   };
 
   return {
-    mongoConnected: Boolean(serverSnap.mongoConnected),
+    mariaDbConnected: Boolean(serverSnap.mariaDbConnected),
     compressionStats,
     unpacked: {
       dbChecksum: snapChecksum || savedChecksum,
@@ -369,7 +369,7 @@ export async function pullDatabaseFromMongo(
  * Uses Client-Side GZIP Compression + 180KB Multi-Part Chunked Upload so it NEVER fails
  * with HTTP 413 Payload Too Large on any proxy or large dataset.
  */
-export async function pushDatabaseToMongo(
+export async function pushDatabaseToMariaDb(
   payload: {
     userRole: string;
     records: PetaniRecord[];
@@ -388,7 +388,7 @@ export async function pushDatabaseToMongo(
   ok: boolean;
   dbChecksum: string;
   updatedAt: number;
-  compressionStats: MongoCompressionStats;
+  compressionStats: MariaDbCompressionStats;
 }> {
   if (payload.userRole !== 'super_admin') {
     throw new Error(
@@ -583,7 +583,7 @@ export async function pushDatabaseToMongo(
     }
 
     const commitRes = await commitResp.json();
-    clearPendingMongoPush();
+    clearPendingMariaDbPush();
     try {
       localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', commitRes.dbChecksum || dbChecksum);
       localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(commitRes.updatedAt || now));
@@ -649,7 +649,7 @@ export async function pushDatabaseToMongo(
   }
 
   // 3. Finalize & Persist GZIP Binary to MariaDB (CasaOS) MariaDB (includes full metadata for self-healing)
-  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MariaDB (CasaOS) (MariaDB)...');
+  onProgress?.(90, 'Menyimpan paket biner GZIP Level-9 ke MariaDB (CasaOS) ...');
   let finResult: any = null;
   for (let finAttempt = 0; finAttempt < 2; finAttempt++) {
     const finResp = await fetch('/api/single-db/push-finalize', {
@@ -686,7 +686,7 @@ export async function pushDatabaseToMongo(
   }
 
   const result = finResult || {};
-  clearPendingMongoPush();
+  clearPendingMariaDbPush();
   try {
     localStorage.setItem('SIPUPUK_MARIADB_BASE_CHECKSUM_V1', result.dbChecksum || dbChecksum);
     localStorage.setItem('SIPUPUK_MARIADB_BASE_UPDATED_AT_V1', String(result.updatedAt || now));
@@ -720,11 +720,11 @@ async function saveLocalStagedChanges(payload: {
   isCleared: boolean;
   skDinas?: AlokasiSKDinas[];
 }): Promise<void> {
-  incrementPendingMongoPush(1);
+  incrementPendingMariaDbPush(1);
   await saveSingleDatabaseToDB(payload);
 }
 
-export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Promise<void> {
+export async function stageWilayahLocally(wilayahList: RegisteredWilayah[]): Promise<void> {
   await saveLocalStagedChanges({
     records: getStoredMasterRecords() || [],
     wilayahList,
@@ -738,7 +738,7 @@ export async function syncWilayahToCloud(wilayahList: RegisteredWilayah[]): Prom
   });
 }
 
-export async function syncUsersToCloud(
+export async function stageUsersLocally(
   usersList: UserAccount[],
   deletedUsernames: string[] = getDeletedUsernames()
 ): Promise<void> {
@@ -755,7 +755,7 @@ export async function syncUsersToCloud(
   });
 }
 
-export async function syncPetaniToCloud(
+export async function stagePetaniLocally(
   records: PetaniRecord[],
   updatedWilayah?: RegisteredWilayah[],
   isCleared = false
@@ -773,7 +773,7 @@ export async function syncPetaniToCloud(
   });
 }
 
-export async function syncDesaToCloud(
+export async function stageDesaLocally(
   desaList: RegisteredDesa[],
   updatedWilayah?: RegisteredWilayah[]
 ): Promise<void> {
@@ -790,7 +790,7 @@ export async function syncDesaToCloud(
   });
 }
 
-export async function syncKartuTaniToCloud(
+export async function stageKartuTaniLocally(
   records: TransaksiKartuTani[],
   updatedWilayah?: RegisteredWilayah[]
 ): Promise<void> {
@@ -807,7 +807,7 @@ export async function syncKartuTaniToCloud(
   });
 }
 
-export async function syncIpubersToCloud(
+export async function stageIpubersLocally(
   records: TransaksiIpubers[],
   updatedWilayah?: RegisteredWilayah[]
 ): Promise<void> {
@@ -824,7 +824,7 @@ export async function syncIpubersToCloud(
   });
 }
 
-export async function syncFullStateToCloud(payload: {
+export async function stageFullStateLocally(payload: {
   records: PetaniRecord[];
   wilayahList: RegisteredWilayah[];
   desaList: RegisteredDesa[];

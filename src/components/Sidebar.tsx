@@ -24,7 +24,6 @@ import {
   CreditCard,
   Smartphone,
   Activity,
-  CloudDownload,
   PanelLeftClose,
 } from 'lucide-react';
 import { ActiveTab, UserAccount, PetaniRecord, FarmerAggregated } from '../types/fertilizer';
@@ -63,8 +62,8 @@ interface SidebarProps {
   setTransaksiSubTab?: (subTab: TransaksiSubTab) => void;
   totalKartuTani?: number;
   totalIpubers?: number;
-  onOpenMongoPull?: () => void;
-  hasCloudUpdates?: boolean;
+  onOpenMariaDBPull?: () => void;
+  hasMariaDbUpdates?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -97,8 +96,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setTransaksiSubTab,
   totalKartuTani = 0,
   totalIpubers = 0,
-  onOpenMongoPull,
-  hasCloudUpdates = false,
+  onOpenMariaDBPull,
+  hasMariaDbUpdates = false,
 }) => {
   const [expandedKab, setExpandedKab] = useState<Record<string, boolean>>({
     'Kabupaten Karawang': true,
@@ -968,23 +967,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             </div>
 
-            {onOpenMongoPull && (
+            {onOpenMariaDBPull && (
               <button
                 type="button"
                 onClick={() => {
-                  onOpenMongoPull();
+                  onOpenMariaDBPull();
                   if (isOpenMobile) onCloseMobile();
                 }}
                 className={`w-full mt-2 p-2 rounded-xl text-center transition flex items-center justify-center gap-2 cursor-pointer border ${
-                  hasCloudUpdates
+                  hasMariaDbUpdates
                     ? 'bg-amber-500 hover:bg-amber-600 border-amber-400 text-white font-extrabold animate-pulse'
                     : 'bg-sky-950/60 hover:bg-sky-900/80 border-sky-800/80 text-sky-200 font-bold'
                 }`}
-                title="Pintasan User Umum: Cek & Muat Ulang Database Cloud (Pull Only)"
+                title="Pintasan User Umum: Cek & Muat Ulang Database MariaDB (Pull Only)"
               >
-                <CloudDownload className={`w-3.5 h-3.5 ${hasCloudUpdates ? 'text-white' : 'text-sky-400'}`} />
+                <Download className={`w-3.5 h-3.5 ${hasMariaDbUpdates ? 'text-white' : 'text-sky-400'}`} />
                 <span className="text-xs">
-                  {hasCloudUpdates ? '⚠️ Update Data Tersedia' : 'Cek & Pull DB Cloud'}
+                  {hasMariaDbUpdates ? '⚠️ Update Data Tersedia' : 'Cek & Pull DB MariaDB'}
                 </span>
               </button>
             )}

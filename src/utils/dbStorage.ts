@@ -68,7 +68,7 @@ export interface UnpackedSingleDatabase {
   skDinas?: AlokasiSKDinas[];
 }
 
-export interface CachedCloudPartitionDoc {
+export interface LocalPartitionCacheDoc {
   docId: string;
   partitionKey: string;
   shardIndex: number;
@@ -144,6 +144,21 @@ export async function idbGet<T>(key: string): Promise<T | null> {
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
+    }
+  });
+}
+
+export async function idbDelete(key: string): Promise<boolean> {
+  const db = await openHighCapDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_DATASETS, 'readwrite');
+      tx.objectStore(STORE_DATASETS).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
     }
   });
 }
@@ -257,32 +272,34 @@ export function loadCompactFromLocalStorage<T>(
   return null;
 }
 
-const LS_PENDING_MONGO_PUSH_COUNT = 'si_pupuk_pending_mongo_push_count_v4';
+const LS_PENDING_MARIADB_PUSH_COUNT = 'si_pupuk_pending_mariadb_push_count_v4';
 
-export function getPendingMongoPushCount(): number {
+export function getPendingMariaDbPushCount(): number {
   if (typeof window === 'undefined') return 0;
   try {
-    return Math.max(0, Number(localStorage.getItem(LS_PENDING_MONGO_PUSH_COUNT)) || 0);
+    const current = localStorage.getItem(LS_PENDING_MARIADB_PUSH_COUNT);
+    if (current !== null) return Math.max(0, Number(current) || 0);
+    return 0;
   } catch {
     return 0;
   }
 }
 
-export function incrementPendingMongoPush(delta = 1): number {
+export function incrementPendingMariaDbPush(delta = 1): number {
   if (typeof window === 'undefined') return 0;
   try {
-    const next = getPendingMongoPushCount() + Math.max(1, delta);
-    localStorage.setItem(LS_PENDING_MONGO_PUSH_COUNT, String(next));
+    const next = getPendingMariaDbPushCount() + Math.max(1, delta);
+    localStorage.setItem(LS_PENDING_MARIADB_PUSH_COUNT, String(next));
     return next;
   } catch {
     return 1;
   }
 }
 
-export function clearPendingMongoPush(): void {
+export function clearPendingMariaDbPush(): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.removeItem(LS_PENDING_MONGO_PUSH_COUNT);
+    localStorage.removeItem(LS_PENDING_MARIADB_PUSH_COUNT);
   } catch {}
 }
 
@@ -696,7 +713,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     };
   }
 
-  // 3. Consolidate from individual IndexedDB keys + Cloud Partition Caches
+  // 3. Consolidate from individual IndexedDB keys + legacy local partition caches
   const [
     rawRecords,
     rawKt,
@@ -715,10 +732,10 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     loadWilayahFromDB(),
     loadDesaFromDB(),
     loadUsersFromDB(),
-    loadCloudPartitionCacheFromDB('sipupuk_petani'),
-    loadCloudPartitionCacheFromDB('sipupuk_desa'),
-    loadCloudPartitionCacheFromDB('sipupuk_kartu_tani'),
-    loadCloudPartitionCacheFromDB('sipupuk_ipubers'),
+    loadLocalPartitionCacheFromDB('sipupuk_petani'),
+    loadLocalPartitionCacheFromDB('sipupuk_desa'),
+    loadLocalPartitionCacheFromDB('sipupuk_kartu_tani'),
+    loadLocalPartitionCacheFromDB('sipupuk_ipubers'),
   ]);
 
   const records =
@@ -1018,15 +1035,25 @@ export async function loadUsersFromDB(): Promise<UserAccount[] | null> {
   return null;
 }
 
-export async function saveCloudPartitionCacheToDB(
+export async function saveLocalPartitionCacheToDB(
   collectionName: string,
-  entries: CachedCloudPartitionDoc[]
+  entries: LocalPartitionCacheDoc[]
 ): Promise<boolean> {
-  return idbSet(`cloud_part_cache_v3_${collectionName}`, entries);
+  const saved = await idbSet(`local_part_cache_v4_${collectionName}`, entries);
+  if (saved) await idbDelete(`cloud_part_cache_v3_${collectionName}`);
+  return saved;
 }
 
-export async function loadCloudPartitionCacheFromDB(
+export async function loadLocalPartitionCacheFromDB(
   collectionName: string
-): Promise<CachedCloudPartitionDoc[] | null> {
-  return idbGet<CachedCloudPartitionDoc[]>(`cloud_part_cache_v3_${collectionName}`);
+): Promise<LocalPartitionCacheDoc[] | null> {
+  const current = await idbGet<LocalPartitionCacheDoc[]>(`local_part_cache_v4_${collectionName}`);
+  if (Array.isArray(current)) return current;
+  const legacy = await idbGet<LocalPartitionCacheDoc[]>(`cloud_part_cache_v3_${collectionName}`);
+  if (Array.isArray(legacy)) {
+    await idbSet(`local_part_cache_v4_${collectionName}`, legacy);
+    await idbDelete(`cloud_part_cache_v3_${collectionName}`);
+    return legacy;
+  }
+  return null;
 }

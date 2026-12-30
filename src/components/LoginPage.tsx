@@ -27,8 +27,8 @@ interface LoginPageProps {
   availableKabupatens?: string[];
   users?: UserAccount[];
   isSyncing?: boolean;
-  isCloudConnected?: boolean;
-  totalCloudRecords?: number;
+  isMariaDbConnected?: boolean;
+  totalMariaDbRecords?: number;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({
@@ -36,8 +36,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   availableKabupatens,
   users,
   isSyncing = false,
-  isCloudConnected = false,
-  totalCloudRecords = 0,
+  isMariaDbConnected = false,
+  totalMariaDbRecords = 0,
 }) => {
   const [knownKabupatens, setKnownKabupatens] = useState<string[]>(() =>
     availableKabupatens && availableKabupatens.length > 0
@@ -58,7 +58,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const allUsersList = React.useMemo(
     () => (users && users.length > 0 ? users : getStoredUsers()),
-    [users, totalCloudRecords]
+    [users, totalMariaDbRecords]
   );
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         }`}>
           <span className="flex min-w-0 items-center gap-2">
             {isSyncing ? <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-300" />}
-            <span className="truncate">{isSyncing ? 'Menghubungkan database...' : `Database aktif · ${totalCloudRecords.toLocaleString('id-ID')} data`}</span>
+            <span className="truncate">{isSyncing ? 'Menghubungkan database...' : `Database aktif · ${totalMariaDbRecords.toLocaleString('id-ID')} data`}</span>
           </span>
           <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5">MariaDB</span>
         </div>

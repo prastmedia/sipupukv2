@@ -382,7 +382,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
                 <MapPin className="w-4 h-4 text-emerald-600" />
                 <span>Pilih atau Ketik Wilayah Target untuk Pemilahan Data</span>
                 <span className="text-[11px] font-normal text-slate-500">
-                  (Otomatis terdaftar &amp; tersinkron ke Firebase)
+                  (Otomatis terdaftar &amp; tersinkron ke MariaDB)
                 </span>
               </div>
               {hasRegisteredWilayah && (
@@ -477,7 +477,7 @@ export const ModalImport: React.FC<ModalImportProps> = ({
             )}
 
             <p className="text-[11px] text-slate-500 italic">
-              * Data e-RDKK yang diunggah akan langsung tersimpan otomatis &amp; real-time ke Firebase Cloud. Wilayah dari Excel juga otomatis didaftarkan.
+              * Data e-RDKK yang diunggah akan langsung tersimpan otomatis &amp; real-time ke MariaDB MariaDB. Wilayah dari Excel juga otomatis didaftarkan.
             </p>
           </div>
 

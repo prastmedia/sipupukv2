@@ -10,6 +10,8 @@ import {
   saveSnapshotChunk,
   finalizeSnapshotPush,
   commitSnapshot,
+  readTransactionCutoff,
+  saveTransactionCutoff,
 } from './src/server/mariaDbBackend.ts';
 import {
   initializeSipupukAuth, requireSipupukUser, requireSipupukAdmin, requireSipupukCentralAdmin, requireSipupukDatabasePush,
@@ -128,7 +130,7 @@ async function startServer() {
       res.json(snap);
     } catch (error) {
       console.error('[SIPUPUK] Gagal membaca metadata:', error);
-      res.status(503).json({ mongoConnected: false, error: 'Tidak dapat membaca database SIPUPUK.' });
+      res.status(503).json({ mariaDbConnected: false, error: 'Tidak dapat membaca database SIPUPUK.' });
     }
   });
 
@@ -140,6 +142,30 @@ async function startServer() {
     } catch (error) {
       console.error('[SIPUPUK] Gagal membaca snapshot:', error);
       res.status(503).json({ error: 'Tidak dapat membaca snapshot SIPUPUK.' });
+    }
+  });
+
+  app.get('/api/settings/transaction-cutoff', requireSipupukUser, async (_req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, trxCutOff: await readTransactionCutoff() });
+    } catch (error) {
+      console.error('[SIPUPUK] Gagal membaca batas transaksi:', error);
+      res.status(503).json({ ok: false, error: 'Gagal membaca batas transaksi dari MariaDB.' });
+    }
+  });
+
+  app.put('/api/settings/transaction-cutoff', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
+    try {
+      const setting = {
+        date: String(req.body?.date || ''),
+        time: String(req.body?.time || ''),
+        isManualOverride: Boolean(req.body?.isManualOverride),
+      };
+      await saveTransactionCutoff(setting);
+      res.json({ ok: true, trxCutOff: setting });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Gagal menyimpan batas transaksi.' });
     }
   });
 

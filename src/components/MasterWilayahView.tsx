@@ -181,7 +181,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
     setPreviewDesaList([]);
     if (desaFileInputRef.current) desaFileInputRef.current.value = '';
-    showToast(`Berhasil mengimpor ${count} Master Nama Desa dan menyinkronkan ke Firebase Cloud!`);
+    showToast(`Berhasil mengimpor ${count} Master Nama Desa dan menyinkronkan ke MariaDB!`);
   };
 
   // Detect and auto-register unregistered kabupatens and kecamatans from Master Desa entries
@@ -211,7 +211,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
       const merged = [...currentList, ...toAdd];
       saveStoredWilayahList(merged);
       onSaveWilayahList?.(merged);
-      showToast(`Berhasil mendaftarkan & menyinkronkan ${addedCount} Wilayah ke Firebase Cloud!`);
+      showToast(`Berhasil mendaftarkan & menyinkronkan ${addedCount} Wilayah ke MariaDB!`);
     } else {
       showToast('Seluruh Kabupaten & Kecamatan dari Master Nama Desa sudah terdaftar lengkap di Registrasi Wilayah.');
     }
@@ -447,7 +447,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
       const merged = [...currentList, ...toAdd];
       saveStoredWilayahList(merged);
       onSaveWilayahList?.(merged);
-      showToast(`Berhasil menyinkronkan & mendaftarkan ${addedCount} kecamatan baru ke Firebase Cloud!`);
+      showToast(`Berhasil menyinkronkan & mendaftarkan ${addedCount} kecamatan baru ke MariaDB!`);
     } else {
       showToast('Seluruh wilayah pada master data e-RDKK sudah sinkron dan terdaftar lengkap.');
     }
@@ -471,7 +471,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
     onAddKabupatenKecamatan(cleanKab, cleanKec);
     setNewKabupatenName('');
     setNewKecamatanName('');
-    showToast(`Kabupaten ${cleanKab} dengan Kecamatan ${cleanKec} berhasil didaftarkan ke Firebase Cloud!`);
+    showToast(`Kabupaten ${cleanKab} dengan Kecamatan ${cleanKec} berhasil didaftarkan ke MariaDB!`);
   };
 
   // Form submit: Add new Kecamatan to existing Kabupaten
@@ -491,7 +491,7 @@ export const MasterWilayahView: React.FC<MasterWilayahViewProps> = ({
 
     onAddKabupatenKecamatan(targetKab, cleanKec);
     setChildKecamatanName('');
-    showToast(`Kecamatan ${cleanKec} berhasil ditambahkan ke ${targetKab} & disinkronkan ke Firebase Cloud!`);
+    showToast(`Kecamatan ${cleanKec} berhasil ditambahkan ke ${targetKab} & disinkronkan ke MariaDB!`);
   };
 
   // Filtered users for Matrix (using deduplicated sanitizedUsers)

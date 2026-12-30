@@ -2,8 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { FarmerHarvestLoader } from './FarmerHarvestLoader';
 import {
   Database,
-  CloudDownload,
-  CloudUpload,
+  Download,
+  Upload,
   CheckCircle2,
   HardDrive,
   ShieldCheck,
@@ -15,12 +15,12 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  MongoCompressionStats,
-  checkMongoConnectionDetailed,
-  MongoConnectionCheckResult,
-} from '../utils/firebaseService';
+  MariaDbCompressionStats,
+  checkMariaDbConnectionDetailed,
+  MariaDbConnectionCheckResult,
+} from '../utils/mariaDbService';
 
-export interface ModalMongoSyncProps {
+export interface ModalMariaDbSyncProps {
   isOpen: boolean;
   mode: 'pull_confirm' | 'push_confirm';
   isProcessing: boolean;
@@ -45,7 +45,7 @@ export interface ModalMongoSyncProps {
     wilayah: number;
     users: number;
   };
-  compressionStats?: MongoCompressionStats;
+  compressionStats?: MariaDbCompressionStats;
   onConfirmPull: () => void;
   onConfirmPush: () => void;
   onSkipOrClose: () => void;
@@ -59,7 +59,7 @@ function formatBytes(bytes?: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
+export const ModalMariaDbSync: React.FC<ModalMariaDbSyncProps> = ({
   isOpen,
   mode,
   isProcessing,
@@ -74,13 +74,13 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
   onConfirmPush,
   onSkipOrClose,
 }) => {
-  const [connCheck, setConnCheck] = useState<MongoConnectionCheckResult>({
+  const [connCheck, setConnCheck] = useState<MariaDbConnectionCheckResult>({
     ok: false,
     status: 'checking',
     latencyMs: 0,
     cluster: 'MariaDB on Docker network',
     database: 'sipupukv2',
-    mongoConnected: false,
+    mariaDbConnected: false,
     testedAt: 0,
   });
   const [isVerifying, setIsVerifying] = useState(false);
@@ -90,7 +90,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
     setIsVerifying(true);
     setConnCheck((prev) => ({ ...prev, status: 'checking' }));
     try {
-      const result = await checkMongoConnectionDetailed();
+      const result = await checkMariaDbConnectionDetailed();
       setConnCheck(result);
     } catch (e) {
       setConnCheck({
@@ -99,7 +99,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
         latencyMs: 0,
         cluster: 'MariaDB on Docker network',
         database: 'sipupukv2',
-        mongoConnected: false,
+        mariaDbConnected: false,
         errorMessage: e instanceof Error ? e.message : 'Koneksi gagal',
         testedAt: Date.now(),
       });
@@ -158,9 +158,9 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                     <RefreshCw className="w-6 h-6 text-emerald-300 animate-spin" />
                   )
                 ) : mode === 'pull_confirm' ? (
-                  <CloudDownload className="w-6 h-6 text-emerald-300" />
+                  <Download className="w-6 h-6 text-emerald-300" />
                 ) : (
-                  <CloudUpload className="w-6 h-6 text-amber-300" />
+                  <Upload className="w-6 h-6 text-amber-300" />
                 )}
               </div>
               <div>
@@ -208,7 +208,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
             </div>
           ) : (
             /* ============================================================ */
-            /* TAMPILAN KONFIRMASI DENGAN LIVE CEK KONEKSI MARIADB ATLAS    */
+            /* TAMPILAN KONFIRMASI DENGAN LIVE CEK KONEKSI MARIADB MARIADB    */
             /* ============================================================ */
             <>
               {/* REAL-TIME CONNECTION CHECK CARD */}
@@ -489,7 +489,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       </>
                     ) : isConnected100 ? (
                       <>
-                        <CloudDownload className="w-4 h-4" />
+                        <Download className="w-4 h-4" />
                         <span>Muat Database ke Local Storage (100% Terkoneksi)</span>
                       </>
                     ) : (
@@ -517,7 +517,7 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
                       </>
                     ) : isConnected100 ? (
                       <>
-                        <CloudUpload className="w-4 h-4" />
+                        <Upload className="w-4 h-4" />
                         <span>Push Database ke MariaDB Sekarang</span>
                       </>
                     ) : (

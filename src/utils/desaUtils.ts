@@ -15,7 +15,7 @@ export interface RegisteredDesa {
 
 export const LOCAL_STORAGE_DESA_KEY = 'si_pupuk_compact_v3_desa';
 
-// In-memory mirror backed by Compact v3 LocalStorage, IndexedDB, and Firebase Firestore
+// In-memory mirror backed by Compact v3 LocalStorage, IndexedDB, and MariaDB
 let memoryDesaList: RegisteredDesa[] = (() => {
   try {
     if (typeof window !== 'undefined') {
