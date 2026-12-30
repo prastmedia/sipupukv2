@@ -433,8 +433,9 @@ export function computeKecamatanMonitoringData(
   const identityBucketByNikKios = new Map<string, CompositeIdentityBucket>();
   // Known Kios keys in this Kecamatan
   const kecKiosKeys = new Set<string>();
+  const kecKiosNames = new Set<string>();
   const kecDesaKeys = new Set<string>();
-  const normalizeDesaKey = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/\\s+/g, ' ');
+  const normalizeDesaKey = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/\s+/g, ' ');
   const isTransactionInTargetKecamatan = (
     nikRaw: string, kabupatenRaw: string | undefined, kecamatanRaw: string | undefined,
     kodeKiosRaw: string | undefined, namaKiosRaw: string | undefined, desaRaw: string | undefined
@@ -444,7 +445,7 @@ export function computeKecamatanMonitoringData(
     const txKecKey = cleanKecamatanKey(kecamatanRaw);
     if (txKecKey) return txKecKey === targetKecKey;
     const kiosKey = getKiosIdentityKey(kodeKiosRaw, namaKiosRaw);
-    if ((kodeKiosRaw || namaKiosRaw) && kecKiosKeys.has(kiosKey)) return true;
+    if ((kodeKiosRaw || namaKiosRaw) && (kecKiosKeys.has(kiosKey) || kecKiosNames.has(normalizeDesaKey(namaKiosRaw)))) return true;
     const desaKey = normalizeDesaKey(desaRaw);
     if (desaKey && kecDesaKeys.has(desaKey)) return true;
     // When a legacy transaction has no kecamatan, allow it only if the NIK
@@ -619,6 +620,7 @@ export function computeKecamatanMonitoringData(
     if (r.kodeKios || r.namaKios) {
       kecKiosKeys.add(getKiosIdentityKey(r.kodeKios, r.namaKios));
     }
+    if (r.namaKios) kecKiosNames.add(normalizeDesaKey(r.namaKios));
     if (r.kodeDesa) kecDesaKeys.add(normalizeDesaKey(r.kodeDesa));
     if (r.desa) kecDesaKeys.add(normalizeDesaKey(r.desa));
 
