@@ -119,6 +119,16 @@ export function extractMonthFromDateString(dateStr?: string): number {
     if (first >= 1 && first <= 12 && second > 12) return first;
   }
 
+  // Compact Indonesian date DDMMYYYY (e.g. 15032026).
+  const compactDmy = s.match(/^(\\d{2})(\\d{2})(\\d{4})$/);
+  if (compactDmy) {
+    const day = Number(compactDmy[1]);
+    const month = Number(compactDmy[2]);
+    const year = Number(compactDmy[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (month >= 1 && month <= 12 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) return month;
+  }
+
   // Check month name inside string e.g. "12 Mei 2024" or "15-Agt-2024"
   const mFromText = parseMonthFromText(s);
   if (mFromText >= 1 && mFromText <= 12) return mFromText;
@@ -176,8 +186,20 @@ export const formatExcelDateValue = (
     }
   }
 
+  // Normalize compact DDMMYYYY -> YYYY-MM-DD.
+  const compactDmy = str.match(/^(\\d{2})(\\d{2})(\\d{4})$/);
+  if (compactDmy) {
+    const d = Number(compactDmy[1]);
+    const m = Number(compactDmy[2]);
+    const y = Number(compactDmy[3]);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (m >= 1 && m <= 12 && date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
   // Normalize DD-MM-YYYY or DD/MM/YYYY -> YYYY-MM-DD
-  const dmyMatch = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  const dmyMatch = str.match(/^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})/);
   if (dmyMatch) {
     const p1 = parseInt(dmyMatch[1], 10);
     const p2 = parseInt(dmyMatch[2], 10);
@@ -661,9 +683,12 @@ export const parseExcelTransaksiKartuTani = async (
         tglTebus,
         hintBulan
       );
+      const monthFromTglTebus = extractMonthFromDateString(tglTebus);
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(rawCellBulan || undefined, tglTebus);
+        (monthFromTglTebus >= 1 && monthFromTglTebus <= 12
+          ? BULAN_LIST[monthFromTglTebus - 1]
+          : normalizeBulan(rawCellBulan || undefined, tglTebus));
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
       const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
@@ -956,9 +981,12 @@ export const parseExcelTransaksiIpubers = async (
         tglTebus,
         hintBulan
       );
+      const monthFromTglTebus = extractMonthFromDateString(tglTebus);
       const bulan =
         cleanDefBulan ||
-        normalizeBulan(rawCellBulan || undefined, tglTebus);
+        (monthFromTglTebus >= 1 && monthFromTglTebus <= 12
+          ? BULAN_LIST[monthFromTglTebus - 1]
+          : normalizeBulan(rawCellBulan || undefined, tglTebus));
       const rowKab = idxKab !== -1 && row[idxKab] !== undefined ? String(row[idxKab]).trim() : '';
       const rowKec = idxKec !== -1 && row[idxKec] !== undefined ? String(row[idxKec]).trim() : '';
 
