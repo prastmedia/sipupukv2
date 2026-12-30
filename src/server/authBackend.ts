@@ -358,7 +358,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin'
-      ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: Boolean(input.permissions?.canPushDatabase) }
+      ? { ...ALL_PERMISSIONS }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
     mustChangePassword: idAlreadyExists
@@ -412,8 +412,8 @@ const IMPORT_PERMISSION_KEYS = Object.keys(ALL_PERMISSIONS);
 
 export async function importSipupukUsers(req: Request, res: Response): Promise<void> {
   const current = (req as any).sipupukUser as AppUser | undefined;
-  if (!current || !isGlobal(current)) {
-    res.status(403).json({ error: 'Impor pengguna hanya dapat dilakukan oleh Super Admin Pusat.' });
+  if (!current || current.role !== 'super_admin') {
+    res.status(403).json({ error: 'Impor pengguna hanya dapat dilakukan oleh Super Admin.' });
     return;
   }
   const rows = Array.isArray(req.body?.users) ? req.body.users : [];
@@ -454,7 +454,9 @@ export async function importSipupukUsers(req: Request, res: Response): Promise<v
       assignedKabupaten,
       assignedKecamatan: assignedKecamatan.length ? assignedKecamatan : ['ALL'],
       ...(adminScope ? { adminScope } : {}),
-      permissions: Object.fromEntries(IMPORT_PERMISSION_KEYS.map((key) => [key, permissions[key]])),
+      permissions: role === 'super_admin'
+        ? { ...ALL_PERMISSIONS }
+        : Object.fromEntries(IMPORT_PERMISSION_KEYS.map((key) => [key, permissions[key]])),
       createdAt: new Date().toISOString(),
       mustChangePassword: true,
     };
