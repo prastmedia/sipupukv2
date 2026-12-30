@@ -64,6 +64,7 @@ export const ModalMariaDbSync: React.FC<ModalMariaDbSyncProps> = ({
   mode,
   isProcessing,
   progressPercent,
+  progressStage,
   userName,
   isSuperAdmin = false,
   pendingChangesCount = 0,
