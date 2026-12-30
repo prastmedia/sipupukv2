@@ -690,7 +690,8 @@ export function computeKecamatanMonitoringData(
     bucket.alokasiMT3.npkFormula += Number(r.pupukNpkFormulaMT3) || 0;
 
     // Rincian Alokasi Per Kelompok Tani (Poktan Detail Breakdown)
-    let pDetail = bucket.poktanDetailsMap.get(cleanRNomPoktan);
+    const poktanDesaKey = `${cleanRNomPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(rawRKodeDesa)}`;
+    let pDetail = bucket.poktanDetailsMap.get(poktanDesaKey);
     if (!pDetail) {
       pDetail = {
         namaPoktan: cleanRNomPoktan,
@@ -708,7 +709,7 @@ export function computeKecamatanMonitoringData(
         alokasiTahunan: createEmptyBreakdown(),
         erdkkRecordCount: 0,
       };
-      bucket.poktanDetailsMap.set(cleanRNomPoktan, pDetail);
+      bucket.poktanDetailsMap.set(poktanDesaKey, pDetail);
     }
     pDetail.erdkkRecordCount++;
     pDetail.luasLahanMT1 += rLuas1;
@@ -768,7 +769,7 @@ export function computeKecamatanMonitoringData(
       npkFormula: Number(kt.npkFormula) || 0,
     };
 
-    const bucket = getOrCreateIdentityBucket(txNik, undefined, kt.namaKios, false, {
+    const bucket = getOrCreateIdentityBucket(txNik, kt.kodeKios, kt.namaKios, false, {
       namaPetani: kt.namaPetani,
       kabupaten: kt.kabupaten,
       kecamatan: kt.kecamatan || selectedKecamatan,
