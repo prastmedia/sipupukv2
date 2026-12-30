@@ -6,7 +6,7 @@ import {
   getStoredAlokasiSKDinasList,
   upsertAlokasiSKDinasInList,
 } from '../utils/skDinasStorage';
-import { incrementPendingMongoPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 
 interface WilayahOption {
   namaKabupaten: string;
@@ -130,7 +130,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
       }
       setSkDinasList(nextList);
       await saveSingleDatabaseToDB({ skDinas: nextList });
-      incrementPendingMongoPush();
+      incrementPendingMariaDbPush();
       setDirty((previous) => {
         const next = { ...previous };
         targets.forEach((name) => { delete next[rowKey(selectedKabupaten, name)]; });
