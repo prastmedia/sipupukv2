@@ -68,7 +68,7 @@ export interface UnpackedSingleDatabase {
   skDinas?: AlokasiSKDinas[];
 }
 
-export interface CachedCloudPartitionDoc {
+export interface LegacyLocalPartitionDoc {
   docId: string;
   partitionKey: string;
   shardIndex: number;
@@ -257,32 +257,41 @@ export function loadCompactFromLocalStorage<T>(
   return null;
 }
 
-const LS_PENDING_MONGO_PUSH_COUNT = 'si_pupuk_pending_mongo_push_count_v4';
+const LS_PENDING_MARIADB_PUSH_COUNT = 'si_pupuk_pending_mariadb_push_count_v4';
+const LS_LEGACY_PENDING_MONGO_PUSH_COUNT = 'si_pupuk_pending_mongo_push_count_v4';
 
-export function getPendingMongoPushCount(): number {
+export function getPendingMariaDbPushCount(): number {
   if (typeof window === 'undefined') return 0;
   try {
-    return Math.max(0, Number(localStorage.getItem(LS_PENDING_MONGO_PUSH_COUNT)) || 0);
+    const current = localStorage.getItem(LS_PENDING_MARIADB_PUSH_COUNT);
+    if (current !== null) return Math.max(0, Number(current) || 0);
+    const legacy = localStorage.getItem(LS_LEGACY_PENDING_MONGO_PUSH_COUNT);
+    if (legacy !== null) {
+      localStorage.setItem(LS_PENDING_MARIADB_PUSH_COUNT, legacy);
+      localStorage.removeItem(LS_LEGACY_PENDING_MONGO_PUSH_COUNT);
+    }
+    return Math.max(0, Number(legacy) || 0);
   } catch {
     return 0;
   }
 }
 
-export function incrementPendingMongoPush(delta = 1): number {
+export function incrementPendingMariaDbPush(delta = 1): number {
   if (typeof window === 'undefined') return 0;
   try {
-    const next = getPendingMongoPushCount() + Math.max(1, delta);
-    localStorage.setItem(LS_PENDING_MONGO_PUSH_COUNT, String(next));
+    const next = getPendingMariaDbPushCount() + Math.max(1, delta);
+    localStorage.setItem(LS_PENDING_MARIADB_PUSH_COUNT, String(next));
     return next;
   } catch {
     return 1;
   }
 }
 
-export function clearPendingMongoPush(): void {
+export function clearPendingMariaDbPush(): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.removeItem(LS_PENDING_MONGO_PUSH_COUNT);
+    localStorage.removeItem(LS_PENDING_MARIADB_PUSH_COUNT);
+    localStorage.removeItem(LS_LEGACY_PENDING_MONGO_PUSH_COUNT);
   } catch {}
 }
 
@@ -696,7 +705,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     };
   }
 
-  // 3. Consolidate from individual IndexedDB keys + Cloud Partition Caches
+  // 3. Consolidate from individual IndexedDB keys + legacy local partition caches
   const [
     rawRecords,
     rawKt,
@@ -715,10 +724,10 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     loadWilayahFromDB(),
     loadDesaFromDB(),
     loadUsersFromDB(),
-    loadCloudPartitionCacheFromDB('sipupuk_petani'),
-    loadCloudPartitionCacheFromDB('sipupuk_desa'),
-    loadCloudPartitionCacheFromDB('sipupuk_kartu_tani'),
-    loadCloudPartitionCacheFromDB('sipupuk_ipubers'),
+    loadLegacyLocalPartitionCacheFromDB('sipupuk_petani'),
+    loadLegacyLocalPartitionCacheFromDB('sipupuk_desa'),
+    loadLegacyLocalPartitionCacheFromDB('sipupuk_kartu_tani'),
+    loadLegacyLocalPartitionCacheFromDB('sipupuk_ipubers'),
   ]);
 
   const records =
@@ -1018,15 +1027,15 @@ export async function loadUsersFromDB(): Promise<UserAccount[] | null> {
   return null;
 }
 
-export async function saveCloudPartitionCacheToDB(
+export async function saveLegacyLocalPartitionCacheToDB(
   collectionName: string,
-  entries: CachedCloudPartitionDoc[]
+  entries: LegacyLocalPartitionDoc[]
 ): Promise<boolean> {
   return idbSet(`cloud_part_cache_v3_${collectionName}`, entries);
 }
 
-export async function loadCloudPartitionCacheFromDB(
+export async function loadLegacyLocalPartitionCacheFromDB(
   collectionName: string
-): Promise<CachedCloudPartitionDoc[] | null> {
-  return idbGet<CachedCloudPartitionDoc[]>(`cloud_part_cache_v3_${collectionName}`);
+): Promise<LegacyLocalPartitionDoc[] | null> {
+  return idbGet<LegacyLocalPartitionDoc[]>(`cloud_part_cache_v3_${collectionName}`);
 }
