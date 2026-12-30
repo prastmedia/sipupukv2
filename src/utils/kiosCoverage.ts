@@ -126,7 +126,6 @@ const buildCoverageRecordIndex = (records: PetaniRecord[]): CoverageRecordIndex 
   const index: CoverageRecordIndex = new Map();
   for (const record of records || []) {
     const nik = String(record.ktp || '').replace(/[^0-9]/g, '');
-    if (!nik) continue;
     const bucket = index.get(nik);
     if (bucket) bucket.push(record);
     else index.set(nik, [record]);
