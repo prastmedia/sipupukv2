@@ -260,6 +260,35 @@ export async function testMariaDbConnection(): Promise<boolean> {
  * Pulls and unpacks the compressed database from MariaDB (CasaOS) on user confirmation after login,
  * reporting progress stages for the loading animation and saving to Local Storage & IndexedDB.
  */
+async function parseMariaDbSnapshotResponse(response: Response): Promise<any> {
+  const source = await response.text();
+  // Small payloads are faster to parse directly; large tenant snapshots are
+  // parsed in a Web Worker so JSON.parse does not freeze the application UI.
+  if (source.length < 1_000_000 || typeof Worker === 'undefined') {
+    return JSON.parse(source);
+  }
+  try {
+    return await new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('../workers/jsonParse.worker.ts', import.meta.url), { type: 'module' });
+      const requestId = Date.now();
+      worker.onmessage = (event: MessageEvent<{ id: number; ok: boolean; value?: unknown; error?: string }>) => {
+        if (event.data?.id !== requestId) return;
+        worker.terminate();
+        if (event.data.ok) resolve(event.data.value);
+        else reject(new Error(event.data.error || 'Gagal membaca paket database.'));
+      };
+      worker.onerror = (event) => {
+        worker.terminate();
+        reject(new Error(event.message || 'Worker pembaca database gagal.'));
+      };
+      worker.postMessage({ id: requestId, text: source });
+    });
+  } catch {
+    // Conservative fallback for browsers that block module workers.
+    return JSON.parse(source);
+  }
+}
+
 export async function pullDatabaseFromMariaDb(
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
@@ -272,24 +301,27 @@ export async function pullDatabaseFromMariaDb(
   onProgress?.(15, 'Menghubungkan ke MariaDB (CasaOS) (sipupukv2)...');
   await new Promise((r) => setTimeout(r, 180));
 
-  onProgress?.(40, 'Mengunduh & mendekompresi paket data biner GZIP Level-9...');
+  onProgress?.(40, 'Mengunduh snapshot MariaDB; paket besar dibaca di background agar halaman tetap responsif...');
   const resp = await fetch('/api/single-db', { cache: 'no-store' });
   if (!resp.ok) {
     throw new Error('Gagal mengunduh database dari server MariaDB (CasaOS).');
   }
 
-  const serverSnap = await resp.json();
+  const serverSnap = await parseMariaDbSnapshotResponse(resp);
   if (!serverSnap || serverSnap.v !== 4) {
     throw new Error('Format respons database tidak valid.');
   }
 
-  onProgress?.(70, 'Mengekstrak tabel Master e-RDKK, Kartu Tani, i-Pubers & Wilayah...');
+  onProgress?.(70, 'Mengekstrak tabel secara bertahap: Master e-RDKK, Kartu Tani, i-Pubers & Wilayah...');
   await new Promise((r) => setTimeout(r, 180));
 
   const isCleared = Boolean(serverSnap.isCleared);
   const petaniRecords = unpackPetaniCompact(serverSnap.petani);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const desaList = unpackDesaCompact(serverSnap.desa);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const ktRecords = unpackKartuTaniCompact(serverSnap.kartuTani);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const ipRecords = unpackIpubersCompact(serverSnap.ipubers);
 
   const delUsers: string[] = Array.isArray(serverSnap.deletedUsernames)
@@ -309,7 +341,7 @@ export async function pullDatabaseFromMariaDb(
     ? rawWilayah
     : enrichWilayahFromDatasets(rawWilayah, petaniRecords, desaList, ktRecords, ipRecords);
 
-  onProgress?.(90, 'Menyimpan database ke Local Storage & IndexedDB perangkat...');
+  onProgress?.(90, 'Menyimpan snapshot utuh ke IndexedDB; localStorage hanya untuk metadata ringan...');
   await new Promise((r) => setTimeout(r, 150));
 
   const snapChecksum =

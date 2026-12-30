@@ -54,6 +54,9 @@ function safeUser(raw: any, activeKabupaten?: string): AppUser {
   const profile = typeof raw.profile_json === 'string' ? JSON.parse(raw.profile_json) : raw.profile_json;
   return {
     ...profile,
+    adminScope: raw.role === 'super_admin'
+      ? (profile.adminScope === 'central' || (!profile.adminScope && profile.assignedKabupaten?.includes('ALL')) ? 'central' : 'kabupaten')
+      : profile.adminScope,
     id: String(raw.id),
     username: String(raw.username),
     password: '',
@@ -69,6 +72,8 @@ function getCookie(req: Request, name: string): string | undefined {
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : undefined;
 }
 function isGlobal(user: AppUser): boolean {
+  // Only the central administrator has cross-Kabupaten access.
+  // County administrators retain full admin capabilities inside their assignment.
   return user.role === 'super_admin' && (user as any).adminScope === 'central';
 }
 function normalizeKabupaten(value: string): string {
@@ -178,15 +183,15 @@ export function requireSipupukCentralAdmin(req: Request, res: Response, next: Ne
 
 export function requireSipupukDatabasePush(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
-  if (!user || user.role !== 'super_admin' || !user.permissions?.canPushDatabase) {
-    res.status(403).json({ error: 'Izin Push Database tidak diberikan untuk akun ini.' }); return;
+  if (!user || user.role !== 'super_admin') {
+    res.status(403).json({ error: 'Fitur Push Database hanya untuk Super Admin.' }); return;
   }
   next();
 }
 
 export function requireSipupukAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as any).sipupukUser as AppUser | undefined;
-  if (!user || user.role !== 'super_admin' || user.permissions?.canManageUsers === false) { res.status(403).json({ error: 'Izin Kelola Pengguna tidak diberikan untuk akun ini.' }); return; }
+  if (!user || user.role !== 'super_admin') { res.status(403).json({ error: 'Fitur ini hanya untuk Super Admin.' }); return; }
   next();
 }
 
@@ -353,7 +358,7 @@ export async function saveSipupukUser(req: Request, res: Response): Promise<void
     ...(adminScope ? { adminScope } : {}),
     assignedKecamatan: Array.isArray(input.assignedKecamatan) ? input.assignedKecamatan.slice(0,300) : ['ALL'],
     permissions: role === 'super_admin'
-      ? { ...ALL_PERMISSIONS, ...(input.permissions || {}), canPushDatabase: Boolean(input.permissions?.canPushDatabase) }
+      ? { ...ALL_PERMISSIONS }
       : { ...ROLE_PERMISSIONS[role], ...(input.permissions || {}) },
     createdAt: input.createdAt || new Date().toISOString(),
     mustChangePassword: idAlreadyExists
@@ -407,8 +412,8 @@ const IMPORT_PERMISSION_KEYS = Object.keys(ALL_PERMISSIONS);
 
 export async function importSipupukUsers(req: Request, res: Response): Promise<void> {
   const current = (req as any).sipupukUser as AppUser | undefined;
-  if (!current || !isGlobal(current)) {
-    res.status(403).json({ error: 'Impor pengguna hanya dapat dilakukan oleh Super Admin Pusat.' });
+  if (!current || current.role !== 'super_admin') {
+    res.status(403).json({ error: 'Impor pengguna hanya dapat dilakukan oleh Super Admin.' });
     return;
   }
   const rows = Array.isArray(req.body?.users) ? req.body.users : [];
@@ -435,6 +440,7 @@ export async function importSipupukUsers(req: Request, res: Response): Promise<v
     if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) error = 'Username harus 3-80 karakter dan hanya berisi huruf, angka, titik, garis bawah, atau minus.';
     else if (!['verifikator', 'penyuluh', 'auditor', 'super_admin'].includes(role)) error = 'Role tidak valid. Super Admin Pusat tidak dapat dibuat melalui impor.';
     else if (assignedKabupaten.length !== 1 || assignedKabupaten[0] === 'ALL') error = 'Setiap akun impor wajib memiliki tepat satu Kabupaten.';
+    else if (!isGlobal(current) && normalizeKabupaten(assignedKabupaten[0]) !== normalizeKabupaten(current.activeKabupaten || '')) error = 'Super Admin Kabupaten hanya dapat mengimpor akun untuk Kabupaten penugasannya.';
     else if (!IMPORT_PERMISSION_KEYS.every((key) => typeof permissions[key] === 'boolean')) error = 'Semua 19 hak akses wajib diisi dengan nilai 1 atau 0.';
     else if (IMPORT_PERMISSION_KEYS.some((key) => permissions[key] !== true && permissions[key] !== false)) error = 'Nilai hak akses hanya boleh 1 atau 0.';
     if (error) { results.push({ row: rowNumber, username, ok: false, error }); continue; }
@@ -449,7 +455,9 @@ export async function importSipupukUsers(req: Request, res: Response): Promise<v
       assignedKabupaten,
       assignedKecamatan: assignedKecamatan.length ? assignedKecamatan : ['ALL'],
       ...(adminScope ? { adminScope } : {}),
-      permissions: Object.fromEntries(IMPORT_PERMISSION_KEYS.map((key) => [key, permissions[key]])),
+      permissions: role === 'super_admin'
+        ? { ...ALL_PERMISSIONS }
+        : Object.fromEntries(IMPORT_PERMISSION_KEYS.map((key) => [key, permissions[key]])),
       createdAt: new Date().toISOString(),
       mustChangePassword: true,
     };

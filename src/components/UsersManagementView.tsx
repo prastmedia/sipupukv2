@@ -471,11 +471,11 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
       </div>
 
 
-      {isUserGlobalAdmin(currentUser) && (
+      {currentUser?.role === 'super_admin' && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
           <div>
             <h3 className="text-sm font-black text-slate-900">Impor Pengguna & Hak Akses dari Excel</h3>
-            <p className="mt-1 text-xs text-slate-600">Khusus Super Admin Pusat. Import hanya membuat akun baru; username duplikat ditolak. Password awal Pupuk123 wajib diganti saat login pertama.</p>
+            <p className="mt-1 text-xs text-slate-600">Khusus Super Admin. Import hanya membuat akun baru; username duplikat ditolak. Password awal Pupuk123 wajib diganti saat login pertama.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={handleDownloadImportTemplate} className="rounded-xl border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">Unduh Template Excel</button>
@@ -713,10 +713,10 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
       {/* Modal Add / Edit User */}
       {isModalOpen && (
-        <div className="sipupuk-user-edit-overlay fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/70 backdrop-blur-xs">
-          <div className="sipupuk-user-edit-modal bg-white rounded-2xl w-full flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div className="sipupuk-user-edit-overlay w-full min-h-screen bg-white">
+          <div className="sipupuk-user-edit-modal min-h-screen w-full flex flex-col bg-white overflow-hidden border border-slate-200 rounded-2xl shadow-sm">
             {/* Modal Header */}
-            <div className="sipupuk-user-edit-header p-5 bg-slate-900 text-white flex items-center justify-between">
+            <div className="sipupuk-user-edit-header p-5 bg-slate-900 text-white flex items-center justify-between shadow-md">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-emerald-600 text-white">
                   <ShieldCheck className="w-5 h-5" />
@@ -1012,46 +1012,58 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               </div>
               </div>
 
-              {/* Hak akses berbentuk matriks centang */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div><h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Matriks Hak Akses Pengguna</h4></div>
-                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, permissions: { ...ALL_PERMISSIONS_GRANTED } }))} className="text-[11px] font-bold text-emerald-700 hover:underline">Centang Semua</button>
+              {/* Matriks perizinan ditampilkan pada halaman penuh agar mudah diperiksa */}
+              <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <div className="p-4 md:p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900">Tabel Perizinan Pengguna</h4>
+                    <p className="text-xs text-slate-500 mt-1">Atur izin per modul. Kolom tindakan hanya aktif jika modul terkait diizinkan.</p>
+                  </div>
+                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, permissions: { ...ALL_PERMISSIONS_GRANTED } }))} className="text-xs font-bold text-emerald-700 hover:underline">Centang Semua</button>
                 </div>
-                <div className="sipupuk-user-permission-table-wrap overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                  <table className="sipupuk-user-permission-table w-full text-xs text-left">
-                    <thead className="bg-slate-800 text-white"><tr><th className="p-2.5">Kelompok / Hak Akses</th><th className="p-2.5 text-center">Izinkan</th></tr></thead>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-xs text-left">
+                    <thead className="bg-slate-800 text-white">
+                      <tr><th className="p-3">Modul</th><th className="p-3 text-center">Lihat</th><th className="p-3 text-center">Edit</th><th className="p-3 text-center">Tambah</th><th className="p-3 text-center">Hapus</th></tr>
+                    </thead>
                     <tbody className="divide-y divide-slate-100">
-                      <tr><td colSpan={2} className="p-2 bg-slate-100 font-black text-slate-700">MENU YANG BISA DIAKSES</td></tr>
-                      {[
-                        { key: 'canViewDashboard' as const, label: 'Dashboard Utama' },
-                        { key: 'canViewAudit' as const, label: 'Audit & Deteksi Anomali NIK' },
-                        { key: 'canViewByNameNik' as const, label: 'By Name By NIK' },
-                        { key: 'canViewRekapitulasi' as const, label: 'Rekapitulasi Alokasi' },
-                        { key: 'canViewMasterData' as const, label: 'Master Data e-RDKK' },
-                        { key: 'canViewWilayahKecamatan' as const, label: 'Wilayah Kecamatan' },
-                        { key: 'canViewMasterWilayah' as const, label: 'Master Wilayah' },
-                        { key: 'canViewTransaksiPetani' as const, label: 'Transaksi Kartu Tani & i-Pubers' },
-                        { key: 'canViewMonitoringTebusan' as const, label: 'Monitoring Tebusan' },
-                        { key: 'canViewKiosCoverage' as const, label: 'Cakupan Kios' },
-                        { key: 'canManageUsers' as const, label: 'Kelola Hak Akses User' },
-                        { key: 'canManageDatabase' as const, label: 'Kelola Database' },
-                      ].map(item => <tr key={item.key}><td className="p-2.5 font-medium text-slate-700">{item.label}</td><td className="p-2.5 text-center"><input aria-label={item.label} type="checkbox" checked={Boolean(formData.permissions[item.key])} onChange={() => handleTogglePermission(item.key)} className="w-4 h-4 rounded text-emerald-600" /></td></tr>)}
-                      <tr><td colSpan={2} className="p-2 bg-slate-100 font-black text-slate-700">TINDAKAN / OPERASIONAL</td></tr>
-                      {[
-                        { key: 'canAddFarmer' as const, label: 'Tambah Data Petani' },
-                        { key: 'canEditFarmer' as const, label: 'Edit Data Petani' },
-                        { key: 'canDeleteFarmer' as const, label: 'Hapus Data Petani' },
-                        { key: 'canImportExcel' as const, label: 'Impor Excel / CSV' },
-                        { key: 'canExportExcel' as const, label: 'Ekspor Data / Laporan' },
-                        { key: 'canManageWilayah' as const, label: 'Tambah / Edit / Hapus Wilayah' },
-                        ...(formData.role === 'super_admin' ? [{ key: 'canPushDatabase' as const, label: 'Push Database ke Server' }] : []),
-                      ].map(item => <tr key={item.key}><td className="p-2.5 font-medium text-slate-700">{item.label}</td><td className="p-2.5 text-center"><input aria-label={item.label} type="checkbox" checked={Boolean(formData.permissions[item.key])} onChange={() => handleTogglePermission(item.key)} className="w-4 h-4 rounded text-emerald-600" /></td></tr>)}
+                      {([
+                        { label: 'Dashboard Utama', view: 'canViewDashboard' as const },
+                        { label: 'Audit & Deteksi Anomali NIK', view: 'canViewAudit' as const },
+                        { label: 'By Name By NIK', view: 'canViewByNameNik' as const },
+                        { label: 'Rekapitulasi Alokasi', view: 'canViewRekapitulasi' as const },
+                        { label: 'Master Data e-RDKK', view: 'canViewMasterData' as const, add: 'canAddFarmer' as const, edit: 'canEditFarmer' as const, remove: 'canDeleteFarmer' as const },
+                        { label: 'Wilayah Kecamatan', view: 'canViewWilayahKecamatan' as const, add: 'canManageWilayah' as const, edit: 'canManageWilayah' as const, remove: 'canManageWilayah' as const },
+                        { label: 'Master Wilayah & Desa', view: 'canViewMasterWilayah' as const, add: 'canManageWilayah' as const, edit: 'canManageWilayah' as const, remove: 'canManageWilayah' as const },
+                        { label: 'Transaksi Kartu Tani & i-Pubers', view: 'canViewTransaksiPetani' as const, add: 'canImportExcel' as const },
+                        { label: 'Monitoring Tebusan', view: 'canViewMonitoringTebusan' as const },
+                        { label: 'Cakupan Kios', view: 'canViewKiosCoverage' as const, edit: 'canManageWilayah' as const },
+                        { label: 'Kelola Pengguna', view: 'canManageUsers' as const, add: 'canManageUsers' as const, edit: 'canManageUsers' as const, remove: 'canManageUsers' as const },
+                        { label: 'Kelola Database', view: 'canManageDatabase' as const, edit: 'canManageDatabase' as const },
+                        ...(formData.role === 'super_admin' ? [{ label: 'Push Database ke MariaDB', view: 'canManageDatabase' as const, add: 'canPushDatabase' as const }] : []),
+                      ] as Array<{ label: string; view: keyof UserPermissions; edit?: keyof UserPermissions; add?: keyof UserPermissions; remove?: keyof UserPermissions }>).map(item => {
+                        const renderPermission = (key?: keyof UserPermissions) => key ? (
+                          <input aria-label={`${item.label} - ${key}`} type="checkbox" checked={Boolean(formData.permissions[key])} onChange={() => handleTogglePermission(key)} className="w-4 h-4 rounded text-emerald-600" />
+                        ) : <span className="text-slate-300">—</span>;
+                        return <tr key={item.label} className="hover:bg-slate-50">
+                          <td className="p-3 font-semibold text-slate-700">{item.label}</td>
+                          <td className="p-3 text-center">{renderPermission(item.view)}</td>
+                          <td className="p-3 text-center">{renderPermission(item.edit)}</td>
+                          <td className="p-3 text-center">{renderPermission(item.add)}</td>
+                          <td className="p-3 text-center">{renderPermission(item.remove)}</td>
+                        </tr>;
+                      })}
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[10px] text-slate-500">Izin Push Database tetap diverifikasi kembali oleh server sebelum proses Push dijalankan.</p>
-              </div>
+                <div className="p-4 border-t border-slate-100 bg-slate-50 space-y-2">
+                  <div className="flex flex-wrap gap-4 text-xs">
+                    <label className="flex items-center gap-2 font-medium text-slate-700">Impor Excel / CSV <input type="checkbox" checked={Boolean(formData.permissions.canImportExcel)} onChange={() => handleTogglePermission('canImportExcel')} className="w-4 h-4 rounded text-emerald-600" /></label>
+                    <label className="flex items-center gap-2 font-medium text-slate-700">Ekspor Data / Laporan <input type="checkbox" checked={Boolean(formData.permissions.canExportExcel)} onChange={() => handleTogglePermission('canExportExcel')} className="w-4 h-4 rounded text-emerald-600" /></label>
+                  </div>
+                  <p className="text-[11px] text-slate-500">Akses pembuatan database baru hanya diberikan kepada Super Admin Pusat. Hak Push untuk Super Admin diverifikasi kembali oleh server.</p>
+                </div>
+              </section>
 
               {/* Modal Footer Buttons */}
               <div className="sipupuk-user-edit-footer pt-2 flex items-center justify-end gap-2">

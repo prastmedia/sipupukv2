@@ -106,7 +106,7 @@ async function startServer() {
     try { await saveSipupukUser(req, res); }
     catch (error) { console.error('[SIPUPUK] Simpan pengguna gagal:', error); res.status(400).json({ error: 'Gagal menyimpan pengguna. Pastikan username belum digunakan.' }); }
   });
-  app.post('/api/users/import', requireSipupukUser, requireSipupukCentralAdmin, async (req: Request, res: Response) => {
+  app.post('/api/users/import', requireSipupukUser, requireSipupukAdmin, async (req: Request, res: Response) => {
     try { await importSipupukUsers(req, res); }
     catch (error) { console.error('[SIPUPUK] Impor pengguna gagal:', error); res.status(503).json({ error: 'Gagal memproses impor pengguna.' }); }
   });

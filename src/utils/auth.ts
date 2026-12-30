@@ -180,9 +180,12 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
   const effectiveIsActive = u.isActive === undefined ? true : Boolean(u.isActive);
 
   const basePerms = getRoleDefaultPermissions(effectiveRole);
+  // Both Super Admin scopes have the same application permissions.
+  // Scope only limits the Kabupaten data they can access; database creation
+  // remains restricted by the dedicated central-admin backend guard.
   const effectivePermissions: UserPermissions =
     effectiveRole === 'super_admin'
-      ? { ...ALL_PERMISSIONS_GRANTED, ...(u.permissions || {}), canPushDatabase: Boolean(u.permissions?.canPushDatabase) || (u.adminScope !== 'kabupaten') }
+      ? { ...ALL_PERMISSIONS_GRANTED }
       : {
           ...basePerms,
           ...(u.permissions || {}),
@@ -218,9 +221,22 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
         ? u.assignedKecamatan
         : defaultMatch?.assignedKecamatan || ['ALL'],
     activeKabupaten: u.activeKabupaten,
+    activeYear: u.activeYear,
+    adminScope: effectiveRole === 'super_admin'
+      ? (
+          u.adminScope === 'central' ||
+          (
+            u.adminScope !== 'kabupaten' &&
+            (u.assignedKabupaten || defaultMatch?.assignedKabupaten || []).includes('ALL')
+          )
+            ? 'central'
+            : 'kabupaten'
+        )
+      : u.adminScope,
     isActive: effectiveIsActive,
     createdAt: u.createdAt || defaultMatch?.createdAt || '2026-01-01 08:00:00',
     lastLogin: u.lastLogin,
+    mustChangePassword: Boolean(u.mustChangePassword),
     permissions: effectivePermissions,
   };
 }
