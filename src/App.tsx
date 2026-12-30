@@ -1730,7 +1730,11 @@ export default function App() {
         onOpenImport={() => setIsImportOpen(true)}
         onExportMaster={async () => {
               const { exportMasterDataToExcel } = await import('./utils/excelHandler');
-              exportMasterDataToExcel(scopedRecords);
+              const masterExportFilter = [
+                selectedKabupaten && `Kabupaten: ${selectedKabupaten}`,
+                selectedKecamatan && `Kecamatan: ${selectedKecamatan}`,
+              ].filter(Boolean).join(' | ') || 'Semua Data / Global';
+              exportMasterDataToExcel(scopedRecords, 'Master_Data_Pupuk_Subsidi.xlsx', masterExportFilter);
             }}
         registeredWilayah={scopedRegisteredWilayah}
         transaksiSubTab={transaksiSubTab}
