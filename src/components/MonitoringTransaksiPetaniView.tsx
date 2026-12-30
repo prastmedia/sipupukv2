@@ -637,7 +637,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
-      const kKey = r.kiosKey || `${r.kodeKios}|${r.namaKios}`;
+      const kKey = `${r.kabupaten}::${r.kecamatan}::${r.kiosKey || `${r.kodeKios}|${r.namaKios}`}`;
       const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
 
       let item = map.get(kKey);
