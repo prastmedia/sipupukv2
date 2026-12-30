@@ -269,11 +269,12 @@ async function parseMariaDbSnapshotResponse(response: Response, onProgress?: (pe
     const totalBytes = Number(response.headers.get('content-length')) || 0;
     let receivedBytes = 0;
     let lastPercent = 40;
+    const textChunks: string[] = [];
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       receivedBytes += value.byteLength;
-      source += decoder.decode(value, { stream: true });
+      textChunks.push(decoder.decode(value, { stream: true }));
       const nextPercent = totalBytes > 0
         ? 40 + Math.min(22, Math.floor((receivedBytes / totalBytes) * 22))
         : Math.min(58, 40 + Math.floor(Math.log2(receivedBytes / 65536 + 1) * 3));
@@ -282,7 +283,8 @@ async function parseMariaDbSnapshotResponse(response: Response, onProgress?: (pe
         onProgress?.(nextPercent, totalBytes > 0 ? `Mengunduh database... ${Math.round((receivedBytes / totalBytes) * 100)}% paket diterima` : 'Mengunduh paket database besar secara bertahap...');
       }
     }
-    source += decoder.decode();
+    textChunks.push(decoder.decode());
+    source = textChunks.join('');
   } else {
     source = await response.text();
   }
