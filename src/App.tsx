@@ -1469,37 +1469,27 @@ export default function App() {
     for (let start = 0; start < newRecords.length; start += 1000) {
       const end = Math.min(start + 1000, newRecords.length);
       for (let i = start; i < end; i++) {
-        const r = newRecords[i];
+        const record = newRecords[i];
         processed.push(!isSuperAdminOrMulti && userActiveKab && userActiveKab !== 'ALL'
-          ? { ...r, kabupaten: userActiveKab }
-          : { ...r, kabupaten: (r.kabupaten || selectedKabupaten || 'Kabupaten Karawang').trim() });
+          ? { ...record, kabupaten: userActiveKab }
+          : { ...record, kabupaten: (record.kabupaten || selectedKabupaten || 'Kabupaten Karawang').trim() });
       }
       onProgress?.(end, newRecords.length, 'Menyiapkan data Transaksi Kartu Tani...');
       if (end < newRecords.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
 
-      if (!isSuperAdminOrMulti && userActiveKab && userActiveKab !== 'ALL') {
-        return { ...r, kabupaten: userActiveKab };
-      }
-      return {
-        ...r,
-        kabupaten: (r.kabupaten || selectedKabupaten || 'Kabupaten Karawang').trim(),
-      };
-    });
-
     const updatedWilayah = addRegisteredKecamatanBulk(
-      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+      processed.map((record) => ({ namaKabupaten: record.kabupaten, namaKecamatan: record.kecamatan }))
     );
 
-    onProgress?.(0, newRecords.length, 'Menggabungkan data Transaksi Kartu Tani...');
     let next: TransaksiKartuTani[];
     if (mode === 'replace_all' && !isGlobalAdmin && userActiveKab && userActiveKab !== 'ALL') {
       const preserved: TransaksiKartuTani[] = [];
       for (let start = 0; start < kartuTaniRecords.length; start += 1000) {
         const end = Math.min(start + 1000, kartuTaniRecords.length);
         for (let i = start; i < end; i++) {
-          const record = kartuTaniRecords[i];
-          if (!isSameKabupaten(record.kabupaten, userActiveKab)) preserved.push(record);
+          const existing = kartuTaniRecords[i];
+          if (!isSameKabupaten(existing.kabupaten, userActiveKab)) preserved.push(existing);
         }
         if (end < kartuTaniRecords.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
@@ -1513,9 +1503,14 @@ export default function App() {
     saveStoredTransaksiKartuTani(next);
     setRegisteredWilayah(updatedWilayah);
     setKartuTaniRecords(next);
-    const coverageTransactions = processed.map(record => ({ record, type: 'kartu_tani' as const }));
-    const nextCoverage = await applyCoverageTransactionsInBatches(kiosCoverage, coverageTransactions, records,
-      (done, total) => onProgress?.(done, total, 'Memperbarui cakupan kios dari transaksi Kartu Tani...'));
+
+    const coverageTransactions = processed.map((record) => ({ record, type: 'kartu_tani' as const }));
+    const nextCoverage = await applyCoverageTransactionsInBatches(
+      kiosCoverage,
+      coverageTransactions,
+      records,
+      (done, total) => onProgress?.(done, total, 'Memperbarui cakupan kios dari transaksi Kartu Tani...')
+    );
     setKiosCoverage(nextCoverage);
 
     try {
@@ -1524,9 +1519,7 @@ export default function App() {
         `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage! (Super Admin dapat Push ke MariaDB)`
       );
     } catch {
-      showToast(
-        `${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage.`
-      );
+      showToast(`${processed.length.toLocaleString('id-ID')} Transaksi Kartu Tani tersimpan di Local Storage.`);
     }
   };
 
@@ -1576,23 +1569,34 @@ export default function App() {
 
   const handleImportIpubers = async (
     newRecords: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert'
+    mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert',
+    onProgress?: (processed: number, total: number, phase: string) => void
   ) => {
-    /* old synchronous mapping removed */
+    const processed: TransaksiIpubers[] = [];
+    for (let start = 0; start < newRecords.length; start += 1000) {
+      const end = Math.min(start + 1000, newRecords.length);
+      for (let i = start; i < end; i++) {
+        const record = newRecords[i];
+        processed.push(!isSuperAdminOrMulti && userActiveKab && userActiveKab !== 'ALL'
+          ? { ...record, kabupaten: userActiveKab }
+          : { ...record, kabupaten: (record.kabupaten || selectedKabupaten || 'Kabupaten Karawang').trim() });
+      }
+      onProgress?.(end, newRecords.length, 'Menyiapkan data Transaksi i-Pubers...');
+      if (end < newRecords.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
 
     const updatedWilayah = addRegisteredKecamatanBulk(
-      processed.map((r) => ({ namaKabupaten: r.kabupaten, namaKecamatan: r.kecamatan }))
+      processed.map((record) => ({ namaKabupaten: record.kabupaten, namaKecamatan: record.kecamatan }))
     );
 
-    onProgress?.(0, newRecords.length, 'Menggabungkan data Transaksi i-Pubers...');
     let next: TransaksiIpubers[];
     if (mode === 'replace_all' && !isGlobalAdmin && userActiveKab && userActiveKab !== 'ALL') {
       const preserved: TransaksiIpubers[] = [];
       for (let start = 0; start < ipubersRecords.length; start += 1000) {
         const end = Math.min(start + 1000, ipubersRecords.length);
         for (let i = start; i < end; i++) {
-          const record = ipubersRecords[i];
-          if (!isSameKabupaten(record.kabupaten, userActiveKab)) preserved.push(record);
+          const existing = ipubersRecords[i];
+          if (!isSameKabupaten(existing.kabupaten, userActiveKab)) preserved.push(existing);
         }
         if (end < ipubersRecords.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
@@ -1606,20 +1610,23 @@ export default function App() {
     saveStoredTransaksiIpubers(next);
     setRegisteredWilayah(updatedWilayah);
     setIpubersRecords(next);
-    const coverageTransactions = processed.map(record => ({ record, type: 'ipubers' as const }));
-    const nextCoverage = await applyCoverageTransactionsInBatches(kiosCoverage, coverageTransactions, records,
-      (done, total) => onProgress?.(done, total, 'Memperbarui cakupan kios dari transaksi i-Pubers...'));
+
+    const coverageTransactions = processed.map((record) => ({ record, type: 'ipubers' as const }));
+    const nextCoverage = await applyCoverageTransactionsInBatches(
+      kiosCoverage,
+      coverageTransactions,
+      records,
+      (done, total) => onProgress?.(done, total, 'Memperbarui cakupan kios dari transaksi i-Pubers...')
+    );
     setKiosCoverage(nextCoverage);
 
     try {
       await syncIpubersToCloud(next, updatedWilayah);
       showToast(
-        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan ke Database & Cloud!`
+        `Sukses: ${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan ke Database & Cloud! (Super Admin dapat Push ke MariaDB)`
       );
     } catch {
-      showToast(
-        `${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan di Database Lokal.`
-      );
+      showToast(`${processed.length.toLocaleString('id-ID')} Transaksi i-Pubers tersimpan di Database Lokal.`);
     }
   };
 
