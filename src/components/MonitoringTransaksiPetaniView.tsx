@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -70,7 +70,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
   const [selectedBulan, setSelectedBulan] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
   const [multiKiosFilter, setMultiKiosFilter] = useState<MultiKiosFilter>('all');
-  const [filterKecamatan, setFilterKecamatan] = useState('');
+  const [filterKecamatan, setFilterKecamatan] = useState(selectedKecamatan && selectedKecamatan.toUpperCase() !== 'ALL' ? selectedKecamatan : '');
+  useEffect(() => {
+    setFilterKecamatan(selectedKecamatan && selectedKecamatan.toUpperCase() !== 'ALL' ? selectedKecamatan : '');
+  }, [selectedKecamatan]);
   const [filterDesa, setFilterDesa] = useState('');
   const [filterKios, setFilterKios] = useState('');
   const [filterPoktan, setFilterPoktan] = useState('');
