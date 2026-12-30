@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import { readExcelRowsInWorker } from '../utils/xlsxWorker';
 import {
   Users,
   Shield,
@@ -363,9 +364,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
     setImportMessage('');
     if (!file) return;
     try {
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
+      const rows = await readExcelRowsInWorker(file);
       if (rows.length < 2 || String(rows[0]?.[7] || '').trim() !== 'Jenis Hak' || !String(rows[1]?.[7] || '').startsWith('Item Hak Akses - ')) {
         throw new Error('Format Excel tidak sesuai template SIPUPUK. Unduh template resmi terlebih dahulu.');
       }
