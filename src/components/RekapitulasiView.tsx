@@ -514,7 +514,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
     for (let i = 0; i < monitoringData.length; i++) {
       const r = monitoringData[i];
-      const kKey = r.kiosKey || `${r.kodeKios}|${r.namaKios}`;
+      const kKey = `${r.kabupaten}::${r.kecamatan}::${r.kiosKey || `${r.kodeKios}|${r.namaKios}`}`;
       let item = map.get(kKey);
       if (!item) {
         const isErdkk = r.isRegisteredInErdkk;
