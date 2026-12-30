@@ -73,8 +73,9 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   onOpenMariaDBPush,
   onOpenMariaDBPull,
 }) => {
-  const isSuperAdmin = isUserGlobalAdmin(currentUser);
-  const canPushDatabase = Boolean(currentUser?.role === 'super_admin' && currentUser.permissions?.canPushDatabase);
+  const isSuperAdmin = currentUser?.role === 'super_admin';
+  const isCentralAdmin = isUserGlobalAdmin(currentUser);
+  const canPushDatabase = currentUser?.role === 'super_admin';
   // Modal states
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [deleteSafetyInput, setDeleteSafetyInput] = useState('');
@@ -259,8 +260,8 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
   };
 
   useEffect(() => {
-    if (isSuperAdmin) void refreshTenants();
-  }, [isSuperAdmin]);
+    if (isCentralAdmin) void refreshTenants();
+  }, [isCentralAdmin]);
 
   const handleCreateTenant = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -294,7 +295,7 @@ export const DatabaseManagementView: React.FC<DatabaseManagementViewProps> = ({
 
   return (
     <div className="sipupuk-module space-y-6 sipupuk-database-module">
-      {isSuperAdmin && (
+      {isCentralAdmin && (
         <section className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
             <div>
