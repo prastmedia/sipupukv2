@@ -258,14 +258,12 @@ export function loadCompactFromLocalStorage<T>(
 }
 
 const LS_PENDING_MARIADB_PUSH_COUNT = 'si_pupuk_pending_mariadb_push_count_v4';
-const LS_OBSOLETE_EXTERNAL_PUSH_COUNT = 'si_pupuk_pending_mongo_push_count_v4';
 
 export function getPendingMariaDbPushCount(): number {
   if (typeof window === 'undefined') return 0;
   try {
     const current = localStorage.getItem(LS_PENDING_MARIADB_PUSH_COUNT);
     if (current !== null) return Math.max(0, Number(current) || 0);
-    localStorage.removeItem(LS_OBSOLETE_EXTERNAL_PUSH_COUNT);
     return 0;
   } catch {
     return 0;
@@ -287,7 +285,6 @@ export function clearPendingMariaDbPush(): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(LS_PENDING_MARIADB_PUSH_COUNT);
-    localStorage.removeItem(LS_OBSOLETE_EXTERNAL_PUSH_COUNT);
   } catch {}
 }
 
@@ -1027,11 +1024,21 @@ export async function saveLocalPartitionCacheToDB(
   collectionName: string,
   entries: LocalPartitionCacheDoc[]
 ): Promise<boolean> {
-  return idbSet(`local_part_cache_v4_${collectionName}`, entries);
+  const saved = await idbSet(`local_part_cache_v4_${collectionName}`, entries);
+  if (saved) await idbDelete(`cloud_part_cache_v3_${collectionName}`);
+  return saved;
 }
 
 export async function loadLocalPartitionCacheFromDB(
   collectionName: string
 ): Promise<LocalPartitionCacheDoc[] | null> {
-  return idbGet<LocalPartitionCacheDoc[]>(`cloud_part_cache_v3_${collectionName}`);
+  const current = await idbGet<LocalPartitionCacheDoc[]>(`local_part_cache_v4_${collectionName}`);
+  if (Array.isArray(current)) return current;
+  const legacy = await idbGet<LocalPartitionCacheDoc[]>(`cloud_part_cache_v3_${collectionName}`);
+  if (Array.isArray(legacy)) {
+    await idbSet(`local_part_cache_v4_${collectionName}`, legacy);
+    await idbDelete(`cloud_part_cache_v3_${collectionName}`);
+    return legacy;
+  }
+  return null;
 }
