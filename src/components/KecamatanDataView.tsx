@@ -535,7 +535,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'by_name_nik' && (
         <div className="space-y-6">
-          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat By Name By NIK...</div>}>
+          <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-3"><FarmerHarvestLoader compact label="Memuat By Name By NIK..." /></div>}>
             <ByNameByNik
               farmers={kecamatanFarmers}
               selectedFarmer={selectedFarmer}
@@ -552,7 +552,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'rekapitulasi' && (
         <div className="space-y-6">
-          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Rekapitulasi Alokasi...</div>}>
+          <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-3"><FarmerHarvestLoader compact label="Memuat Rekapitulasi Alokasi..." /></div>}>
             <RekapitulasiView
               farmers={kecamatanFarmers}
               records={kecamatanRecords}
@@ -571,7 +571,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       {/* ============================================================ */}
       {currentSubTab === 'monitoring_transaksi' && (
         <div className="space-y-6">
-          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Monitoring Transaksi...</div>}>
+          <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-3"><FarmerHarvestLoader compact label="Memuat Monitoring Transaksi..." /></div>}>
             <MonitoringTransaksiPetaniView
               records={kecamatanRecords}
               farmers={kecamatanFarmers}
@@ -585,7 +585,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
       )}
 
       {currentSubTab === 'wilayah_kerja_ppts' && (
-        <React.Suspense fallback={<div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Memuat Wilayah Kerja PPTS...</div>}>
+        <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-3"><FarmerHarvestLoader compact label="Memuat Wilayah Kerja PPTS..." /></div>}>
           <WilayahKerjaPPTSView
             records={kecamatanRecords}
             kabupaten={activeKabupaten}
