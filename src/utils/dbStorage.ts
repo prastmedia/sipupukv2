@@ -530,6 +530,13 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     skDinas?: AlokasiSKDinas[];
   }
 ): Promise<string> {
+  // Persist the complete snapshot to IndexedDB first. Do not report a successful
+  // local save or update the lightweight localStorage mirrors if durable storage fails.
+  const persisted = await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  if (!persisted) {
+    throw new Error('Penyimpanan IndexedDB gagal. Ruang penyimpanan browser mungkin tidak cukup; data lokal belum dinyatakan tersimpan.');
+  }
+
   memoryIsCleared = Boolean(snapshot.isCleared);
   memoryDbChecksum = snapshot.dbChecksum || '';
   memoryKiosCoverage = snapshot.kiosCoverage;
@@ -578,7 +585,6 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     }
   } catch {}
 
-  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
   return snapshot.dbChecksum;
 }
 
