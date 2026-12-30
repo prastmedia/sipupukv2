@@ -36,7 +36,7 @@ export const LOCAL_STORAGE_RECORDS_KEY = 'si_pupuk_master_records_v1';
 export const LOCAL_STORAGE_WILAYAH_KEY = 'si_pupuk_core_v3_wilayah';
 export const LOCAL_STORAGE_DB_CLEARED_KEY = 'si_pupuk_core_v3_cleared';
 
-// In-memory state mirrors backed by Compact v3 LocalStorage & IndexedDB + Firebase Firestore
+// In-memory state mirrors backed by Compact v3 LocalStorage & IndexedDB + MariaDB
 let memoryRecords: PetaniRecord[] = (() => {
   try {
     if (typeof window !== 'undefined') {
@@ -206,7 +206,7 @@ export function getAllKnownKabupatenList(
 }
 
 /**
- * Loads registered kabupaten & kecamatan list from in-memory Firebase mirror.
+ * Loads registered kabupaten & kecamatan list from in-memory MariaDB mirror.
  */
 export function getStoredWilayahList(): RegisteredWilayah[] {
   return [...memoryWilayahList];
