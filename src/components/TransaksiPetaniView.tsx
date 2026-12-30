@@ -60,15 +60,17 @@ interface TransaksiPetaniViewProps {
   onDeleteBulkKartuTani?: (ids: string[]) => void;
   onImportKartuTani: (
     records: TransaksiKartuTani[],
-    mode?: 'upsert' | 'replace_scope' | 'replace_all'
-  ) => void;
+    mode?: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
+  ) => void | Promise<void>;
   onSaveIpubers: (record: TransaksiIpubers) => void;
   onDeleteIpubers: (id: string) => void;
   onDeleteBulkIpubers?: (ids: string[]) => void;
   onImportIpubers: (
     records: TransaksiIpubers[],
-    mode?: 'upsert' | 'replace_scope' | 'replace_all'
-  ) => void;
+    mode?: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
+  ) => void | Promise<void>;
   showToast: (msg: string) => void;
   kabupatenList: string[];
   kecamatanList: string[];
@@ -709,24 +711,22 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
     }
   };
 
-  const handleConfirmKartuTaniImport = (
+  const handleConfirmKartuTaniImport = async (
     records: TransaksiKartuTani[],
-    mode: 'upsert' | 'replace_scope' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
   ) => {
-    onImportKartuTani(records, mode);
-    showToast(
-      `Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi Kartu Tani!`
-    );
+    await onImportKartuTani(records, mode, onProgress);
+    showToast(`Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi Kartu Tani!`);
   };
 
-  const handleConfirmIpubersImport = (
+  const handleConfirmIpubersImport = async (
     records: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_scope' | 'replace_all'
+    mode: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
   ) => {
-    onImportIpubers(records, mode);
-    showToast(
-      `Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi i-Pubers!`
-    );
+    await onImportIpubers(records, mode, onProgress);
+    showToast(`Berhasil mengimpor ${records.length.toLocaleString('id-ID')} data Transaksi i-Pubers!`);
   };
 
   return (
