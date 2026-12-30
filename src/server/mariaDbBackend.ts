@@ -178,28 +178,31 @@ export async function readSipupukSnapshot(user?: {
     );
     let skDinas: any = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : undefined;
     const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
-    // Central super admins can use the exact compact snapshot already stored in
-    // MariaDB. Avoid reading every relational row, unpacking it, and packing it
-    // again when no regional filtering or identity masking is required.
+    const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\\.?/g, '').replace(/[^a-z0-9]/g, '');
+    const assignedKabupaten = (user?.assignedKabupaten || []).filter(k => k !== 'ALL');
+    const assignedKecamatan = (user?.assignedKecamatan || []).filter(k => k !== 'ALL');
+    const allowedKabupaten = new Set(assignedKabupaten.map(normalizeKab));
+    const allowedKecamatan = new Set(assignedKecamatan.map(normalizeKec));
+    const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
+    const regionFilter: SnapshotRegionFilter | undefined = globalAccess ? undefined : {
+      kabupaten: assignedKabupaten, kecamatan: assignedKecamatan, allKecamatan,
+    };
+    // Regional accounts query only their assigned scope from indexed MariaDB tables.
     const globalCompactFastPath = globalAccess && user?.permissions?.canViewByNameNik !== false;
     const stored = globalCompactFastPath || Number(row.version) < 5
       ? JSON.parse(gunzipSync(row.snapshot_gzip as Buffer).toString('utf8'))
       : {
-          petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani')),
-          desa: packDesaCompact(await readRelationalRows(conn, 'sipupuk_desa_records', 'desa')),
-          kartuTani: packKartuTaniCompact(await readRelationalRows(conn, 'sipupuk_kartu_tani_records', 'kartuTani')),
-          ipubers: packIpubersCompact(await readRelationalRows(conn, 'sipupuk_ipubers_records', 'ipubers')),
+          petani: packPetaniCompact(await readRelationalRows(conn, 'sipupuk_petani_records', 'petani', regionFilter)),
+          desa: packDesaCompact(await readRelationalRows(conn, 'sipupuk_desa_records', 'desa', regionFilter)),
+          kartuTani: packKartuTaniCompact(await readRelationalRows(conn, 'sipupuk_kartu_tani_records', 'kartuTani', regionFilter)),
+          ipubers: packIpubersCompact(await readRelationalRows(conn, 'sipupuk_ipubers_records', 'ipubers', regionFilter)),
         };
-    const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\.?/g, '').replace(/[^a-z0-9]/g, '');
-    const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\.?/g, '').replace(/[^a-z0-9]/g, '');
-    const allowedKabupaten = new Set((user?.assignedKabupaten || []).filter(k => k !== 'ALL').map(normalizeKab));
-    const allowedKecamatan = new Set((user?.assignedKecamatan || []).filter(k => k !== 'ALL').map(normalizeKec));
-    const allKecamatan = Boolean(user?.assignedKecamatan?.includes('ALL'));
     const permitted = (kabupaten: unknown, kecamatan: unknown) => globalAccess || (
       allowedKabupaten.has(normalizeKab(kabupaten)) &&
       (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
     );
-    let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn) : JSON.parse(row.wilayah_json);
+    let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn, regionFilter) : JSON.parse(row.wilayah_json);
     if (globalCompactFastPath) {
       return {
         v: 4, dbChecksum: row.db_checksum, updatedAt: Number(row.updated_at),
@@ -308,7 +311,12 @@ async function replaceRelationalRows(
   }
 }
 
-async function readRelationalRows(executor: any, table: string, dataset: RelationalDataset): Promise<any[]> {
+async function readRelationalRows(
+  executor: any,
+  table: string,
+  dataset: RelationalDataset,
+  filter?: SnapshotRegionFilter
+): Promise<any[]> {
   const allowedTables: Record<RelationalDataset, string> = {
     petani: 'sipupuk_petani_records',
     desa: 'sipupuk_desa_records',
@@ -316,8 +324,10 @@ async function readRelationalRows(executor: any, table: string, dataset: Relatio
     ipubers: 'sipupuk_ipubers_records',
   };
   if (allowedTables[dataset] !== table) throw new Error('Tabel dataset tidak valid.');
+  const where = buildSnapshotRegionWhere(filter);
   const [rows] = await executor.query(
-    `SELECT record_json FROM ${table} ORDER BY row_order ASC`
+    `SELECT record_json FROM ${table}${where.sql} ORDER BY row_order ASC`,
+    where.params
   ) as [RowDataPacket[], unknown];
   return rows.map(row => JSON.parse(String(row.record_json)));
 }
@@ -342,9 +352,31 @@ async function replaceWilayahRows(executor: any, wilayah: unknown[]): Promise<vo
   }
 }
 
-async function readWilayahRows(executor: any): Promise<unknown[]> {
+type SnapshotRegionFilter = {
+  kabupaten: string[];
+  kecamatan: string[];
+  allKecamatan: boolean;
+};
+
+function buildSnapshotRegionWhere(filter?: SnapshotRegionFilter): { sql: string; params: string[] } {
+  if (!filter) return { sql: '', params: [] };
+  const kabupaten = filter.kabupaten.map(value => value.trim().toLowerCase()).filter(Boolean);
+  const kecamatan = filter.kecamatan.map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (!kabupaten.length || (!filter.allKecamatan && !kecamatan.length)) return { sql: ' WHERE 1 = 0', params: [] };
+  const clauses = [`LOWER(kabupaten) IN (${kabupaten.map(() => '?').join(', ')})`];
+  const params = [...kabupaten];
+  if (!filter.allKecamatan) {
+    clauses.push(`LOWER(kecamatan) IN (${kecamatan.map(() => '?').join(', ')})`);
+    params.push(...kecamatan);
+  }
+  return { sql: ` WHERE ${clauses.join(' AND ')}`, params };
+}
+
+async function readWilayahRows(executor: any, filter?: SnapshotRegionFilter): Promise<unknown[]> {
+  const where = buildSnapshotRegionWhere(filter);
   const [rows] = await executor.query(
-    'SELECT record_json FROM sipupuk_wilayah_records ORDER BY row_order ASC'
+    `SELECT record_json FROM sipupuk_wilayah_records${where.sql} ORDER BY row_order ASC`,
+    where.params
   ) as [RowDataPacket[], unknown];
   return rows.map(row => JSON.parse(String(row.record_json)));
 }
