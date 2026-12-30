@@ -34,6 +34,7 @@ import {
   finalizeBreakdownTotal,
   FertilizerBreakdown,
   checkExceeded,
+  getPoktanTransactionBreakdowns,
 } from '../utils/monitoringCalculations';
 import {
   exportRekap1TahunToExcel,
@@ -632,27 +633,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           const pdAlok = pd?.alokasiTahunan || createEmptyBreakdown();
           item.alokasi = sumBreakdowns(item.alokasi, pdAlok);
 
-          const allocRatio = r.alokasiTahunan.total > 0 ? Math.min(1, pdAlok.total / r.alokasiTahunan.total) : (1 / r.poktanDetails.length);
-          const pdKt = {
-            urea: r.ktTahunan.urea * allocRatio,
-            npk: r.ktTahunan.npk * allocRatio,
-            za: r.ktTahunan.za * allocRatio,
-            sp36: r.ktTahunan.sp36 * allocRatio,
-            organik: r.ktTahunan.organik * allocRatio,
-            organikCair: r.ktTahunan.organikCair * allocRatio,
-            npkFormula: r.ktTahunan.npkFormula * allocRatio,
-            total: r.ktTahunan.total * allocRatio,
-          };
-          const pdIp = {
-            urea: r.ipTahunan.urea * allocRatio,
-            npk: r.ipTahunan.npk * allocRatio,
-            za: r.ipTahunan.za * allocRatio,
-            sp36: r.ipTahunan.sp36 * allocRatio,
-            organik: r.ipTahunan.organik * allocRatio,
-            organikCair: r.ipTahunan.organikCair * allocRatio,
-            npkFormula: r.ipTahunan.npkFormula * allocRatio,
-            total: r.ipTahunan.total * allocRatio,
-          };
+          // Transaksi Poktan diambil dari metadata transaksi dan kode desa,
+          // tidak dibagi rata berdasarkan proporsi alokasi.
+          const { kt: pdKt, ip: pdIp } = getPoktanTransactionBreakdowns(r, pd);
           const pdTebus = sumBreakdowns(pdKt, pdIp);
           item.tebus = sumBreakdowns(item.tebus, pdTebus);
           item.ktTotal += pdKt.total;
