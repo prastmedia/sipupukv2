@@ -63,7 +63,7 @@ interface SidebarProps {
   setTransaksiSubTab?: (subTab: TransaksiSubTab) => void;
   totalKartuTani?: number;
   totalIpubers?: number;
-  onOpenMariaDbPull?: () => void;
+  onOpenMariaDBPull?: () => void;
   hasMariaDbUpdates?: boolean;
 }
 
@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setTransaksiSubTab,
   totalKartuTani = 0,
   totalIpubers = 0,
-  onOpenMariaDbPull,
+  onOpenMariaDBPull,
   hasMariaDbUpdates = false,
 }) => {
   const [expandedKab, setExpandedKab] = useState<Record<string, boolean>>({
@@ -968,11 +968,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             </div>
 
-            {onOpenMariaDbPull && (
+            {onOpenMariaDBPull && (
               <button
                 type="button"
                 onClick={() => {
-                  onOpenMariaDbPull();
+                  onOpenMariaDBPull();
                   if (isOpenMobile) onCloseMobile();
                 }}
                 className={`w-full mt-2 p-2 rounded-xl text-center transition flex items-center justify-center gap-2 cursor-pointer border ${
