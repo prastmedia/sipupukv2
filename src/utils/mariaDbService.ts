@@ -299,8 +299,6 @@ export async function pullDatabaseFromMariaDb(
   if (typeof window === 'undefined') return null;
 
   onProgress?.(15, 'Menghubungkan ke MariaDB (CasaOS) (sipupukv2)...');
-  await new Promise((r) => setTimeout(r, 180));
-
   onProgress?.(40, 'Mengunduh snapshot MariaDB; paket besar dibaca di background agar halaman tetap responsif...');
   const resp = await fetch('/api/single-db', { cache: 'no-store' });
   if (!resp.ok) {
@@ -313,8 +311,6 @@ export async function pullDatabaseFromMariaDb(
   }
 
   onProgress?.(70, 'Mengekstrak tabel secara bertahap: Master e-RDKK, Kartu Tani, i-Pubers & Wilayah...');
-  await new Promise((r) => setTimeout(r, 180));
-
   const isCleared = Boolean(serverSnap.isCleared);
   const petaniRecords = unpackPetaniCompact(serverSnap.petani);
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -342,8 +338,6 @@ export async function pullDatabaseFromMariaDb(
     : enrichWilayahFromDatasets(rawWilayah, petaniRecords, desaList, ktRecords, ipRecords);
 
   onProgress?.(90, 'Menyimpan snapshot utuh ke IndexedDB; localStorage hanya untuk metadata ringan...');
-  await new Promise((r) => setTimeout(r, 150));
-
   const snapChecksum =
     typeof serverSnap.dbChecksum === 'string' && serverSnap.dbChecksum
       ? serverSnap.dbChecksum
