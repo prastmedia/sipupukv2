@@ -194,7 +194,7 @@ export default function App() {
     }
   }, []);
 
-  // Master Data records state (persisted to localStorage & IndexedDB, synchronized with Firestore)
+  // Master Data records state (persisted to localStorage & IndexedDB, stored locally in localStorage and IndexedDB)
   const [records, setRecords] = useState<PetaniRecord[]>(() => {
     const fromLocalStorage = getStoredMasterRecords();
     if (fromLocalStorage !== null) {
@@ -204,12 +204,12 @@ export default function App() {
   });
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
-  // Registered Wilayah list (persisted in localStorage & Firestore)
+  // Registered Wilayah list (persisted in localStorage & IndexedDB)
   const [registeredWilayah, setRegisteredWilayah] = useState<RegisteredWilayah[]>(() =>
     getStoredWilayahList()
   );
 
-  // Registered Desa list (persisted in localStorage & Firestore)
+  // Registered Desa list (persisted in localStorage & IndexedDB)
   const [registeredDesa, setRegisteredDesa] = useState<RegisteredDesa[]>(() =>
     getStoredDesaList()
   );
@@ -1081,7 +1081,7 @@ export default function App() {
       saveStoredMasterRecords(INITIAL_SAMPLE_PETANI);
       saveMasterRecordsToDB(INITIAL_SAMPLE_PETANI).catch(() => {});
       stagePetaniLocally(INITIAL_SAMPLE_PETANI, undefined, false).catch(() => {});
-      showToast('Data percontohan berhasil dimuat ulang & tersimpan otomatis ke Firebase!');
+      showToast('Data percontohan berhasil dimuat ulang & tersimpan di penyimpanan lokal!');
     }
   };
 
