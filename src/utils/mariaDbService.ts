@@ -260,8 +260,33 @@ export async function testMariaDbConnection(): Promise<boolean> {
  * Pulls and unpacks the compressed database from MariaDB (CasaOS) on user confirmation after login,
  * reporting progress stages for the loading animation and saving to Local Storage & IndexedDB.
  */
-async function parseMariaDbSnapshotResponse(response: Response): Promise<any> {
-  const source = await response.text();
+async function parseMariaDbSnapshotResponse(response: Response, onProgress?: (percent: number, stage: string) => void): Promise<any> {
+  // Incremental response reading reports real download progress for large snapshots.
+  let source = '';
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const totalBytes = Number(response.headers.get('content-length')) || 0;
+    let receivedBytes = 0;
+    let lastPercent = 40;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      source += decoder.decode(value, { stream: true });
+      const nextPercent = totalBytes > 0
+        ? 40 + Math.min(22, Math.floor((receivedBytes / totalBytes) * 22))
+        : Math.min(58, 40 + Math.floor(Math.log2(receivedBytes / 65536 + 1) * 3));
+      if (nextPercent > lastPercent) {
+        lastPercent = nextPercent;
+        onProgress?.(nextPercent, totalBytes > 0 ? `Mengunduh database... ${Math.round((receivedBytes / totalBytes) * 100)}% paket diterima` : 'Mengunduh paket database besar secara bertahap...');
+      }
+    }
+    source += decoder.decode();
+  } else {
+    source = await response.text();
+  }
+  onProgress?.(64, 'Unduhan selesai. Membaca dan memvalidasi paket database...');
   // Small payloads are faster to parse directly; large tenant snapshots are
   // parsed in a Web Worker so JSON.parse does not freeze the application UI.
   if (source.length < 1_000_000 || typeof Worker === 'undefined') {
@@ -299,25 +324,28 @@ export async function pullDatabaseFromMariaDb(
   if (typeof window === 'undefined') return null;
 
   onProgress?.(15, 'Menghubungkan ke MariaDB (CasaOS) (sipupukv2)...');
-  onProgress?.(40, 'Mengunduh snapshot MariaDB; paket besar dibaca di background agar halaman tetap responsif...');
+  onProgress?.(40, 'Mengunduh paket database dari MariaDB secara bertahap...');
   const resp = await fetch('/api/single-db', { cache: 'no-store' });
   if (!resp.ok) {
     throw new Error('Gagal mengunduh database dari server MariaDB (CasaOS).');
   }
 
-  const serverSnap = await parseMariaDbSnapshotResponse(resp);
+  const serverSnap = await parseMariaDbSnapshotResponse(resp, onProgress);
   if (!serverSnap || serverSnap.v !== 4) {
     throw new Error('Format respons database tidak valid.');
   }
 
-  onProgress?.(70, 'Mengekstrak tabel secara bertahap: Master e-RDKK, Kartu Tani, i-Pubers & Wilayah...');
+  onProgress?.(68, 'Mengekstrak tabel database secara bertahap...');
   const isCleared = Boolean(serverSnap.isCleared);
   const petaniRecords = unpackPetaniCompact(serverSnap.petani);
   await new Promise((resolve) => setTimeout(resolve, 0));
+  onProgress?.(73, 'Master e-RDKK selesai. Mengekstrak data wilayah...');
   const desaList = unpackDesaCompact(serverSnap.desa);
   await new Promise((resolve) => setTimeout(resolve, 0));
+  onProgress?.(77, 'Data wilayah selesai. Mengekstrak transaksi Kartu Tani...');
   const ktRecords = unpackKartuTaniCompact(serverSnap.kartuTani);
   await new Promise((resolve) => setTimeout(resolve, 0));
+  onProgress?.(82, 'Kartu Tani selesai. Mengekstrak transaksi i-Pubers...');
   const ipRecords = unpackIpubersCompact(serverSnap.ipubers);
 
   const delUsers: string[] = Array.isArray(serverSnap.deletedUsernames)
@@ -337,7 +365,9 @@ export async function pullDatabaseFromMariaDb(
     ? rawWilayah
     : enrichWilayahFromDatasets(rawWilayah, petaniRecords, desaList, ktRecords, ipRecords);
 
-  onProgress?.(90, 'Menyimpan snapshot utuh ke IndexedDB; localStorage hanya untuk metadata ringan...');
+  onProgress?.(87, 'Menyiapkan metadata dan memvalidasi kelengkapan seluruh tabel...');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  onProgress?.(91, 'Menyimpan snapshot utuh ke IndexedDB; seluruh data tetap dipertahankan...');
   const snapChecksum =
     typeof serverSnap.dbChecksum === 'string' && serverSnap.dbChecksum
       ? serverSnap.dbChecksum
