@@ -508,7 +508,7 @@ export type ParseProgressCallback = (
   phase: string
 ) => void;
 
-const CHUNK_PARSE_SIZE = 10000;
+const CHUNK_PARSE_SIZE = 1000;
 
 function parseNumericCell(val: any): number {
   if (val === undefined || val === null || val === '') return 0;
