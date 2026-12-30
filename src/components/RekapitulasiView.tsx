@@ -314,7 +314,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
   const activeKartuTaniRecords = useMemo(() => safeKartuTaniRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
-    const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
+    const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
   }), [safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
 
