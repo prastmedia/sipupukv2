@@ -933,48 +933,8 @@ export function computeKecamatanMonitoringData(
         regAlokMT3 = sumBreakdowns(regAlokMT3, rb.alokasiMT3);
         regKiosNames = rb.namaKios;
         registeredSourceKiosKey = rb.kiosKey;
-      } else if (regBuckets.length === 0) {
-        // Fallback hanya dari kecamatan yang sama dan satu kios sumber yang jelas.
-        // NIK multi-kios tidak boleh menggabungkan alokasi beberapa pengecer.
-        const globalErdkk = (erdkkRecordsByNik.get(nik) || []).filter(
-          (record) => cleanKecamatanKey(record.kecamatan) === cleanKecamatanKey(nrb.kecamatan)
-        );
-        const sourceKiosKeys = new Set(globalErdkk.map((record) => getKiosIdentityKey(record.kodeKios, record.namaKios)));
-        if (globalErdkk.length > 0 && sourceKiosKeys.size === 1) {
-          registeredSourceKiosKey = Array.from(sourceKiosKeys)[0];
-          refErdkkRecord = globalErdkk[0];
-          const kNames = new Set<string>();
-          for (const gr of globalErdkk) {
-            regAlokMT1.urea += Number(gr.pupukUreaMT1) || 0;
-            regAlokMT1.npk += Number(gr.pupukNpkMT1) || 0;
-            regAlokMT1.za += Number(gr.pupukZaMT1) || 0;
-            regAlokMT1.sp36 += Number(gr.pupukSp36MT1) || 0;
-            regAlokMT1.organik += Number(gr.pupukOrganikMT1) || 0;
-            regAlokMT1.organikCair += Number(gr.pupukOrganikCairMT1) || 0;
-            regAlokMT1.npkFormula += Number(gr.pupukNpkFormulaMT1) || 0;
-
-            regAlokMT2.urea += Number(gr.pupukUreaMT2) || 0;
-            regAlokMT2.npk += Number(gr.pupukNpkMT2) || 0;
-            regAlokMT2.za += Number(gr.pupukZaMT2) || 0;
-            regAlokMT2.sp36 += Number(gr.pupukSp36MT2) || 0;
-            regAlokMT2.organik += Number(gr.pupukOrganikMT2) || 0;
-            regAlokMT2.organikCair += Number(gr.pupukOrganikCairMT2) || 0;
-            regAlokMT2.npkFormula += Number(gr.pupukNpkFormulaMT2) || 0;
-
-            regAlokMT3.urea += Number(gr.pupukUreaMT3) || 0;
-            regAlokMT3.npk += Number(gr.pupukNpkMT3) || 0;
-            regAlokMT3.za += Number(gr.pupukZaMT3) || 0;
-            regAlokMT3.sp36 += Number(gr.pupukSp36MT3) || 0;
-            regAlokMT3.organik += Number(gr.pupukOrganikMT3) || 0;
-            regAlokMT3.organikCair += Number(gr.pupukOrganikCairMT3) || 0;
-            regAlokMT3.npkFormula += Number(gr.pupukNpkFormulaMT3) || 0;
-
-            const kn = gr.namaKios || resolveKiosName(gr.kodeKios, gr.namaKios);
-            if (kn && kn !== '-') kNames.add(kn);
-          }
-          regKiosNames = Array.from(kNames).join(', ');
-        }
       }
+
 
       finalizeBreakdownTotal(regAlokMT1);
       finalizeBreakdownTotal(regAlokMT2);
