@@ -51,9 +51,9 @@ interface HeaderBarProps {
   availableKabupatens?: string[];
   isSyncing?: boolean;
   isMariaDbConnected?: boolean;
-  pendingMariaDbChanges?: number;
-  onOpenMariaDbPush?: () => void;
-  onOpenMariaDbPull?: () => void;
+  pendingMariaDBChanges?: number;
+  onOpenMariaDBPush?: () => void;
+  onOpenMariaDBPull?: () => void;
   hasMariaDbUpdates?: boolean;
   kartuTaniRecords?: TransaksiKartuTani[];
   ipubersRecords?: TransaksiIpubers[];
@@ -89,7 +89,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   selectedKabupaten,
   onChangeActiveKabupaten,
   availableKabupatens = [],
-  onOpenMariaDbPull,
+  onOpenMariaDBPull,
   hasMariaDbUpdates = false,
   kartuTaniRecords = [],
   ipubersRecords = [],
@@ -389,10 +389,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           {/* Group Kanan: Update Data Tersedia + Information Login + Tombol Keluar */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Pintasan User Umum: Cek & Pull Database MariaDB */}
-            {onOpenMariaDbPull && (
+            {onOpenMariaDBPull && (
               <button
                 type="button"
-                onClick={onOpenMariaDbPull}
+                onClick={onOpenMariaDBPull}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer ${
                   hasMariaDbUpdates
                     ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse border border-amber-400'
