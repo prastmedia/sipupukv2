@@ -90,7 +90,7 @@ export const EXCEL_HEADERS = [
 ];
 
 export const BRAND_FOOTER_ROW = [
-  "powered by si-pupuk https://sipupukv2.vercel.app inovasi PUD Klaten by Prast'15_AR",
+  'https://sipupuk.prastmediapro.my.id @prast_AR',
 ];
 
 export function buildReportTitleHeader(title: string, filterInfo?: string): string[][] {
