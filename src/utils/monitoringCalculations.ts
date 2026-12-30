@@ -622,7 +622,6 @@ export function computeKecamatanMonitoringData(
     }
     if (r.namaKios) kecKiosNames.add(normalizeDesaKey(r.namaKios));
     if (r.kodeDesa) kecDesaKeys.add(normalizeDesaKey(r.kodeDesa));
-    if (r.desa) kecDesaKeys.add(normalizeDesaKey(r.desa));
 
     const bucket = getOrCreateIdentityBucket(fNik, r.kodeKios, r.namaKios, true, {
       namaPetani: r.namaPetani,
