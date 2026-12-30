@@ -63,15 +63,13 @@ import {
   removeRegisteredDesa,
 } from './utils/desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers, TransaksiSubTab } from './types/transaksi';
-import { applyCoverageTransaction, applyCoverageTransactions, applyCoverageTransactionsInBatches, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
+import { applyCoverageTransaction, applyCoverageTransactionsInBatches, buildInitialKiosCoverage, mergeInitialKiosCoverage } from './utils/kiosCoverage';
 import type { KiosCoverageState } from './utils/kiosCoverage';
 import {
   getStoredTransaksiKartuTani,
   saveStoredTransaksiKartuTani,
   getStoredTransaksiIpubers,
   saveStoredTransaksiIpubers,
-  mergeTransaksiKartuTani,
-  mergeTransaksiIpubers,
   mergeTransaksiKartuTaniInBatches,
   mergeTransaksiIpubersInBatches,
 } from './utils/transaksiStorage';
