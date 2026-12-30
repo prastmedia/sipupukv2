@@ -223,7 +223,15 @@ export function normalizeUserAccount(u: Partial<UserAccount>): UserAccount {
     activeKabupaten: u.activeKabupaten,
     activeYear: u.activeYear,
     adminScope: effectiveRole === 'super_admin'
-      ? (u.adminScope === 'kabupaten' ? 'kabupaten' : 'central')
+      ? (
+          u.adminScope === 'central' ||
+          (
+            u.adminScope !== 'kabupaten' &&
+            (u.assignedKabupaten || defaultMatch?.assignedKabupaten || []).includes('ALL')
+          )
+            ? 'central'
+            : 'kabupaten'
+        )
       : u.adminScope,
     isActive: effectiveIsActive,
     createdAt: u.createdAt || defaultMatch?.createdAt || '2026-01-01 08:00:00',
