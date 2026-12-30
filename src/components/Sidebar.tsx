@@ -103,6 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [expandedKab, setExpandedKab] = useState<Record<string, boolean>>({
     'Kabupaten Karawang': true,
   });
+  const [isMainMenuExpanded, setIsMainMenuExpanded] = useState(false);
 
   const isGlobalAdmin = isUserGlobalAdmin(currentUser);
   const allowedKabs = useMemo(() => getUserAllowedKabupatens(currentUser), [currentUser]);
@@ -634,10 +635,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {/* 3. MENU UTAMA & ANALISIS */}
           <div>
-            <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 tracking-wide">
-              Menu Utama &amp; Analisis
-            </div>
-            <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setIsMainMenuExpanded((expanded) => !expanded)}
+              className="w-full px-2.5 mb-1.5 flex items-center justify-between text-[11px] font-bold text-slate-400 tracking-wide hover:text-slate-200 transition cursor-pointer"
+              aria-expanded={isMainMenuExpanded}
+              aria-controls="sidebar-main-analysis-menu"
+            >
+              <span>Menu Utama &amp; Analisis</span>
+              {isMainMenuExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </button>
+            {isMainMenuExpanded && (
+            <div id="sidebar-main-analysis-menu" className="space-y-1">
               <button
                   hidden={currentUser?.permissions?.canViewDashboard === false}
                 type="button"
@@ -832,6 +841,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </button>
             </div>
+            )}
           </div>
 
           {/* 4. ADMINISTRASI SISTEM & DATABASE */}
