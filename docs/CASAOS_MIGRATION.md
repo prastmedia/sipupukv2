@@ -8,13 +8,13 @@ This branch is isolated as `migration/casaos-mariadb`. It targets only `prastmed
 - The backend rejects any `DB_NAME` other than `sipupukv2`; SQL tables are application-prefixed.
 - No MariaDB service is created, restarted, or reconfigured by this stack. The app joins the external Docker network `prastmedia_db_network` and connects to host `mariadb:3306`.
 - The `hrd` and `simpro` databases are out of scope and must not be accessed.
-- MongoDB Atlas, Vercel, and Cloudflare are not changed by this branch. Legacy MongoDB connection strings have been removed from the active source files in this branch, but Git history may still retain old values; rotate the old Atlas database credential manually in Atlas when convenient. This branch does not access or change Atlas.
+- SIPUPUK uses MariaDB as its only central database. Legacy MariaDB and Firebase integrations are removed from the active application source. Existing localStorage and IndexedDB remain the browser-side working store.
 - Existing application data is not imported. The SIPUPUK snapshot starts empty.
 - The repository's `.data` directory and legacy bundled database snapshots (`public/database.json` and `src/data/compiledDatabase.json`) are excluded from the Docker build context.
 
 ## Current implementation
 
-- Express connects to MariaDB using `mysql2/promise`; the production server no longer imports the MongoDB backend.
+- Express connects to MariaDB using `mysql2/promise`; the production server no longer imports the MariaDB backend.
 - Startup fails if the DB configuration is missing, the database name is not exactly `sipupukv2`, or MariaDB cannot be reached.
 - The server creates only SIPUPUK-prefixed tables in `sipupukv2`: `sipupuk_app_state`, `sipupuk_petani_records`, `sipupuk_desa_records`, `sipupuk_kartu_tani_records`, `sipupuk_ipubers_records`, `sipupuk_wilayah_records`, `sipupuk_push_sessions`, `sipupuk_push_chunks`, `sipupuk_users`, and `sipupuk_sessions`.
 - Database schema v5 stores petani, desa, Kartu Tani, i-Pubers, and wilayah as separate InnoDB tables with row ordering, preserved JSON fields, and indexes for region, record ID, and display name. The API still assembles the existing compact v4-compatible payload so the frontend can continue using its current data contract. A compressed snapshot mirror is retained temporarily for backward compatibility and recovery.
