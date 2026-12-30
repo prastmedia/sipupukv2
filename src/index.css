@@ -150,50 +150,23 @@
 
 
 
-/* Shared lightweight pipebar loader used consistently across modules. */
-.farmer-harvest-loader {
-  width: min(100%, 360px);
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 16px 12px;
-  text-align: center;
-  color: #14532d;
-}
-.farmer-harvest-loader--compact { width: 100%; padding: 7px 4px; gap: 6px; }
-.farmer-harvest-loader--overlay {
-  width: min(92vw, 390px);
-  padding: 20px 22px;
-  border: 1px solid rgba(187, 247, 208, .9);
-  border-radius: 18px;
-  background: rgba(255,255,255,.97);
-  box-shadow: 0 12px 36px rgba(2, 44, 34, .14);
-}
-.farmer-harvest-label { color: #14532d; font-size: 13px; font-weight: 800; }
-.farmer-harvest-pipebar {
-  display: grid;
-  grid-template-columns: repeat(16, minmax(0, 1fr));
-  gap: 3px;
-  width: min(100%, 290px);
-  height: 8px;
-}
-.farmer-harvest-pipe { min-width: 0; border-radius: 3px; background: #e2e8f0; }
-.farmer-harvest-pipe.is-filled { background: #1685e0; }
-.farmer-harvest-pipe.is-indeterminate { animation: pipebarFlow 1.1s ease-in-out infinite; }
-.farmer-harvest-pipe.is-indeterminate:nth-child(2n) { animation-delay: .08s; }
-.farmer-harvest-pipe.is-indeterminate:nth-child(3n) { animation-delay: .16s; }
-.farmer-harvest-percent { color: #1685e0; font: 800 10px ui-monospace, monospace; }
-.farmer-harvest-hint { color: #64748b; font-size: 10px; font-weight: 600; }
-@keyframes pipebarFlow {
-  0%, 100% { opacity: .35; transform: scaleY(.65); }
-  50% { opacity: 1; transform: scaleY(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .farmer-harvest-pipe.is-indeterminate { animation: none !important; opacity: .7; }
-}
+/* Shared lightweight orbit loader; dashboard remains visible behind the modal. */
+.farmer-harvest-loader { width:min(100%,390px); margin:0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:16px 12px; text-align:center; color:#172b43; }
+.farmer-harvest-loader--compact { width:100%; padding:7px 4px; gap:6px; }
+.farmer-harvest-loader--overlay { width:min(92vw,430px); padding:25px 26px; border:1px solid #bad5ef; border-radius:22px; background:#fff; box-shadow:0 20px 60px rgba(15,35,60,.24); animation:loaderModalEnter .28s ease-out both; }
+.farmer-harvest-orbit { position:relative; width:66px; height:66px; display:grid; place-items:center; }
+.farmer-harvest-orbit-core { width:23px; height:23px; border-radius:50%; background:linear-gradient(135deg,#1685e0,#28b78b); box-shadow:0 0 0 8px rgba(22,133,224,.09); }
+.farmer-harvest-orbit-dot { position:absolute; width:10px; height:10px; border-radius:50%; background:#1685e0; transform-origin:33px 33px; animation:loaderOrbit 1.45s linear infinite; }
+.farmer-harvest-orbit-dot--one { top:2px; left:28px; } .farmer-harvest-orbit-dot--two { top:28px; right:2px; background:#20a879; animation-delay:-.48s; } .farmer-harvest-orbit-dot--three { bottom:2px; left:28px; background:#7ab6e8; animation-delay:-.96s; }
+.farmer-harvest-welcome { color:#172b43; font-size:16px; font-weight:900; letter-spacing:-.02em; }
+.farmer-harvest-label { color:#334b64; font-size:12px; font-weight:800; line-height:1.5; }
+.farmer-harvest-percent { color:#1685e0; font:900 30px/1 ui-monospace,monospace; font-variant-numeric:tabular-nums; margin-top:3px; }
+.farmer-harvest-track { width:min(100%,320px); height:9px; overflow:hidden; border-radius:99px; background:#e8eff6; box-shadow:inset 0 1px 2px rgba(15,35,60,.08); }
+.farmer-harvest-track span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#1685e0,#23b889); transition:width .28s ease-out; }
+.farmer-harvest-hint { max-width:340px; color:#64748b; font-size:11px; line-height:1.6; } .farmer-harvest-hint strong { display:block; margin-top:4px; color:#b45309; font-weight:800; }
+@keyframes loaderOrbit { from { transform:rotate(0deg) translateX(27px) rotate(0deg); } to { transform:rotate(360deg) translateX(27px) rotate(-360deg); } }
+@keyframes loaderModalEnter { from { opacity:0; transform:translateY(9px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+@media (prefers-reduced-motion:reduce) { .farmer-harvest-orbit-dot { animation:none !important; } .farmer-harvest-track span { transition:none; } }
 
 /* Universal table experience: frozen headers, compact column menu and sort controls. */
 .sipupuk-table-scroll-host {
