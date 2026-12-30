@@ -210,6 +210,61 @@ export interface FarmerMonitoringRow {
   ipTransactions: TransaksiIpubers[];
 }
 
+export function getPoktanTransactionBreakdowns(
+  row: FarmerMonitoringRow,
+  detail: PoktanDetailBreakdown,
+  selectedBulan = '',
+  selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
+): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
+  const normalizeDimension = (value?: string) =>
+    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  const targetPoktan = normalizeDimension(detail.namaPoktan);
+  const targetDesa = normalizeDimension(detail.kodeDesa);
+  const matchingDetailCount = (txPoktan?: string, txKodeDesa?: string, txDesa?: string) => {
+    const poktan = normalizeDimension(txPoktan);
+    const desa = normalizeDimension(txKodeDesa || txDesa);
+    return row.poktanDetails.filter((candidate) => {
+      const candidatePoktan = normalizeDimension(candidate.namaPoktan);
+      const candidateDesa = normalizeDimension(candidate.kodeDesa);
+      if (poktan && candidatePoktan !== poktan) return false;
+      if (desa && candidateDesa !== desa) return false;
+      return true;
+    }).length;
+  };
+  const matchesDetail = (txPoktan?: string, txKodeDesa?: string, txDesa?: string) => {
+    const poktan = normalizeDimension(txPoktan);
+    const desa = normalizeDimension(txKodeDesa || txDesa);
+    if (!poktan && !desa) return row.poktanDetails.length === 1;
+    if (matchingDetailCount(txPoktan, txKodeDesa, txDesa) !== 1) return false;
+    return (!poktan || poktan === targetPoktan) && (!desa || desa === targetDesa);
+  };
+  const kt = createEmptyBreakdown();
+  const ip = createEmptyBreakdown();
+  const months = row.monthlyBreakdowns.filter((month) =>
+    selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
+  );
+  const add = (target: FertilizerBreakdown, tx: TransaksiKartuTani | TransaksiIpubers) => {
+    target.urea += Number(tx.urea) || 0;
+    target.npk += Number(tx.npk) || 0;
+    target.za += Number(tx.za) || 0;
+    target.sp36 += Number(tx.sp36) || 0;
+    target.organik += Number(tx.organik) || 0;
+    target.organikCair += Number(tx.organikCair) || 0;
+    target.npkFormula += Number(tx.npkFormula) || 0;
+  };
+  for (const month of months) {
+    for (const tx of month.ktTransactions) {
+      if (matchesDetail(tx.poktan, tx.kodeDesa, tx.desa)) add(kt, tx);
+    }
+    for (const tx of month.ipTransactions) {
+      if (matchesDetail(tx.poktan, tx.kodeDesa, tx.desa)) add(ip, tx);
+    }
+  }
+  finalizeBreakdownTotal(kt);
+  finalizeBreakdownTotal(ip);
+  return { kt, ip };
+}
+
 export function createEmptyBreakdown(): FertilizerBreakdown {
   return {
     urea: 0,
