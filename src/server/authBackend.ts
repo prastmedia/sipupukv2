@@ -440,6 +440,7 @@ export async function importSipupukUsers(req: Request, res: Response): Promise<v
     if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username)) error = 'Username harus 3-80 karakter dan hanya berisi huruf, angka, titik, garis bawah, atau minus.';
     else if (!['verifikator', 'penyuluh', 'auditor', 'super_admin'].includes(role)) error = 'Role tidak valid. Super Admin Pusat tidak dapat dibuat melalui impor.';
     else if (assignedKabupaten.length !== 1 || assignedKabupaten[0] === 'ALL') error = 'Setiap akun impor wajib memiliki tepat satu Kabupaten.';
+    else if (!isGlobal(current) && normalizeKabupaten(assignedKabupaten[0]) !== normalizeKabupaten(current.activeKabupaten || '')) error = 'Super Admin Kabupaten hanya dapat mengimpor akun untuk Kabupaten penugasannya.';
     else if (!IMPORT_PERMISSION_KEYS.every((key) => typeof permissions[key] === 'boolean')) error = 'Semua 19 hak akses wajib diisi dengan nilai 1 atau 0.';
     else if (IMPORT_PERMISSION_KEYS.some((key) => permissions[key] !== true && permissions[key] !== false)) error = 'Nilai hak akses hanya boleh 1 atau 0.';
     if (error) { results.push({ row: rowNumber, username, ok: false, error }); continue; }
