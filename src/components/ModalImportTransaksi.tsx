@@ -203,6 +203,8 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     if (files.length === 0) return;
     setErrorMsg(null);
     setIsParsing(true);
+    const parseBulan = files.length > 1 ? 'AUTO' : selectedBulan.trim();
+    if (files.length > 1) setSelectedBulan('AUTO');
     setParseProgress({ processed: 0, total: 100, phase: 'Membaca file Excel...' });
     try {
       const allKartuTani: TransaksiKartuTani[] = [];
@@ -215,7 +217,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
           const parsed = await parseExcelTransaksiKartuTani(
             file,
             selectedKabupaten.trim(),
-            selectedBulan.trim(),
+            parseBulan,
             (processed, total, phase) => {
               setParseProgress({ processed, total, phase: filePrefix + phase });
             }
@@ -226,7 +228,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
           const parsed = await parseExcelTransaksiIpubers(
             file,
             selectedKabupaten.trim(),
-            selectedBulan.trim(),
+            parseBulan,
             (processed, total, phase) => {
               setParseProgress({ processed, total, phase: filePrefix + phase });
             }
