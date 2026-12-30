@@ -714,10 +714,10 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
 
       {/* Modal Add / Edit User */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div className="sipupuk-user-edit-overlay fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/70 backdrop-blur-xs">
+          <div className="sipupuk-user-edit-modal bg-white rounded-2xl w-full flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
             {/* Modal Header */}
-            <div className="p-5 bg-slate-900 text-white flex items-center justify-between">
+            <div className="sipupuk-user-edit-header p-5 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-emerald-600 text-white">
                   <ShieldCheck className="w-5 h-5" />
@@ -740,7 +740,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
             </div>
 
             {/* Modal Form Body */}
-            <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+            <form onSubmit={handleFormSubmit} className="sipupuk-user-edit-form flex-1 overflow-y-auto p-6 space-y-5">
               {formError && (
                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -1019,8 +1019,8 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   <div><h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Matriks Hak Akses Pengguna</h4></div>
                   <button type="button" onClick={() => setFormData(prev => ({ ...prev, permissions: { ...ALL_PERMISSIONS_GRANTED } }))} className="text-[11px] font-bold text-emerald-700 hover:underline">Centang Semua</button>
                 </div>
-                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                  <table className="w-full min-w-[620px] text-xs text-left">
+                <div className="sipupuk-user-permission-table-wrap overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                  <table className="sipupuk-user-permission-table w-full text-xs text-left">
                     <thead className="bg-slate-800 text-white"><tr><th className="p-2.5">Kelompok / Hak Akses</th><th className="p-2.5 text-center">Izinkan</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">
                       <tr><td colSpan={2} className="p-2 bg-slate-100 font-black text-slate-700">MENU YANG BISA DIAKSES</td></tr>
@@ -1055,7 +1055,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
               </div>
 
               {/* Modal Footer Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2">
+              <div className="sipupuk-user-edit-footer pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}

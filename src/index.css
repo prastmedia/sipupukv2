@@ -632,3 +632,107 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
   .sipupuk-table-export-actions { margin-left: 0; }
   .sipupuk-table-toolbar { flex-wrap: wrap; }
 }
+
+ 
+/* Wider, viewport-aware user create/edit modal; layout-only overrides. */
+.sipupuk-user-edit-overlay {
+  padding: 1rem;
+}
+.sipupuk-user-edit-modal {
+  width: min(96vw, 1180px);
+  max-width: 1180px;
+  max-height: 94dvh;
+  min-height: 0;
+}
+.sipupuk-user-edit-header {
+  flex: 0 0 auto;
+}
+.sipupuk-user-edit-form {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.35rem clamp(1rem, 2vw, 1.75rem);
+}
+.sipupuk-user-edit-form > * {
+  min-width: 0;
+}
+.sipupuk-user-permission-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.sipupuk-user-permission-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.sipupuk-user-permission-table th:first-child,
+.sipupuk-user-permission-table td:first-child {
+  width: auto;
+  overflow-wrap: anywhere;
+}
+.sipupuk-user-permission-table th:last-child,
+.sipupuk-user-permission-table td:last-child {
+  width: 112px;
+  white-space: nowrap;
+}
+.sipupuk-user-permission-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #1e293b;
+  color: #fff;
+}
+.sipupuk-user-permission-table td,
+.sipupuk-user-permission-table th {
+  vertical-align: middle;
+}
+.sipupuk-user-edit-footer {
+  margin: .25rem calc(clamp(1rem, 2vw, 1.75rem) * -1) calc(clamp(1rem, 2vw, 1.75rem) * -1);
+  padding: .9rem clamp(1rem, 2vw, 1.75rem);
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 -5px 16px rgba(15,23,42,.045);
+}
+@media (max-width: 700px) {
+  .sipupuk-user-edit-overlay {
+    align-items: flex-start;
+    padding: .5rem;
+  }
+  .sipupuk-user-edit-modal {
+    width: 100%;
+    max-width: none;
+    max-height: 96dvh;
+    border-radius: .9rem;
+  }
+  .sipupuk-user-edit-header {
+    padding: .9rem 1rem;
+  }
+  .sipupuk-user-edit-form {
+    padding: 1rem;
+    gap: 1rem;
+  }
+  .sipupuk-user-permission-table th:last-child,
+  .sipupuk-user-permission-table td:last-child {
+    width: 82px;
+  }
+  .sipupuk-user-permission-table td,
+  .sipupuk-user-permission-table th {
+    padding: .55rem .5rem;
+  }
+  .sipupuk-user-edit-footer {
+    margin: .25rem -1rem -1rem;
+    padding: .8rem 1rem;
+  }
+}
+@media (max-width: 380px) {
+  .sipupuk-user-edit-overlay { padding: .3rem; }
+  .sipupuk-user-edit-modal { max-height: 97dvh; }
+  .sipupuk-user-edit-form { padding: .8rem; }
+  .sipupuk-user-permission-table th:last-child,
+  .sipupuk-user-permission-table td:last-child { width: 68px; }
+  .sipupuk-user-edit-footer { margin: .25rem -.8rem -.8rem; padding: .75rem .8rem; }
+}
