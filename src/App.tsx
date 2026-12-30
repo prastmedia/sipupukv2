@@ -2046,10 +2046,10 @@ export default function App() {
           {activeTab === 'monitoring_tebusan' && currentUser.permissions?.canViewMonitoringTebusan !== false && (
             <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat modul Monitoring Tebusan..." /></div>}>
               <MonitoringTransaksiPetaniView
-                records={scopedRecords}
+                records={scopedRecords.filter((record) => !selectedKabupaten || isSameKabupaten(record.kabupaten, selectedKabupaten))}
                 farmers={farmers}
-                kartuTaniRecords={scopedKartuTaniRecords}
-                ipubersRecords={scopedIpubersRecords}
+                kartuTaniRecords={scopedKartuTaniRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                ipubersRecords={scopedIpubersRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
                 selectedKabupaten={selectedKabupaten}
                 selectedKecamatan={selectedKecamatan}
               />
