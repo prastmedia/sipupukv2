@@ -25,7 +25,7 @@ import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg, formatHa, aggregateFarmers, aggregateCommodities, aggregateByWilayah, getFarmerAllocationKey } from '../utils/analytics';
 import { resolveKiosName } from '../utils/kiosUtils';
 import { getResolvedNamaDesa } from '../utils/poktanUtils';
-import { cleanKecamatanKey } from '../utils/wilayahUtils';
+import { cleanKecamatanKey, isSameKabupaten, isSameKecamatan } from '../utils/wilayahUtils';
 import {
   computeKecamatanMonitoringData,
   diffBreakdowns,
@@ -237,6 +237,10 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     if (initialKabupaten) setFilterKabupaten(initialKabupaten);
     if (initialKecamatan) setFilterKecamatan(initialKecamatan);
   }, [initialKabupaten, initialKecamatan]);
+  useEffect(() => {
+    if (initialKabupaten) setFilterKabupaten(initialKabupaten);
+    if (initialKecamatan) setFilterKecamatan(initialKecamatan);
+  }, [initialKabupaten, initialKecamatan]);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchPoktan, setSearchPoktan] = useState('');
   const [searchKios, setSearchKios] = useState('');
@@ -274,8 +278,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   // Filter safeRecords & safeFarmers by active Kabupaten and Kecamatan
   const activeRecords = useMemo(() => {
     return safeRecords.filter((r) => {
-      const matchKab = !filterKabupaten || r.kabupaten === filterKabupaten;
-      const matchKec = !filterKecamatan || r.kecamatan === filterKecamatan;
+      const matchKab = !filterKabupaten || isSameKabupaten(r.kabupaten, filterKabupaten);
+      const matchKec = !filterKecamatan || isSameKecamatan(r.kecamatan, filterKecamatan);
       return matchKab && matchKec;
     });
   }, [safeRecords, filterKabupaten, filterKecamatan]);
@@ -313,13 +317,13 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const activeFarmers = useMemo(() => aggregateFarmers(activeRecords).farmers, [activeRecords]);
 
   const activeKartuTaniRecords = useMemo(() => safeKartuTaniRecords.filter((tx) => {
-    const matchKab = !filterKabupaten || tx.kabupaten === filterKabupaten;
+    const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
   }), [safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
 
   const activeIpubersRecords = useMemo(() => safeIpubersRecords.filter((tx) => {
-    const matchKab = !filterKabupaten || tx.kabupaten === filterKabupaten;
+    const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
   }), [safeIpubersRecords, filterKabupaten, filterKecamatan]);
