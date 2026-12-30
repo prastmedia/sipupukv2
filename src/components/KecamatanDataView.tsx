@@ -469,7 +469,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
               Kecamatan {activeKecamatan} Belum Memiliki Data e-RDKK
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Kecamatan ini telah resmi terdaftar di sistem dan tersimpan otomatis di Firebase Cloud.
+              Kecamatan ini telah resmi terdaftar di sistem dan tersimpan otomatis di MariaDB.
               Anda dapat mulai menambahkan data petani perseorangan atau mengimpor file Excel e-RDKK untuk kecamatan ini.
             </p>
           </div>
