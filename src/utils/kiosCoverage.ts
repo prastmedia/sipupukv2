@@ -120,15 +120,29 @@ export const buildInitialKiosCoverage = (records: PetaniRecord[]): KiosCoverageS
   return state;
 };
 
+type CoverageRecordIndex = Map<string, PetaniRecord[]>;
+
+const buildCoverageRecordIndex = (records: PetaniRecord[]): CoverageRecordIndex => {
+  const index: CoverageRecordIndex = new Map();
+  for (const record of records || []) {
+    const nik = String(record.ktp || '').replace(/[^0-9]/g, '');
+    const bucket = index.get(nik);
+    if (bucket) bucket.push(record);
+    else index.set(nik, [record]);
+  }
+  return index;
+};
+
 const transactionScope = (
   tx: CoverageTransaction,
   records: PetaniRecord[],
+  recordIndex?: CoverageRecordIndex,
 ): { scope?: KiosCoverageScope; reason?: string } => {
   const nik = String(tx.nik || '').replace(/[^0-9]/g, '');
   const txPoktan = norm(tx.poktan);
   const txKodeDesa = norm(tx.kodeDesa);
   const txDesa = norm(tx.desa);
-  const candidates = records.filter(record => {
+  const candidates = (recordIndex ? recordIndex.get(nik) || [] : records).filter(record => {
     const recordDesaCode = norm(record.kodeDesa);
     const recordDesaName = norm(getResolvedNamaDesa(record.kodeDesa, record.kabupaten, record.kecamatan));
     const villageMatches =
@@ -147,7 +161,7 @@ const transactionScope = (
   }
   if (unique.size === 1) return { scope: [...unique.values()][0] };
   if (unique.size > 1) return { reason: 'Identitas Poktan/Desa petani memiliki lebih dari satu cakupan e-RDKK; perlu pemetaan manual.' };
-  if (unique.size === 0 && records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === nik)) {
+  if (unique.size === 0 && (recordIndex ? recordIndex.has(nik) : records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === nik))) {
     return { reason: 'NIK ditemukan pada e-RDKK, tetapi Kabupaten/Kecamatan/Poktan/Desa transaksi tidak cocok. Perlu verifikasi manual.' };
   }
 
@@ -170,6 +184,7 @@ export const applyCoverageTransaction = (
   type: 'kartu_tani' | 'ipubers',
   records: PetaniRecord[],
   now = Date.now(),
+  recordIndex?: CoverageRecordIndex,
 ): CoverageMigrationResult => {
   const state: KiosCoverageState = current ? {
     version: KIOS_COVERAGE_VERSION,
@@ -181,7 +196,7 @@ export const applyCoverageTransaction = (
   } : buildInitialKiosCoverage(records);
 
   if (norm(tx.status) === 'DIBATALKAN') return { state, migrated: false, reason: 'Transaksi dibatalkan tidak memicu migrasi.' };
-  const { scope, reason } = transactionScope(tx, records);
+  const { scope, reason } = transactionScope(tx, records, recordIndex);
   if (!scope) {
     if (!state.unmappedTransactions.some(item => item.transactionId === tx.id)) {
       state.unmappedTransactions.push({ transactionId: tx.id, reason: reason || 'Cakupan tidak dapat dipastikan.', nik: tx.nik });
@@ -225,7 +240,7 @@ export const applyCoverageTransaction = (
   });
   state.unmappedTransactions = state.unmappedTransactions.filter(item => item.transactionId !== tx.id);
   const cleanNik = String(tx.nik || '').replace(/[^0-9]/g, '');
-  const isRegistered = records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === cleanNik);
+  const isRegistered = recordIndex ? recordIndex.has(cleanNik) : records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === cleanNik);
   if (!isRegistered && cleanNik) {
     const existingNewFarmer = state.newFarmers.find(item => item.nik === cleanNik && item.scopeKey === scopeKey);
     const newFarmer = {
@@ -298,6 +313,35 @@ export const mergeInitialKiosCoverage = (
       !records.some(record => String(record.ktp || '').replace(/[^0-9]/g, '') === item.nik)
     ),
   };
+};
+
+
+/** Applies the exact same date/id ordered coverage transitions while yielding between batches. */
+export const applyCoverageTransactionsInBatches = async (
+  current: KiosCoverageState,
+  transactions: Array<{ record: CoverageTransaction; type: 'kartu_tani' | 'ipubers' }>,
+  records: PetaniRecord[],
+  onProgress?: (processed: number, total: number) => void,
+  now = Date.now(),
+  batchSize = 250,
+): Promise<KiosCoverageState> => {
+  const ordered = [...transactions].sort((a, b) => {
+    const dateA = String(a.record.tglInput || a.record.tglTebus || '').slice(0, 10);
+    const dateB = String(b.record.tglInput || b.record.tglTebus || '').slice(0, 10);
+    return dateA.localeCompare(dateB) || String(a.record.id).localeCompare(String(b.record.id));
+  });
+  const recordIndex = buildCoverageRecordIndex(records);
+  let state = current;
+  for (let start = 0; start < ordered.length; start += batchSize) {
+    const end = Math.min(start + batchSize, ordered.length);
+    for (let i = start; i < end; i++) {
+      const item = ordered[i];
+      state = applyCoverageTransaction(state, item.record, item.type, records, now, recordIndex).state;
+    }
+    onProgress?.(end, ordered.length);
+    if (end < ordered.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  return state;
 };
 
 export const applyCoverageTransactions = (

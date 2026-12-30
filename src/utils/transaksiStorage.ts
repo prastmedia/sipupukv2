@@ -508,7 +508,7 @@ export type ParseProgressCallback = (
   phase: string
 ) => void;
 
-const CHUNK_PARSE_SIZE = 10000;
+const CHUNK_PARSE_SIZE = 1000;
 
 function parseNumericCell(val: any): number {
   if (val === undefined || val === null || val === '') return 0;
@@ -1327,6 +1327,170 @@ export const mergeTransaksiIpubers = (
 
   return newAdditions.length > 0 ? [...newAdditions, ...result] : result;
 };
+
+
+const IMPORT_BATCH_SIZE = 1000;
+const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+async function buildKartuTaniLookupInBatches(list: TransaksiKartuTani[]): Promise<KartuTaniLookupIndex> {
+  const lookup: KartuTaniLookupIndex = { byId: new Map(), byComposite: new Map() };
+  for (let start = 0; start < list.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, list.length);
+    for (let i = start; i < end; i++) {
+      const record = list[i];
+      if (record.id) pushIdx(lookup.byId, record.id, i);
+      const key = makeKtCompositeKey(record);
+      if (key) pushIdx(lookup.byComposite, key, i);
+    }
+    if (end < list.length) await yieldToBrowser();
+  }
+  return lookup;
+}
+
+async function buildIpubersLookupInBatches(list: TransaksiIpubers[]): Promise<IpubersLookupIndex> {
+  const lookup: IpubersLookupIndex = { byId: new Map(), byNoTrx: new Map(), byComposite: new Map() };
+  for (let start = 0; start < list.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, list.length);
+    for (let i = start; i < end; i++) {
+      const record = list[i];
+      if (record.id) pushIdx(lookup.byId, record.id, i);
+      const trx = (record.noTransaksi || '').trim().toLowerCase();
+      if (trx && !trx.startsWith('trx-ipub-')) {
+        pushIdx(lookup.byNoTrx, `${trx}|${getKiosIdentityKey(record.kodeKios, record.namaKios)}`, i);
+      }
+      const key = makeIpCompositeKey(record);
+      if (key) pushIdx(lookup.byComposite, key, i);
+    }
+    if (end < list.length) await yieldToBrowser();
+  }
+  return lookup;
+}
+
+export async function calcImportStatsKartuTaniInBatches(
+  existingList: TransaksiKartuTani[], newList: TransaksiKartuTani[],
+  onProgress?: ParseProgressCallback
+): Promise<ImportTransactionStats> {
+  const lookup = await buildKartuTaniLookupInBatches(existingList);
+  let willOverwrite = 0;
+  const claimed = new Set<number>();
+  const months = new Set<string>();
+  for (let start = 0; start < newList.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, newList.length);
+    for (let i = start; i < end; i++) {
+      const record = newList[i];
+      const month = record.bulan || getBulanFromDate(record.tglTebus);
+      if (month) months.add(month);
+      const match = findMatchingKartuTaniIndex(record, lookup, claimed);
+      if (match >= 0) { willOverwrite++; claimed.add(match); }
+    }
+    onProgress?.(end, newList.length, 'Menghitung kecocokan transaksi Kartu Tani...');
+    if (end < newList.length) await yieldToBrowser();
+  }
+  return { total: newList.length, willOverwrite, willInsert: newList.length - willOverwrite, detectedMonths: Array.from(months) };
+}
+
+export async function calcImportStatsIpubersInBatches(
+  existingList: TransaksiIpubers[], newList: TransaksiIpubers[],
+  onProgress?: ParseProgressCallback
+): Promise<ImportTransactionStats> {
+  const lookup = await buildIpubersLookupInBatches(existingList);
+  let willOverwrite = 0;
+  const claimed = new Set<number>();
+  const months = new Set<string>();
+  for (let start = 0; start < newList.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, newList.length);
+    for (let i = start; i < end; i++) {
+      const record = newList[i];
+      const month = record.bulan || getBulanFromDate(record.tglTebus);
+      if (month) months.add(month);
+      const match = findMatchingIpubersIndex(record, lookup, claimed);
+      if (match >= 0) { willOverwrite++; claimed.add(match); }
+    }
+    onProgress?.(end, newList.length, 'Menghitung kecocokan transaksi i-Pubers...');
+    if (end < newList.length) await yieldToBrowser();
+  }
+  return { total: newList.length, willOverwrite, willInsert: newList.length - willOverwrite, detectedMonths: Array.from(months) };
+}
+
+export async function mergeTransaksiKartuTaniInBatches(
+  existingList: TransaksiKartuTani[], newList: TransaksiKartuTani[],
+  mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert',
+  onProgress?: ParseProgressCallback
+): Promise<TransaksiKartuTani[]> {
+  if (mode === 'replace_all') return [...newList];
+  if (mode === 'replace_scope' && newList.length > 0) {
+    const targetKab = newList[0].kabupaten;
+    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const kept: TransaksiKartuTani[] = [];
+    for (let start = 0; start < existingList.length; start += IMPORT_BATCH_SIZE) {
+      const end = Math.min(start + IMPORT_BATCH_SIZE, existingList.length);
+      for (let i = start; i < end; i++) {
+        const ex = existingList[i];
+        const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
+        if (!(isSameKabupaten(ex.kabupaten, targetKab) && exBulan === targetBulan)) kept.push(ex);
+      }
+      onProgress?.(end, existingList.length, 'Menyiapkan data transaksi Kartu Tani...');
+      if (end < existingList.length) await yieldToBrowser();
+    }
+    return [...newList, ...kept];
+  }
+  const result = [...existingList];
+  const lookup = await buildKartuTaniLookupInBatches(result);
+  const claimed = new Set<number>();
+  const additions: TransaksiKartuTani[] = [];
+  for (let start = 0; start < newList.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, newList.length);
+    for (let i = start; i < end; i++) {
+      const record = newList[i];
+      const match = findMatchingKartuTaniIndex(record, lookup, claimed);
+      if (match >= 0) { result[match] = { ...record, id: result[match].id }; claimed.add(match); }
+      else additions.push(record);
+    }
+    onProgress?.(end, newList.length, 'Menggabungkan transaksi Kartu Tani...');
+    if (end < newList.length) await yieldToBrowser();
+  }
+  return additions.length ? [...additions, ...result] : result;
+}
+
+export async function mergeTransaksiIpubersInBatches(
+  existingList: TransaksiIpubers[], newList: TransaksiIpubers[],
+  mode: 'upsert' | 'replace_scope' | 'replace_all' = 'upsert',
+  onProgress?: ParseProgressCallback
+): Promise<TransaksiIpubers[]> {
+  if (mode === 'replace_all') return [...newList];
+  if (mode === 'replace_scope' && newList.length > 0) {
+    const targetKab = newList[0].kabupaten;
+    const targetBulan = (newList[0].bulan || getBulanFromDate(newList[0].tglTebus)).toLowerCase();
+    const kept: TransaksiIpubers[] = [];
+    for (let start = 0; start < existingList.length; start += IMPORT_BATCH_SIZE) {
+      const end = Math.min(start + IMPORT_BATCH_SIZE, existingList.length);
+      for (let i = start; i < end; i++) {
+        const ex = existingList[i];
+        const exBulan = (ex.bulan || getBulanFromDate(ex.tglTebus)).toLowerCase();
+        if (!(isSameKabupaten(ex.kabupaten, targetKab) && exBulan === targetBulan)) kept.push(ex);
+      }
+      onProgress?.(end, existingList.length, 'Menyiapkan data transaksi i-Pubers...');
+      if (end < existingList.length) await yieldToBrowser();
+    }
+    return [...newList, ...kept];
+  }
+  const result = [...existingList];
+  const lookup = await buildIpubersLookupInBatches(result);
+  const claimed = new Set<number>();
+  const additions: TransaksiIpubers[] = [];
+  for (let start = 0; start < newList.length; start += IMPORT_BATCH_SIZE) {
+    const end = Math.min(start + IMPORT_BATCH_SIZE, newList.length);
+    for (let i = start; i < end; i++) {
+      const record = newList[i];
+      const match = findMatchingIpubersIndex(record, lookup, claimed);
+      if (match >= 0) { result[match] = { ...record, id: result[match].id }; claimed.add(match); }
+      else additions.push(record);
+    }
+    onProgress?.(end, newList.length, 'Menggabungkan transaksi i-Pubers...');
+    if (end < newList.length) await yieldToBrowser();
+  }
+  return additions.length ? [...additions, ...result] : result;
+}
 
 export interface ImportTransactionStats {
   total: number;

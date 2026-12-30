@@ -18,8 +18,8 @@ import {
   TransaksiSubTab,
 } from '../types/transaksi';
 import {
-  calcImportStatsKartuTani,
-  calcImportStatsIpubers,
+  calcImportStatsKartuTaniInBatches,
+  calcImportStatsIpubersInBatches,
   getBulanFromDate,
   BULAN_LIST,
   parseExcelTransaksiKartuTani,
@@ -43,12 +43,14 @@ interface ModalImportTransaksiProps {
   isLockedKabupaten?: boolean;
   onConfirmKartuTani: (
     records: TransaksiKartuTani[],
-    mode: 'upsert' | 'replace_scope' | 'replace_all'
-  ) => void;
+    mode: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
+  ) => void | Promise<void>;
   onConfirmIpubers: (
     records: TransaksiIpubers[],
-    mode: 'upsert' | 'replace_scope' | 'replace_all'
-  ) => void;
+    mode: 'upsert' | 'replace_scope' | 'replace_all',
+    onProgress?: (processed: number, total: number, phase: string) => void
+  ) => void | Promise<void>;
 }
 
 export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
@@ -82,6 +84,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
   const [isSavingImport, setIsSavingImport] = useState<boolean>(false);
+  const [isCalculatingStats, setIsCalculatingStats] = useState<boolean>(false);
   const [parseProgress, setParseProgress] = useState<{
     processed: number;
     total: number;
@@ -156,13 +159,41 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
     }));
   }, [rawIpubers, selectedKabupaten, selectedBulan]);
 
-  const stats = useMemo(() => {
-    if (isKartuTani) {
-      return calcImportStatsKartuTani(existingKartuTani, effectiveKartuTani);
-    } else {
-      return calcImportStatsIpubers(existingIpubers, effectiveIpubers);
+  const [stats, setStats] = useState({
+    total: 0, willOverwrite: 0, willInsert: 0, detectedMonths: [] as string[],
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setStats({ total: 0, willOverwrite: 0, willInsert: 0, detectedMonths: [] });
+    const list = isKartuTani ? effectiveKartuTani : effectiveIpubers;
+    if (list.length === 0) {
+      setIsCalculatingStats(false);
+      return;
     }
-  }, [isKartuTani, existingKartuTani, existingIpubers, effectiveKartuTani, effectiveIpubers]);
+    setIsCalculatingStats(true);
+    const calculate = async () => {
+      setParseProgress({ processed: 0, total: list.length, phase: 'Menyiapkan indeks kecocokan data lama...' });
+      try {
+        const result = isKartuTani
+          ? await calcImportStatsKartuTaniInBatches(existingKartuTani, effectiveKartuTani,
+              (processed, total, phase) => !cancelled && setParseProgress({ processed, total, phase }))
+          : await calcImportStatsIpubersInBatches(existingIpubers, effectiveIpubers,
+              (processed, total, phase) => !cancelled && setParseProgress({ processed, total, phase }));
+        if (!cancelled) setStats(result);
+      } catch (error) {
+        if (!cancelled) setErrorMsg(error instanceof Error ? error.message : 'Gagal menghitung kecocokan transaksi.');
+      } finally {
+        if (!cancelled) {
+          setParseProgress(null);
+          setIsCalculatingStats(false);
+        }
+      }
+    };
+    void calculate();
+    return () => { cancelled = true; };
+  }, [isOpen, isKartuTani, existingKartuTani, existingIpubers, effectiveKartuTani, effectiveIpubers]);
 
   if (!isOpen) return null;
 
@@ -232,7 +263,16 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
       }
       setIsSavingImport(true);
       await new Promise((r) => setTimeout(r, 380));
-      onConfirmKartuTani(effectiveKartuTani, importMode);
+      try {
+        await onConfirmKartuTani(effectiveKartuTani, importMode, (processed, total, phase) => {
+          setParseProgress({ processed, total, phase });
+        });
+      } catch (error) {
+        setErrorMsg(error instanceof Error ? error.message : 'Gagal menyimpan transaksi Kartu Tani.');
+        setIsSavingImport(false);
+        return;
+      }
+      setParseProgress(null);
       setIsSavingImport(false);
     } else {
       if (effectiveIpubers.length === 0) {
@@ -241,7 +281,16 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
       }
       setIsSavingImport(true);
       await new Promise((r) => setTimeout(r, 380));
-      onConfirmIpubers(effectiveIpubers, importMode);
+      try {
+        await onConfirmIpubers(effectiveIpubers, importMode, (processed, total, phase) => {
+          setParseProgress({ processed, total, phase });
+        });
+      } catch (error) {
+        setErrorMsg(error instanceof Error ? error.message : 'Gagal menyimpan transaksi i-Pubers.');
+        setIsSavingImport(false);
+        return;
+      }
+      setParseProgress(null);
       setIsSavingImport(false);
     }
     onClose();
@@ -690,7 +739,7 @@ export const ModalImportTransaksi: React.FC<ModalImportTransaksiProps> = ({
             </button>
             <button
               onClick={handleConfirm}
-              disabled={!hasRecords || isParsing || isSavingImport}
+              disabled={!hasRecords || isParsing || isSavingImport || isCalculatingStats}
               className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-emerald-950/20 transition cursor-pointer"
             >
               {isSavingImport ? (
