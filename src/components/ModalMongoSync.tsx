@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { FarmerHarvestLoader } from './FarmerHarvestLoader';
 import {
   Database,
   CloudDownload,
@@ -189,49 +190,11 @@ export const ModalMongoSync: React.FC<ModalMongoSyncProps> = ({
         {/* Body Content */}
         <div className="p-5 sm:p-6 space-y-4">
           {isProcessing ? (
-            /* ============================================================ */
-            /* ANIMASI LOADING SAAT MEMUAT / PUSH DATABASE MARIADB          */
-            /* ============================================================ */
-            <div className="py-6 space-y-6 text-center">
-              <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border-4 border-emerald-100" />
-                <div className="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-end justify-center shadow-xs overflow-hidden">
-                  <span role="img" aria-label="Padi tumbuh" className="text-4xl leading-none animate-rice-grow">🌾</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-sm font-black text-slate-900">
-                  {progressStage || 'Sedang memproses database...'}
-                </div>
-                <p className="text-xs text-slate-500">
-                  Sistem otomatis menarik data terbaru dari{' '}
-                  <strong className="text-emerald-700">MariaDB (CasaOS)</strong> dan menyimpannya ke{' '}
-                  <strong className="text-slate-700">penyimpanan lokal perangkat</strong>. Dashboard akan siap setelah sinkronisasi selesai.
-                </p>
-              </div>
-
-              {/* Animated Progress Bar */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-extrabold text-emerald-800 px-1">
-                  <span>Progres Sinkronisasi Data</span>
-                  <span>{Math.min(100, Math.max(5, progressPercent))}%</span>
-                </div>
-                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200 p-0.5">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500 rounded-full transition-all duration-300 ease-out"
-                    style={{ width: `${Math.min(100, Math.max(8, progressPercent))}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center gap-2 text-[11px] font-bold text-slate-600">
-                <FileArchive className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>
-                  Biner GZIP Level-9 Aktif • Menghemat hingga {savedPercent}% kuota transfer data
-                </span>
-              </div>
+            <div className="py-3">
+              <FarmerHarvestLoader
+                label={mode === 'pull_confirm' ? 'Loading database terbaru' : 'Menyimpan database terbaru'}
+                progress={progressPercent}
+              />
             </div>
           ) : (
             /* ============================================================ */
