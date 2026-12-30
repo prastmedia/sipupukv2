@@ -4,6 +4,7 @@ import { WilayahSummary } from './analytics';
 import { resolveKiosName } from './kiosUtils';
 import { RegisteredDesa } from './desaUtils';
 import { readExcelRowsInWorker } from './xlsxWorker';
+import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 // Standard 34-column header format of e-RDKK as specified:
 // Nama Penyuluh, Kode Desa, Kode Kios Pengecer, Nama Kios Pengecer, Gapoktan, Nama Poktan, Nama Petani, KTP, Tempat Lahir, Tanggal Lahir, Nama Ibu Kandung, Alamat, Subsektor, Komoditas MT1, Luas Lahan (Ha) MT1, Pupuk Urea (Kg) MT1, Pupuk NPK (Kg) MT1, Pupuk NPK Formula (Kg) MT1, Pupuk Organik (Kg) MT1, Pupuk ZA (Kg) MT1, Komoditas MT2, Luas Lahan (Ha) MT2, Pupuk Urea (Kg) MT2, Pupuk NPK (Kg) MT2, Pupuk NPK Formula (Kg) MT2, Pupuk Organik (Kg) MT2, Pupuk ZA (Kg) MT2, Komoditas MT3, Luas Lahan (Ha) MT3, Pupuk Urea (Kg) MT3, Pupuk NPK (Kg) MT3, Pupuk NPK Formula (Kg) MT3, Pupuk Organik (Kg) MT3, Pupuk ZA (Kg) MT3
@@ -89,19 +90,7 @@ export const EXCEL_HEADERS = [
   'Pupuk ZA (Kg) MT3',
 ];
 
-export const BRAND_FOOTER_ROW = [
-  "powered by si-pupuk https://sipupukv2.vercel.app inovasi PUD Klaten by Prast'15_AR",
-];
-
-export function buildReportTitleHeader(title: string, filterInfo?: string): string[][] {
-  const fText = filterInfo ? `JUDUL FILTER / WILAYAH: ${filterInfo}` : 'FILTER / WILAYAH: SEMUA DATA (GLOBAL)';
-  return [
-    [`SI-PUPUK - ${title.toUpperCase()}`],
-    [fText],
-    [`WAKTU CETAK: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')} WIB`],
-    [''],
-  ];
-}
+export { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 export function exportMasterDataToExcel(
   records: PetaniRecord[],

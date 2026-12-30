@@ -11,6 +11,7 @@ import {
 import { saveKartuTaniToDB, saveIpubersToDB, LS_COMPACT_KT, LS_COMPACT_IP } from './dbStorage';
 import { unpackKartuTaniCompact, unpackIpubersCompact } from './compactCodec';
 import { readExcelRowsInWorker } from './xlsxWorker';
+import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 export const STORAGE_KEY_KARTU_TANI = 'si_pupuk_transaksi_kartu_tani_v1';
 export const STORAGE_KEY_IPUBERS = 'si_pupuk_transaksi_ipubers_v1';
@@ -359,7 +360,8 @@ export const HEADERS_KARTU_TANI = [
 
 export const exportTransaksiKartuTaniToExcel = (
   records: TransaksiKartuTani[],
-  fileName = 'Transaksi_Kartu_Tani.xlsx'
+  fileName = 'Transaksi_Kartu_Tani.xlsx',
+  filterInfo?: string
 ) => {
   const rows = records.map((r, idx) => [
     idx + 1,
@@ -381,7 +383,8 @@ export const exportTransaksiKartuTaniToExcel = (
     r.status || 'Berhasil',
   ]);
 
-  const worksheet = XLSX.utils.aoa_to_sheet([HEADERS_KARTU_TANI, ...rows]);
+  const titleHeader = buildReportTitleHeader('TRANSAKSI KARTU TANI', filterInfo);
+  const worksheet = XLSX.utils.aoa_to_sheet([...titleHeader, HEADERS_KARTU_TANI, ...rows, [''], BRAND_FOOTER_ROW]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Transaksi Kartu Tani');
   XLSX.writeFile(workbook, fileName);
@@ -412,7 +415,8 @@ export const HEADERS_IPUBERS = [
 
 export const exportTransaksiIpubersToExcel = (
   records: TransaksiIpubers[],
-  fileName = 'Transaksi_Ipubers.xlsx'
+  fileName = 'Transaksi_Ipubers.xlsx',
+  filterInfo?: string
 ) => {
   const rows = records.map((r, idx) => [
     idx + 1,
@@ -437,7 +441,8 @@ export const exportTransaksiIpubersToExcel = (
     r.status || 'Tersalurkan',
   ]);
 
-  const worksheet = XLSX.utils.aoa_to_sheet([HEADERS_IPUBERS, ...rows]);
+  const titleHeader = buildReportTitleHeader('TRANSAKSI I-PUBERS', filterInfo);
+  const worksheet = XLSX.utils.aoa_to_sheet([...titleHeader, HEADERS_IPUBERS, ...rows, [''], BRAND_FOOTER_ROW]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Transaksi Ipubers');
   XLSX.writeFile(workbook, fileName);

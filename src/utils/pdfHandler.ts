@@ -140,7 +140,7 @@ export function exportHtmlReportToPDF(
       ${summaryCardsHtml}
       ${htmlTableContent}
       <div class="footer-brand">
-        powered by si-pupuk <a href="https://sipupukv2.vercel.app" target="_blank">https://sipupukv2.vercel.app</a> inovasi PUD Klaten by Prast'15_AR
+        <a href="https://sipupuk.prastmediapro.my.id" target="_blank" rel="noopener noreferrer">https://sipupuk.prastmediapro.my.id</a> @prast_AR
       </div>
       <script>
         window.onload = function() {
