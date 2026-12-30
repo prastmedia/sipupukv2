@@ -7,7 +7,7 @@ import {
   cleanKiosCode,
   isSameKios,
 } from './kiosUtils';
-import { cleanKecamatanKey } from './wilayahUtils';
+import { cleanKecamatanKey, cleanKabupatenKey, isSameKabupaten } from './wilayahUtils';
 import {
   BULAN_LIST,
   normalizeBulan,
@@ -431,6 +431,25 @@ export function computeKecamatanMonitoringData(
   const identityBucketByNikKios = new Map<string, CompositeIdentityBucket>();
   // Known Kios keys in this Kecamatan
   const kecKiosKeys = new Set<string>();
+  const kecDesaKeys = new Set<string>();
+  const normalizeDesaKey = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/\\s+/g, ' ');
+  const isTransactionInTargetKecamatan = (
+    nikRaw: string, kecamatanRaw: string | undefined, kodeKiosRaw: string | undefined,
+    namaKiosRaw: string | undefined, desaRaw: string | undefined
+  ): boolean => {
+    if (!targetKecKey) return true;
+    const txKecKey = cleanKecamatanKey(kecamatanRaw);
+    if (txKecKey) return txKecKey === targetKecKey;
+    const kiosKey = getKiosIdentityKey(kodeKiosRaw, namaKiosRaw);
+    if ((kodeKiosRaw || namaKiosRaw) && kecKiosKeys.has(kiosKey)) return true;
+    const desaKey = normalizeDesaKey(desaRaw);
+    if (desaKey && kecDesaKeys.has(desaKey)) return true;
+    // When a legacy transaction has no kecamatan, allow it only if the NIK
+    // has e-RDKK registration in exactly one kecamatan and that is this one.
+    const registrations = erdkkRecordsByNik.get(cleanNikFast(nikRaw)) || [];
+    const registeredKecamatans = new Set(registrations.map((record) => cleanKecamatanKey(record.kecamatan)).filter(Boolean));
+    return registeredKecamatans.size === 1 && registeredKecamatans.has(targetKecKey);
+  };
 
   const getOrCreateIdentityBucket = (
     nikRaw: string,
@@ -597,6 +616,8 @@ export function computeKecamatanMonitoringData(
     if (r.kodeKios || r.namaKios) {
       kecKiosKeys.add(getKiosIdentityKey(r.kodeKios, r.namaKios));
     }
+    if (r.kodeDesa) kecDesaKeys.add(normalizeDesaKey(r.kodeDesa));
+    if (r.desa) kecDesaKeys.add(normalizeDesaKey(r.desa));
 
     const bucket = getOrCreateIdentityBucket(fNik, r.kodeKios, r.namaKios, true, {
       namaPetani: r.namaPetani,
@@ -731,20 +752,7 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(kt.nik);
     if (!txNik) continue;
 
-    if (targetKecKey) {
-      const isNikInKec = bucketsByNik.has(txNik);
-      if (!isNikInKec) {
-        const txKecKey = cleanKecamatanKey(kt.kecamatan);
-        const txKiosKey = getKiosIdentityKey(undefined, kt.namaKios);
-        const isKiosInKec = kt.namaKios && kecKiosKeys.has(txKiosKey);
-        if (txKecKey && txKecKey !== targetKecKey) {
-          continue;
-        }
-        if (!txKecKey && !isKiosInKec) {
-          continue;
-        }
-      }
-    }
+    if (!isTransactionInTargetKecamatan(txNik, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) continue;
 
     const ktFertilizers = {
       urea: Number(kt.urea) || 0,
@@ -794,20 +802,7 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(ip.nik);
     if (!txNik) continue;
 
-    if (targetKecKey) {
-      const isNikInKec = bucketsByNik.has(txNik);
-      if (!isNikInKec) {
-        const txKecKey = cleanKecamatanKey(ip.kecamatan);
-        const txKiosKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
-        const isKiosInKec = (ip.namaKios || ip.kodeKios) && kecKiosKeys.has(txKiosKey);
-        if (txKecKey && txKecKey !== targetKecKey) {
-          continue;
-        }
-        if (!txKecKey && !isKiosInKec) {
-          continue;
-        }
-      }
-    }
+    if (!isTransactionInTargetKecamatan(txNik, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) continue;
 
     const ipFertilizers = {
       urea: Number(ip.urea) || 0,
@@ -956,7 +951,7 @@ export function computeKecamatanMonitoringData(
             // Hitung transaksi di kios sebelumnya dari riwayat transaksi petani
             for (let i = 0; i < kartuTaniRecords.length; i++) {
               const kt = kartuTaniRecords[i];
-              if (cleanNikFast(kt.nik) === nik) {
+              if (cleanNikFast(kt.nik) === nik && isTransactionInTargetKecamatan(kt.nik, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) {
                 const kKey = getKiosIdentityKey(undefined, kt.namaKios);
                 if (kKey !== nrb.kiosKey) {
                   priorTebus.urea += Number(kt.urea) || 0;
@@ -971,7 +966,7 @@ export function computeKecamatanMonitoringData(
             }
             for (let i = 0; i < ipubersRecords.length; i++) {
               const ip = ipubersRecords[i];
-              if (cleanNikFast(ip.nik) === nik) {
+              if (cleanNikFast(ip.nik) === nik && isTransactionInTargetKecamatan(ip.nik, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) {
                 const kKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
                 if (kKey !== nrb.kiosKey) {
                   priorTebus.urea += Number(ip.urea) || 0;
