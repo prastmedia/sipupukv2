@@ -7,7 +7,7 @@ import {
   cleanKiosCode,
   isSameKios,
 } from './kiosUtils';
-import { cleanKecamatanKey, cleanKabupatenKey, isSameKabupaten } from './wilayahUtils';
+import { cleanKecamatanKey, isSameKabupaten } from './wilayahUtils';
 import {
   BULAN_LIST,
   normalizeBulan,
@@ -402,10 +402,12 @@ export function computeKecamatanMonitoringData(
   const targetKecKey = isAllKec ? '' : cleanKecamatanKey(selectedKecamatan);
 
   // Source e-RDKK records: prefer raw records array, fallback to farmers.flatMap
-  const sourceRecords: PetaniRecord[] =
-    records && records.length > 0
-      ? records
-      : farmers.flatMap((f) => f.records || []);
+  const allSourceRecords: PetaniRecord[] =
+    records && records.length > 0 ? records : farmers.flatMap((f) => f.records || []);
+  // Keep the farmer identity index inside the active Kabupaten as well as Kecamatan.
+  const sourceRecords: PetaniRecord[] = selectedKabupaten
+    ? allSourceRecords.filter((record) => isSameKabupaten(record.kabupaten, selectedKabupaten))
+    : allSourceRecords;
 
   // Global index of all e-RDKK records by clean NIK across all sourceRecords
   const erdkkRecordsByNik = new Map<string, PetaniRecord[]>();
@@ -434,9 +436,10 @@ export function computeKecamatanMonitoringData(
   const kecDesaKeys = new Set<string>();
   const normalizeDesaKey = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleLowerCase('id-ID').replace(/\\s+/g, ' ');
   const isTransactionInTargetKecamatan = (
-    nikRaw: string, kecamatanRaw: string | undefined, kodeKiosRaw: string | undefined,
-    namaKiosRaw: string | undefined, desaRaw: string | undefined
+    nikRaw: string, kabupatenRaw: string | undefined, kecamatanRaw: string | undefined,
+    kodeKiosRaw: string | undefined, namaKiosRaw: string | undefined, desaRaw: string | undefined
   ): boolean => {
+    if (selectedKabupaten && kabupatenRaw && !isSameKabupaten(kabupatenRaw, selectedKabupaten)) return false;
     if (!targetKecKey) return true;
     const txKecKey = cleanKecamatanKey(kecamatanRaw);
     if (txKecKey) return txKecKey === targetKecKey;
@@ -752,7 +755,7 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(kt.nik);
     if (!txNik) continue;
 
-    if (!isTransactionInTargetKecamatan(txNik, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) continue;
+    if (!isTransactionInTargetKecamatan(txNik, kt.kabupaten, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) continue;
 
     const ktFertilizers = {
       urea: Number(kt.urea) || 0,
@@ -802,7 +805,7 @@ export function computeKecamatanMonitoringData(
     const txNik = cleanNikFast(ip.nik);
     if (!txNik) continue;
 
-    if (!isTransactionInTargetKecamatan(txNik, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) continue;
+    if (!isTransactionInTargetKecamatan(txNik, ip.kabupaten, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) continue;
 
     const ipFertilizers = {
       urea: Number(ip.urea) || 0,
@@ -951,7 +954,7 @@ export function computeKecamatanMonitoringData(
             // Hitung transaksi di kios sebelumnya dari riwayat transaksi petani
             for (let i = 0; i < kartuTaniRecords.length; i++) {
               const kt = kartuTaniRecords[i];
-              if (cleanNikFast(kt.nik) === nik && isTransactionInTargetKecamatan(kt.nik, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) {
+              if (cleanNikFast(kt.nik) === nik && isTransactionInTargetKecamatan(kt.nik, kt.kabupaten, kt.kecamatan, kt.kodeKios, kt.namaKios, kt.desa || kt.kodeDesa)) {
                 const kKey = getKiosIdentityKey(undefined, kt.namaKios);
                 if (kKey !== nrb.kiosKey) {
                   priorTebus.urea += Number(kt.urea) || 0;
@@ -966,7 +969,7 @@ export function computeKecamatanMonitoringData(
             }
             for (let i = 0; i < ipubersRecords.length; i++) {
               const ip = ipubersRecords[i];
-              if (cleanNikFast(ip.nik) === nik && isTransactionInTargetKecamatan(ip.nik, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) {
+              if (cleanNikFast(ip.nik) === nik && isTransactionInTargetKecamatan(ip.nik, ip.kabupaten, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) {
                 const kKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
                 if (kKey !== nrb.kiosKey) {
                   priorTebus.urea += Number(ip.urea) || 0;
