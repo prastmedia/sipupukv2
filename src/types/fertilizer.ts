@@ -8,6 +8,7 @@ export interface PetaniRecord {
   namaKios: string;
   gapoktan: string;
   namaPoktan: string;
+  kodePoktan?: string;
   namaPetani: string;
   ktp: string; // NIK 16 digit
   tempatLahir: string;
