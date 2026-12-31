@@ -222,7 +222,8 @@ export function getPoktanTransactionBreakdowns(
   const months = row.monthlyBreakdowns.filter((month) =>
     selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
   );
-  const fertilizerKeys: Array<keyof FertilizerBreakdown> = [
+  type FertilizerQuantityKey = Exclude<keyof FertilizerBreakdown, 'total'>;
+  const fertilizerKeys: FertilizerQuantityKey[] = [
     'urea', 'npk', 'za', 'sp36', 'organik', 'organikCair', 'npkFormula',
   ];
   const getQuota = (candidate: PoktanDetailBreakdown, mt: 'MT1' | 'MT2' | 'MT3') => {
