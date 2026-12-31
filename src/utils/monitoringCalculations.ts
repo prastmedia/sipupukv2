@@ -217,10 +217,10 @@ export function getPoktanTransactionBreakdowns(
   selectedBulan = '',
   selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
 ): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
-  // Neither transaction source provides a reliable Poktan identity:
-  // Kartu Tani has no Poktan column and i-Pubers' POKTAN field is a code
-  // that must be ignored. Distribute both sources across this farmer's
-  // e-RDKK Poktan details using remaining per-fertilizer/MT quota.
+  // Primary identity is already constrained upstream by NIK + Kecamatan +
+  // Nama Kios/Pengecer. Kartu Tani has no Poktan reference. i-Pubers may
+  // additionally narrow eligible e-RDKK Poktans by matching POKTAN code;
+  // if no code match exists, fall back to the primary identity + quota rules.
   const months = row.monthlyBreakdowns.filter((month) =>
     selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
   );
@@ -256,9 +256,22 @@ export function getPoktanTransactionBreakdowns(
       let amountLeft = Math.max(0, Number(tx[fertilizer]) || 0);
       if (amountLeft <= EPSILON) continue;
 
-      // Proportionally distribute both transaction sources across all eligible
-      // e-RDKK Poktans. Never use i-Pubers POKTAN code as a Poktan name or key.
-      let eligible = row.poktanDetails.map((candidate) => {
+      // i-Pubers POKTAN is an optional code-only discriminator. It must match
+      // e-RDKK kodePoktan exactly; it is never used as the displayed name.
+      const transactionPoktanCode = source === 'ip'
+        ? normalizePoktanCode((tx as TransaksiIpubers).poktan)
+        : '';
+      const codeMatchedCandidates = transactionPoktanCode
+        ? row.poktanDetails.filter((candidate) =>
+            normalizePoktanCode(candidate.kodePoktan) === transactionPoktanCode
+          )
+        : [];
+      // Narrow only when a real e-RDKK code match exists. Otherwise retain
+      // the main NIK + district + kiosk identity and distribute by quota.
+      const eligibleCandidates = codeMatchedCandidates.length > 0
+        ? codeMatchedCandidates
+        : row.poktanDetails;
+      let eligible = eligibleCandidates.map((candidate) => {
         const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${normalizePoktanCode(candidate.kodePoktan)}::${mt}::${fertilizer}`;
         return { candidate, key, capacity: remaining.get(key) || 0 };
       }).filter((item) => item.capacity > EPSILON);
@@ -287,8 +300,8 @@ export function getPoktanTransactionBreakdowns(
   };
 
   for (const month of months) {
-    // Process both sources against the same remaining quota. i-Pubers' POKTAN
-    // code is intentionally ignored, just like all transaction Poktan fields.
+    // i-Pubers is processed first so an exact e-RDKK code match can reserve
+    // its corresponding quota. Kartu Tani then uses the remaining quota only.
     for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam, 'ip');
     for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam, 'kt');
   }
