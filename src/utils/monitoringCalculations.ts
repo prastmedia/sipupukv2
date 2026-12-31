@@ -292,8 +292,10 @@ export function getPoktanTransactionBreakdowns(
   };
 
   for (const month of months) {
-    for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam, 'kt');
+    // Reserve quota for i-Pubers first because its Poktan code is authoritative.
+    // Kartu Tani is then distributed across the remaining eligible e-RDKK quotas.
     for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam, 'ip');
+    for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam, 'kt');
   }
   finalizeBreakdownTotal(kt);
   finalizeBreakdownTotal(ip);
