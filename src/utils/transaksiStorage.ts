@@ -710,8 +710,11 @@ export const parseExcelTransaksiKartuTani = async (
         idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
       const rawDesa =
         idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
-      const rawPoktan =
+      const rawPoktanValue =
         idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+      // Numeric Poktan values in transaction files are codes, not names.
+      // Ignore them and resolve the Poktan from the farmer's e-RDKK registration.
+      const rawPoktan = rawPoktanValue && !/^\d+$/.test(rawPoktanValue) ? rawPoktanValue : '';
 
       // Transaction identity is NIK + district + kiosk. Transaction Poktan is
       // only a selector among e-RDKK rows and is never accepted as the source value.
@@ -990,8 +993,11 @@ export const parseExcelTransaksiIpubers = async (
         idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
       const rawDesa =
         idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
-      const rawPoktan =
+      const rawPoktanValue =
         idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
+      // Numeric Poktan values in transaction files are codes, not names.
+      // Ignore them and resolve the Poktan from the farmer's e-RDKK registration.
+      const rawPoktan = rawPoktanValue && !/^\d+$/.test(rawPoktanValue) ? rawPoktanValue : '';
 
       // Transaction identity is NIK + district + kiosk. Transaction Poktan is
       // only a selector among e-RDKK rows and is never accepted as the source value.
