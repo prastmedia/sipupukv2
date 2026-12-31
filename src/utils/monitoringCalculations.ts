@@ -530,7 +530,7 @@ export function computeKecamatanMonitoringData(
     // kecamatan. Nama kios yang kebetulan sama di dua kecamatan tidak cukup.
     if (registeredKecamatans.size > 1) {
       const matchingKiosRecords = registrations.filter((record) =>
-        (kodeKiosRaw || namaKiosRaw) && isSameKios(record.kodeKios, record.namaKios, kodeKiosRaw, namaKiosRaw)
+        namaKiosRaw && isSameKios(record.kodeKios, record.namaKios, '', namaKiosRaw)
       );
       if (matchingKiosRecords.length > 0) {
         const matchingKecamatans = new Set(matchingKiosRecords.map((record) => cleanKecamatanKey(record.kecamatan)).filter(Boolean));
@@ -548,7 +548,7 @@ export function computeKecamatanMonitoringData(
       return false;
     }
 
-    const kiosKey = getKiosIdentityKey(kodeKiosRaw, namaKiosRaw);
+    const kiosKey = getKiosIdentityKey(undefined, namaKiosRaw);
     if ((kodeKiosRaw || namaKiosRaw) && (kecKiosKeys.has(kiosKey) || kecKiosNames.has(normalizeDesaKey(namaKiosRaw)))) return true;
     if (desaKey && kecDesaKeys.has(desaKey)) return true;
     // Legacy transaksi hanya boleh masuk bila registrasi NIK menunjukkan satu kecamatan.
@@ -581,9 +581,9 @@ export function computeKecamatanMonitoringData(
     }
   ): CompositeIdentityBucket => {
     const cleanNik = cleanNikFast(nikRaw);
-    const cleanKode = cleanKiosCode(kodeKiosRaw);
-    const resolvedNama = resolveKiosName(cleanKode, namaKiosRaw);
-    const candidateKiosKey = getKiosIdentityKey(cleanKode, resolvedNama);
+    const cleanKode = '';
+    const resolvedNama = resolveKiosName('', namaKiosRaw);
+    const candidateKiosKey = getKiosIdentityKey(undefined, resolvedNama);
 
     const existingListForNik = bucketsByNik.get(cleanNik) || [];
     const firstFallbackBucket = existingListForNik[0];
@@ -620,7 +620,7 @@ export function computeKecamatanMonitoringData(
       // Fallback untuk alias lama yang identitas kiosnya berubah dari DEFAULT_KIOS
       // menjadi kode/nama eksplisit. Cache hasilnya agar transaksi berikutnya O(1).
       existingKiosBucket = existingListForNik.find((b) => {
-        const matchKios = isSameKios(b.kodeKios, b.namaKios, cleanKode, resolvedNama);
+        const matchKios = isSameKios(b.kodeKios, b.namaKios, '', resolvedNama);
         if (!matchKios) return false;
         if (cleanKecamatanKey(b.kecamatan) !== effectiveKecKey) return false;
         return true;
@@ -723,7 +723,7 @@ export function computeKecamatanMonitoringData(
     if (!fNik) continue;
 
     if (r.kodeKios || r.namaKios) {
-      kecKiosKeys.add(getKiosIdentityKey(r.kodeKios, r.namaKios));
+      kecKiosKeys.add(getKiosIdentityKey(undefined, r.namaKios));
     }
     if (r.namaKios) kecKiosNames.add(normalizeDesaKey(r.namaKios));
     if (r.kodeDesa) kecDesaKeys.add(normalizeDesaKey(r.kodeDesa));
@@ -1046,7 +1046,7 @@ export function computeKecamatanMonitoringData(
             for (let i = 0; i < ipubersRecords.length; i++) {
               const ip = ipubersRecords[i];
               if (cleanNikFast(ip.nik) === nik && isTransactionInTargetKecamatan(ip.nik, ip.kabupaten, ip.kecamatan, ip.kodeKios, ip.namaKios, ip.desa || ip.kodeDesa)) {
-                const kKey = getKiosIdentityKey(ip.kodeKios, ip.namaKios);
+                const kKey = getKiosIdentityKey(undefined, ip.namaKios);
                 if (registeredSourceKiosKey && kKey === registeredSourceKiosKey) {
                   priorTebus.urea += Number(ip.urea) || 0;
                   priorTebus.npk += Number(ip.npk) || 0;
