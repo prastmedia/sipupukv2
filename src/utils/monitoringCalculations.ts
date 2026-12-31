@@ -232,6 +232,7 @@ export function getPoktanTransactionBreakdowns(
     const allocation = mt === 'MT1' ? candidate.alokasiMT1 : mt === 'MT2' ? candidate.alokasiMT2 : candidate.alokasiMT3;
     return allocation;
   };
+  const normalizePoktanCode = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, '');
   const remaining = new Map<string, number>();
   for (const candidate of row.poktanDetails) {
     for (const mt of ['MT1', 'MT2', 'MT3'] as const) {
@@ -244,7 +245,6 @@ export function getPoktanTransactionBreakdowns(
 
   const kt = createEmptyBreakdown();
   const ip = createEmptyBreakdown();
-  const normalizePoktanCode = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, '');
   const targetKey = `${detail.namaPoktan}::${detail.kodeDesa}::${normalizePoktanCode(detail.kodePoktan)}`;
   const addAllocated = (
     target: FertilizerBreakdown,
