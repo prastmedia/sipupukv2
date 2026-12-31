@@ -986,11 +986,9 @@ export const parseExcelTransaksiIpubers = async (
         idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
       const rawDesa =
         idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
-      const rawPoktanValue =
-        idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
-      // Numeric Poktan values in transaction files are codes, not names.
-      // Ignore them and resolve the Poktan from the farmer's e-RDKK registration.
-      const rawPoktan = rawPoktanValue && !/^\d+$/.test(rawPoktanValue) ? rawPoktanValue : '';
+      // Poktan name/code columns in transaction sources are not authoritative.
+      // Resolve Poktan distribution later from NIK + Kecamatan + Nama Kios and e-RDKK.
+      const rawPoktan = '';
 
       // Transaction identity is NIK + district + kiosk. Transaction Poktan is
       // only a selector among e-RDKK rows and is never accepted as the source value.
@@ -1002,15 +1000,12 @@ export const parseExcelTransaksiIpubers = async (
       const districtKiosMatches = (farmerMasters || []).filter((mr) => {
         const matchKab = !normalizeMasterValue(rowKab || cleanDefKab) || sameMasterValue(rowKab || cleanDefKab, mr.kabupaten);
         const matchKec = !normalizeMasterValue(rowKec) || sameMasterValue(rowKec, mr.kecamatan);
-        const hasTransactionKios = !!rawKodeKios || !!rawNamaKios;
-        const matchKios = !hasTransactionKios || isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios);
+        const hasTransactionKios = !!rawNamaKios;
+        const matchKios = !hasTransactionKios || isSameKios(mr.kodeKios, mr.namaKios, '', rawNamaKios);
         return matchKab && matchKec && matchKios;
       });
-      const exactContextMatches = districtKiosMatches.filter((mr) =>
-        (!rawKodeDesa || sameMasterValue(rawKodeDesa, mr.kodeDesa)) &&
-        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, getResolvedNamaDesa(mr.kodeDesa, mr.kabupaten, mr.kecamatan)))
-      );
-      const contextCandidates = exactContextMatches.length ? exactContextMatches : districtKiosMatches;
+      // Transaction Desa and Poktan columns are ignored; e-RDKK is authoritative.
+      const contextCandidates = districtKiosMatches;
       const poktanMatches = rawPoktan
         ? contextCandidates.filter((mr) => sameMasterValue(mr.namaPoktan, rawPoktan))
         : contextCandidates;
@@ -1025,8 +1020,8 @@ export const parseExcelTransaksiIpubers = async (
         (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
 
 
-      const kodeKios = cleanKiosCode(matchedMaster?.kodeKios) || cleanKiosCode(wilayahMaster?.kodeKios) || cleanKiosCode(rawKodeKios) || '-';
-      const effectiveRawNamaKios = matchedMaster?.namaKios || rawNamaKios || wilayahMaster?.namaKios || '';
+      const kodeKios = '-';
+      const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || wilayahMaster?.namaKios || '';
       const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
@@ -1034,13 +1029,9 @@ export const parseExcelTransaksiIpubers = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const effectiveDesa = matchedMaster
-        ? getResolvedNamaDesa(matchedMaster.kodeDesa, matchedMaster.kabupaten, matchedMaster.kecamatan)
-        : wilayahMaster
-          ? getResolvedNamaDesa(wilayahMaster.kodeDesa, wilayahMaster.kabupaten, wilayahMaster.kecamatan)
-          : rawDesa || '';
-      const effectiveKodeDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawKodeDesa || '';
-      const resolvedPoktan = matchedMaster?.namaPoktan || 'Tanpa Poktan';
+      const effectiveDesa = '';
+      const effectiveKodeDesa = '';
+      const resolvedPoktan = 'Tanpa Poktan';
 
       results.push({
         id: `tip-${baseTs}-${i}`,
