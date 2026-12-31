@@ -1000,7 +1000,7 @@ export const parseExcelTransaksiIpubers = async (
       // only a selector among e-RDKK rows and is never accepted as the source value.
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
       const normalizeMasterValue = (value?: string) =>
-        (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+        (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
       const sameMasterValue = (a?: string, b?: string) =>
         !!normalizeMasterValue(a) && normalizeMasterValue(a) === normalizeMasterValue(b);
       const districtKiosMatches = (farmerMasters || []).filter((mr) => {
