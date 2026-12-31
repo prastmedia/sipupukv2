@@ -41,6 +41,7 @@ export interface MonthlyMonitoringBreakdown {
 
 export interface PoktanDetailBreakdown {
   namaPoktan: string;
+  kodePoktan: string;
   kodeDesa: string;
   namaDesa: string;
   desa: string;
@@ -216,9 +217,10 @@ export function getPoktanTransactionBreakdowns(
   selectedBulan = '',
   selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
 ): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
-  // Transaction files do not provide a reliable Poktan name. Allocate each
-  // fertilizer across this farmer's e-RDKK Poktan details, sharing the quota
-  // between Kartu Tani and i-Pubers and never exceeding each Poktan's MT quota.
+  // Kartu Tani has no Poktan identifier: distribute it across this farmer's
+  // e-RDKK Poktan details using remaining quota. i-Pubers carries a Poktan code:
+  // restrict that transaction to e-RDKK details with the exact same code.
+  // Both sources share quota and can never exceed each Poktan's MT allocation.
   const months = row.monthlyBreakdowns.filter((month) =>
     selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
   );
@@ -242,17 +244,28 @@ export function getPoktanTransactionBreakdowns(
 
   const kt = createEmptyBreakdown();
   const ip = createEmptyBreakdown();
-  const targetKey = `${detail.namaPoktan}::${detail.kodeDesa}`;
-  const addAllocated = (target: FertilizerBreakdown, tx: TransaksiKartuTani | TransaksiIpubers, mt: 'MT1' | 'MT2' | 'MT3') => {
+  const normalizePoktanCode = (value?: string) => (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, '');
+  const targetKey = `${detail.namaPoktan}::${detail.kodeDesa}::${normalizePoktanCode(detail.kodePoktan)}`;
+  const addAllocated = (
+    target: FertilizerBreakdown,
+    tx: TransaksiKartuTani | TransaksiIpubers,
+    mt: 'MT1' | 'MT2' | 'MT3',
+    source: 'kt' | 'ip'
+  ) => {
     for (const fertilizer of fertilizerKeys) {
       let amountLeft = Math.max(0, Number(tx[fertilizer]) || 0);
       if (amountLeft <= EPSILON) continue;
 
       // Proportionally distribute across eligible Poktans using their remaining
       // e-RDKK quota for this fertilizer and planting season.
+      const transactionPoktanCode = source === 'ip'
+        ? normalizePoktanCode((tx as TransaksiIpubers).poktan)
+        : '';
       let eligible = row.poktanDetails.map((candidate) => {
         const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${mt}::${fertilizer}`;
-        return { candidate, key, capacity: remaining.get(key) || 0 };
+        const codeMatches = source === 'kt' ||
+          (!!transactionPoktanCode && normalizePoktanCode(candidate.kodePoktan) === transactionPoktanCode);
+        return { candidate, key, capacity: codeMatches ? (remaining.get(key) || 0) : 0 };
       }).filter((item) => item.capacity > EPSILON);
 
       while (amountLeft > EPSILON && eligible.length > 0) {
@@ -263,7 +276,7 @@ export function getPoktanTransactionBreakdowns(
         for (const item of eligible) {
           const share = Math.min(item.capacity, amountThisPass * (item.capacity / totalCapacity));
           if (share <= EPSILON) continue;
-          if (`${item.candidate.namaPoktan}::${item.candidate.kodeDesa}` === targetKey) {
+          if (`${item.candidate.namaPoktan}::${item.candidate.kodeDesa}::${normalizePoktanCode(item.candidate.kodePoktan)}` === targetKey) {
             target[fertilizer] += share;
           }
           const nextCapacity = Math.max(0, item.capacity - share);
@@ -279,8 +292,8 @@ export function getPoktanTransactionBreakdowns(
   };
 
   for (const month of months) {
-    for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam);
-    for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam);
+    for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam, 'kt');
+    for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam, 'ip');
   }
   finalizeBreakdownTotal(kt);
   finalizeBreakdownTotal(ip);
@@ -797,11 +810,13 @@ export function computeKecamatanMonitoringData(
     bucket.alokasiMT3.npkFormula += Number(r.pupukNpkFormulaMT3) || 0;
 
     // Rincian Alokasi Per Kelompok Tani (Poktan Detail Breakdown)
-    const poktanDesaKey = `${cleanRNomPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(rawRKodeDesa)}`;
+    const cleanRKodePoktan = (r.kodePoktan || '').trim();
+    const poktanDesaKey = `${cleanRNomPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(rawRKodeDesa)}::${cleanRKodePoktan.toLocaleUpperCase('id-ID')}`;
     let pDetail = bucket.poktanDetailsMap.get(poktanDesaKey);
     if (!pDetail) {
       pDetail = {
         namaPoktan: cleanRNomPoktan,
+        kodePoktan: cleanRKodePoktan,
         kodeDesa: rawRKodeDesa || '-',
         namaDesa: resRDesa || '-',
         desa: resRDesa ? (rawRKodeDesa ? `${resRDesa} (${rawRKodeDesa})` : resRDesa) : (rawRKodeDesa || '-'),
