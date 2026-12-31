@@ -769,9 +769,9 @@ export function computeKecamatanMonitoringData(
     }
 
     const cleanRNomPoktan = (r.namaPoktan || '').trim() || 'Tanpa Poktan';
+    const rawRKodeDesa = (r.kodeDesa || '').trim();
     bucket.poktanSet.add(`${cleanRNomPoktan}::${normalizeDesaKey(rawRKodeDesa)}`);
 
-    const rawRKodeDesa = (r.kodeDesa || '').trim();
     if (rawRKodeDesa) bucket.kodeDesaSet.add(rawRKodeDesa);
     const resRDesa = getResolvedNamaDesa(
       rawRKodeDesa,
