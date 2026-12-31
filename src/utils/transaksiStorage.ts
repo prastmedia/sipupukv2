@@ -746,13 +746,14 @@ export const parseExcelTransaksiKartuTani = async (
         (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
 
 
-      // Kode kios kartu tani diabaikan: gunakan kode kios resmi dari e-RDKK jika terdaftar
-      const kodeKios = '-';
+      // Keep the source kiosk code for display/export only. Kiosk matching
+      // and all monitoring calculations use the normalized kiosk name.
+      const kodeKios = rawKodeKios || matchedMaster?.kodeKios || wilayahMaster?.kodeKios || '-';
       const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || wilayahMaster?.namaKios || '';
-      const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
+      const kiosKey = `NAME|${effectiveRawNamaKios.trim().toLocaleUpperCase('id-ID')}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
-        namaKios = resolveKiosName(kodeKios, effectiveRawNamaKios);
+        namaKios = resolveKiosName('', effectiveRawNamaKios);
         kiosCache.set(kiosKey, namaKios);
       }
 
@@ -1020,12 +1021,14 @@ export const parseExcelTransaksiIpubers = async (
         (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
 
 
-      const kodeKios = '-';
+      // Keep the source kiosk code for display/export only. Kiosk matching
+      // and all monitoring calculations use the normalized kiosk name.
+      const kodeKios = rawKodeKios || matchedMaster?.kodeKios || wilayahMaster?.kodeKios || '-';
       const effectiveRawNamaKios = rawNamaKios || matchedMaster?.namaKios || wilayahMaster?.namaKios || '';
-      const kiosKey = `${kodeKios}|${effectiveRawNamaKios}`;
+      const kiosKey = `NAME|${effectiveRawNamaKios.trim().toLocaleUpperCase('id-ID')}`;
       let namaKios = kiosCache.get(kiosKey);
       if (!namaKios) {
-        namaKios = resolveKiosName(kodeKios, effectiveRawNamaKios);
+        namaKios = resolveKiosName('', effectiveRawNamaKios);
         kiosCache.set(kiosKey, namaKios);
       }
 
