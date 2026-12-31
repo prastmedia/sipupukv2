@@ -31,7 +31,7 @@ export interface KecamatanReferenceMaster {
 }
 
 const normalizeReferenceValue = (value?: string): string =>
-  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
 
 const kecamatanMasterCache = new WeakMap<PetaniRecord[], KecamatanReferenceMaster[]>();
 
