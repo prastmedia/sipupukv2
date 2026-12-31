@@ -713,50 +713,36 @@ export const parseExcelTransaksiKartuTani = async (
       const rawPoktan =
         idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
 
-      // Match against Master e-RDKK strictly by NIK + Poktan + Desa + Nama Pengecer (mengabaikan kode kios di kartu tani)
+      // Transaction identity is NIK + district + kiosk. Transaction Poktan is
+      // only a selector among e-RDKK rows and is never accepted as the source value.
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
-      let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
-      if (farmerMasters && farmerMasters.length > 0) {
-        // Priority 1: Match on Kios PPTS + Poktan (if present) + Desa (if present)
-        if (rawNamaKios || rawPoktan || rawKodeDesa || rawDesa) {
-          const candidates = farmerMasters.filter((mr) => {
-            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
-            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
-            const matchDesa =
-              (!rawKodeDesa && !rawDesa) ||
-              (rawKodeDesa && mr.kodeDesa === rawKodeDesa) ||
-              (rawDesa && mr.kodeDesa?.toLowerCase().includes(rawDesa.toLowerCase()));
-            return matchKios && matchPoktan && matchDesa;
-          });
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        // Priority 2: Match on Kios PPTS + Poktan
-        if (!matchedMaster && (rawNamaKios || rawPoktan)) {
-          const candidates = farmerMasters.filter((mr) => {
-            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
-            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
-            return matchKios && matchPoktan;
-          });
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        // Priority 3: Match on Kios PPTS
-        if (!matchedMaster && rawNamaKios) {
-          const candidates = farmerMasters.filter((mr) =>
-            isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
-          );
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        if (!matchedMaster && farmerMasters.length === 1) {
-          matchedMaster = farmerMasters[0];
-        }
-      }
-      const wilayahMaster = matchedMaster || farmerMasters?.[0];
+      const normalizeMasterValue = (value?: string) =>
+        (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+      const sameMasterValue = (a?: string, b?: string) =>
+        !!normalizeMasterValue(a) && normalizeMasterValue(a) === normalizeMasterValue(b);
+      const districtKiosMatches = (farmerMasters || []).filter((mr) => {
+        const matchKab = !normalizeMasterValue(rowKab || cleanDefKab) || sameMasterValue(rowKab || cleanDefKab, mr.kabupaten);
+        const matchKec = !normalizeMasterValue(rowKec) || sameMasterValue(rowKec, mr.kecamatan);
+        const matchKios = rawKodeKios
+          ? cleanKiosCode(mr.kodeKios) === rawKodeKios
+          : !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+        return matchKab && matchKec && matchKios;
+      });
+      const exactContextMatches = districtKiosMatches.filter((mr) =>
+        (!rawKodeDesa || sameMasterValue(rawKodeDesa, mr.kodeDesa)) &&
+        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, mr.namaDesa))
+      );
+      const contextCandidates = exactContextMatches.length ? exactContextMatches : districtKiosMatches;
+      const poktanMatches = rawPoktan
+        ? contextCandidates.filter((mr) => sameMasterValue(mr.namaPoktan, rawPoktan))
+        : contextCandidates;
+      const matchedCandidates = poktanMatches.length ? poktanMatches : contextCandidates;
+      const matchedMaster = matchedCandidates.length ? matchedCandidates[0] : undefined;
+      const wilayahMaster =
+        matchedMaster ||
+        (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
+        (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
+
 
       // Kode kios kartu tani diabaikan: gunakan kode kios resmi dari e-RDKK jika terdaftar
       const kodeKios = cleanKiosCode(matchedMaster?.kodeKios) || cleanKiosCode(wilayahMaster?.kodeKios) || cleanKiosCode(rawKodeKios) || '-';
@@ -771,7 +757,6 @@ export const parseExcelTransaksiKartuTani = async (
       const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
       const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
       const resolvedPoktan =
-        rawPoktan ||
         matchedMaster?.namaPoktan ||
         resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
           namaKios,
@@ -1011,50 +996,36 @@ export const parseExcelTransaksiIpubers = async (
       const rawPoktan =
         idxPoktan !== -1 && row[idxPoktan] !== undefined ? String(row[idxPoktan]).trim() : '';
 
-      // Match against Master e-RDKK strictly by NIK + Poktan + Desa + Nama Pengecer / Kios
+      // Transaction identity is NIK + district + kiosk. Transaction Poktan is
+      // only a selector among e-RDKK rows and is never accepted as the source value.
       const farmerMasters = cleanNikDigits ? masterByNik.get(cleanNikDigits) : undefined;
-      let matchedMaster: (typeof masterRecords)[0] | undefined = undefined;
-      if (farmerMasters && farmerMasters.length > 0) {
-        // Priority 1: Match on Kios PPTS + Poktan (if present) + Desa (if present)
-        if (rawNamaKios || rawPoktan || rawKodeDesa || rawDesa) {
-          const candidates = farmerMasters.filter((mr) => {
-            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
-            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
-            const matchDesa =
-              (!rawKodeDesa && !rawDesa) ||
-              (rawKodeDesa && mr.kodeDesa === rawKodeDesa) ||
-              (rawDesa && mr.kodeDesa?.toLowerCase().includes(rawDesa.toLowerCase()));
-            return matchKios && matchPoktan && matchDesa;
-          });
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        // Priority 2: Match on Kios PPTS + Poktan
-        if (!matchedMaster && (rawNamaKios || rawPoktan)) {
-          const candidates = farmerMasters.filter((mr) => {
-            const matchKios = !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
-            const matchPoktan = !rawPoktan || mr.namaPoktan?.toLowerCase() === rawPoktan.toLowerCase();
-            return matchKios && matchPoktan;
-          });
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        // Priority 3: Match on Kios PPTS
-        if (!matchedMaster && rawNamaKios) {
-          const candidates = farmerMasters.filter((mr) =>
-            isSameKios(undefined, mr.namaKios, undefined, rawNamaKios)
-          );
-          if (candidates.length >= 1) {
-            matchedMaster = candidates[0];
-          }
-        }
-        if (!matchedMaster && farmerMasters.length === 1) {
-          matchedMaster = farmerMasters[0];
-        }
-      }
-      const wilayahMaster = matchedMaster || farmerMasters?.[0];
+      const normalizeMasterValue = (value?: string) =>
+        (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+      const sameMasterValue = (a?: string, b?: string) =>
+        !!normalizeMasterValue(a) && normalizeMasterValue(a) === normalizeMasterValue(b);
+      const districtKiosMatches = (farmerMasters || []).filter((mr) => {
+        const matchKab = !normalizeMasterValue(rowKab || cleanDefKab) || sameMasterValue(rowKab || cleanDefKab, mr.kabupaten);
+        const matchKec = !normalizeMasterValue(rowKec) || sameMasterValue(rowKec, mr.kecamatan);
+        const matchKios = rawKodeKios
+          ? cleanKiosCode(mr.kodeKios) === rawKodeKios
+          : !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+        return matchKab && matchKec && matchKios;
+      });
+      const exactContextMatches = districtKiosMatches.filter((mr) =>
+        (!rawKodeDesa || sameMasterValue(rawKodeDesa, mr.kodeDesa)) &&
+        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, mr.namaDesa))
+      );
+      const contextCandidates = exactContextMatches.length ? exactContextMatches : districtKiosMatches;
+      const poktanMatches = rawPoktan
+        ? contextCandidates.filter((mr) => sameMasterValue(mr.namaPoktan, rawPoktan))
+        : contextCandidates;
+      const matchedCandidates = poktanMatches.length ? poktanMatches : contextCandidates;
+      const matchedMaster = matchedCandidates.length ? matchedCandidates[0] : undefined;
+      const wilayahMaster =
+        matchedMaster ||
+        (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
+        (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
+
 
       const kodeKios = cleanKiosCode(matchedMaster?.kodeKios) || cleanKiosCode(wilayahMaster?.kodeKios) || cleanKiosCode(rawKodeKios) || '-';
       const effectiveRawNamaKios = matchedMaster?.namaKios || rawNamaKios || wilayahMaster?.namaKios || '';
@@ -1068,7 +1039,6 @@ export const parseExcelTransaksiIpubers = async (
       const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
       const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
       const resolvedPoktan =
-        rawPoktan ||
         matchedMaster?.namaPoktan ||
         resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
           namaKios,
