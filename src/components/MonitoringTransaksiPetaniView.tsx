@@ -1722,8 +1722,8 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         </div>
 
         {/* View Mode Toggle: Per Petani vs Rekapitulasi Per PPTS vs Rekapitulasi Per Kelompok Tani */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 bg-slate-100/90 rounded-2xl border border-slate-200">
-          <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="flex flex-col gap-2 p-2 bg-slate-50 rounded-xl border border-slate-200">
+          <div className="sipupuk-subtabs">
             <button
               onClick={() => {
                 setMonitoringViewMode('per_petani');
@@ -1736,7 +1736,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Users className="w-4 h-4 text-emerald-600" />
-              <span>Tabel Rincian Petani &amp; Pengecer ({filteredRows.length})</span>
+              <span>Rincian Petani ({filteredRows.length})</span>
             </button>
             <button
               onClick={() => {
@@ -1750,7 +1750,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Store className="w-4 h-4 text-purple-600" />
-              <span>Tabel Rekapitulasi Per PPTS / Pengecer ({filteredPPTSSummaries.length} Kios)</span>
+              <span>Rekap Kios ({filteredPPTSSummaries.length})</span>
             </button>
             <button
               onClick={() => {
@@ -1764,10 +1764,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Layers className="w-4 h-4 text-teal-600" />
-              <span>Tabel Rekapitulasi Per Kelompok Tani ({filteredPoktanSummaries.length} Poktan)</span>
+              <span>Rekap Poktan ({filteredPoktanSummaries.length})</span>
             </button>
           </div>
-          <span className="text-[11px] text-slate-500 px-2 font-medium shrink-0">
+          <span className="text-[10px] text-slate-500 px-1 font-medium">
             {monitoringViewMode === 'rekap_poktan'
               ? 'Dipilah mengacu: NIK + Poktan + Desa (cek kode desa) + PPTS + Kec'
               : monitoringViewMode === 'rekap_ppts'
@@ -1778,7 +1778,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
         {/* Musim Tanam Sub-tabs & Bulan Selector */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl overflow-x-auto">
+          <div className="sipupuk-subtabs">
             <button
               onClick={() => {
                 setSelectedMT('all');
@@ -1791,7 +1791,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>Monitoring 1 Tahun (MT1 + MT2 + MT3)</span>
+              <span>1 Tahun</span>
             </button>
 
             <button
@@ -1807,7 +1807,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-              <span>MT 1 (Jan - Apr)</span>
+              <span>MT 1</span>
               {overallStats.overCountMT1 > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
                   {overallStats.overCountMT1} Lebih
@@ -1828,7 +1828,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Calendar className="w-3.5 h-3.5 text-teal-600" />
-              <span>MT 2 (Mei - Agt)</span>
+              <span>MT 2</span>
               {overallStats.overCountMT2 > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
                   {overallStats.overCountMT2} Lebih
@@ -1849,7 +1849,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
               }`}
             >
               <Calendar className="w-3.5 h-3.5 text-amber-600" />
-              <span>MT 3 (Sep - Des)</span>
+              <span>MT 3</span>
               {overallStats.overCountMT3 > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
                   {overallStats.overCountMT3} Lebih
