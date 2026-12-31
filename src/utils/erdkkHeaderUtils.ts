@@ -22,10 +22,9 @@ export function findNamaPoktanColumnIndex(headers: string[]): number {
      (header.includes('nama') && header.includes('kelompok tani')))
   );
   if (descriptiveIndex !== -1) return descriptiveIndex;
-  return normalized.findIndex((header) =>
-    !header.includes('gapoktan') && !isIdentifier(header) &&
-    (header === 'poktan' || header === 'kelompok tani')
-  );
+  // Never use a generic "Poktan" column as the display name: in several
+  // e-RDKK exports it contains the Poktan ID/code rather than its name.
+  return -1;
 }
 
 /** Locate the e-RDKK Poktan identifier, never the human-readable name. */
@@ -42,4 +41,12 @@ export function findKodePoktanColumnIndex(headers: string[]): number {
     (header.includes('poktan') || header.includes('kelompok tani')) &&
     /\b(kode|id|nomor|no)\b/.test(header) && !header.includes('gapoktan')
   );
+}
+
+
+/** Reject IDs/codes accidentally stored in the human-readable Poktan field. */
+export function isValidNamaPoktan(value?: string): boolean {
+  const clean = String(value ?? '').trim();
+  if (!clean || clean === '-' || /^\d+$/.test(clean)) return false;
+  return true;
 }
