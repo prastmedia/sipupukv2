@@ -20,7 +20,7 @@ import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg } from '../utils/analytics';
 import { isSameKios } from '../utils/kiosUtils';
-import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch } from '../utils/poktanUtils';
+import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch, lookupPoktanNameByCode } from '../utils/poktanUtils';
 import { isValidNamaPoktan } from '../utils/erdkkHeaderUtils';
 import {
   exportMonitoringTransaksiToExcel,
@@ -73,6 +73,13 @@ const resolveMonitoringPoktanDisplayName = (
 
   const code = normalizeMonitoringPoktanCode(kodePoktan);
   if (code) {
+    const masterName = lookupPoktanNameByCode(code, sourceRecords, {
+      kabupaten: context.kabupaten,
+      kecamatan: context.kecamatan,
+      kodeDesa: context.kodeDesa,
+      kodeKios: context.kodeKios,
+    });
+    if (isValidNamaPoktan(masterName)) return masterName;
     const names = new Set(
       sourceRecords
         .filter((record) =>
