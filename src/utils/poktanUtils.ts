@@ -165,7 +165,7 @@ export const buildPoktanIndex = (records: PetaniRecord[]): PoktanIndex => {
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
     const poktan = (r.namaPoktan || '').trim();
-    if (!poktan) continue;
+    if (!isValidNamaPoktan(poktan)) continue;
 
     const cleanNik = normalizeNik(r.ktp);
     const resolvedDesa = getResolvedNamaDesa(r.kodeDesa, r.kabupaten, r.kecamatan);
