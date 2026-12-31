@@ -739,7 +739,7 @@ export const parseExcelTransaksiKartuTani = async (
       // to multiple Poktans. Only a unique exact match is safe for attribution.
       const matchedMaster = poktanMatches.length === 1
         ? poktanMatches[0]
-        : (!rawPoktan && contextCandidates.length === 1 ? contextCandidates[0] : undefined);
+        : (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
       const wilayahMaster =
         matchedMaster ||
         (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
@@ -1015,7 +1015,7 @@ export const parseExcelTransaksiIpubers = async (
       // to multiple Poktans. Only a unique exact match is safe for attribution.
       const matchedMaster = poktanMatches.length === 1
         ? poktanMatches[0]
-        : (!rawPoktan && contextCandidates.length === 1 ? contextCandidates[0] : undefined);
+        : (contextCandidates.length === 1 ? contextCandidates[0] : undefined);
       const wilayahMaster =
         matchedMaster ||
         (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
