@@ -2,6 +2,7 @@ import { PetaniRecord } from '../types/fertilizer';
 import { INITIAL_SAMPLE_PETANI } from '../data/sampleData';
 import { isDatabaseCleared } from './wilayahUtils';
 import { lookupDesaByKode } from './desaUtils';
+import { isValidNamaPoktan } from './erdkkHeaderUtils';
 
 export interface PoktanMasterEntry {
   poktan: string;
