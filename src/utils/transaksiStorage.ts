@@ -723,9 +723,8 @@ export const parseExcelTransaksiKartuTani = async (
       const districtKiosMatches = (farmerMasters || []).filter((mr) => {
         const matchKab = !normalizeMasterValue(rowKab || cleanDefKab) || sameMasterValue(rowKab || cleanDefKab, mr.kabupaten);
         const matchKec = !normalizeMasterValue(rowKec) || sameMasterValue(rowKec, mr.kecamatan);
-        const matchKios = rawKodeKios
-          ? cleanKiosCode(mr.kodeKios) === rawKodeKios
-          : !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+        const hasTransactionKios = !!rawKodeKios || !!rawNamaKios;
+        const matchKios = !hasTransactionKios || isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios);
         return matchKab && matchKec && matchKios;
       });
       const exactContextMatches = districtKiosMatches.filter((mr) =>
@@ -736,8 +735,11 @@ export const parseExcelTransaksiKartuTani = async (
       const poktanMatches = rawPoktan
         ? contextCandidates.filter((mr) => sameMasterValue(mr.namaPoktan, rawPoktan))
         : contextCandidates;
-      const matchedCandidates = poktanMatches.length ? poktanMatches : contextCandidates;
-      const matchedMaster = matchedCandidates.length ? matchedCandidates[0] : undefined;
+      // Never select the first e-RDKK row when the same farmer/kiosk belongs
+      // to multiple Poktans. Only a unique exact match is safe for attribution.
+      const matchedMaster = poktanMatches.length === 1
+        ? poktanMatches[0]
+        : (!rawPoktan && contextCandidates.length === 1 ? contextCandidates[0] : undefined);
       const wilayahMaster =
         matchedMaster ||
         (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
@@ -754,18 +756,9 @@ export const parseExcelTransaksiKartuTani = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
-      const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
-      const resolvedPoktan =
-        matchedMaster?.namaPoktan ||
-        resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
-          namaKios,
-          kodeKios,
-          kecamatan: rowKec || wilayahMaster?.kecamatan,
-          kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten,
-          desa: effectiveDesa,
-          kodeDesa: effectiveKodeDesa,
-        });
+      const effectiveDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawDesa || '';
+      const effectiveKodeDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawKodeDesa || '';
+      const resolvedPoktan = matchedMaster?.namaPoktan || 'Tanpa Poktan';
 
       results.push({
         id: `tkt-${baseTs}-${i}`,
@@ -1006,9 +999,8 @@ export const parseExcelTransaksiIpubers = async (
       const districtKiosMatches = (farmerMasters || []).filter((mr) => {
         const matchKab = !normalizeMasterValue(rowKab || cleanDefKab) || sameMasterValue(rowKab || cleanDefKab, mr.kabupaten);
         const matchKec = !normalizeMasterValue(rowKec) || sameMasterValue(rowKec, mr.kecamatan);
-        const matchKios = rawKodeKios
-          ? cleanKiosCode(mr.kodeKios) === rawKodeKios
-          : !rawNamaKios || isSameKios(undefined, mr.namaKios, undefined, rawNamaKios);
+        const hasTransactionKios = !!rawKodeKios || !!rawNamaKios;
+        const matchKios = !hasTransactionKios || isSameKios(mr.kodeKios, mr.namaKios, rawKodeKios, rawNamaKios);
         return matchKab && matchKec && matchKios;
       });
       const exactContextMatches = districtKiosMatches.filter((mr) =>
@@ -1019,8 +1011,11 @@ export const parseExcelTransaksiIpubers = async (
       const poktanMatches = rawPoktan
         ? contextCandidates.filter((mr) => sameMasterValue(mr.namaPoktan, rawPoktan))
         : contextCandidates;
-      const matchedCandidates = poktanMatches.length ? poktanMatches : contextCandidates;
-      const matchedMaster = matchedCandidates.length ? matchedCandidates[0] : undefined;
+      // Never select the first e-RDKK row when the same farmer/kiosk belongs
+      // to multiple Poktans. Only a unique exact match is safe for attribution.
+      const matchedMaster = poktanMatches.length === 1
+        ? poktanMatches[0]
+        : (!rawPoktan && contextCandidates.length === 1 ? contextCandidates[0] : undefined);
       const wilayahMaster =
         matchedMaster ||
         (districtKiosMatches.length === 1 ? districtKiosMatches[0] : undefined) ||
@@ -1036,18 +1031,9 @@ export const parseExcelTransaksiIpubers = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const effectiveDesa = rawDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
-      const effectiveKodeDesa = rawKodeDesa || matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || '';
-      const resolvedPoktan =
-        matchedMaster?.namaPoktan ||
-        resolvePoktanName(cleanNikDigits || nik, nama, '', masterRecords, {
-          namaKios,
-          kodeKios,
-          kecamatan: rowKec || wilayahMaster?.kecamatan,
-          kabupaten: cleanDefKab || rowKab || wilayahMaster?.kabupaten,
-          desa: effectiveDesa,
-          kodeDesa: effectiveKodeDesa,
-        });
+      const effectiveDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawDesa || '';
+      const effectiveKodeDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawKodeDesa || '';
+      const resolvedPoktan = matchedMaster?.namaPoktan || 'Tanpa Poktan';
 
       results.push({
         id: `tip-${baseTs}-${i}`,
