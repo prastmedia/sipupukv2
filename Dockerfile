@@ -5,6 +5,8 @@ COPY package.json ./
 RUN npm install
 
 COPY . .
+ARG VITE_APP_VERSION=development
+ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 RUN npm run build
 RUN npm prune --omit=dev
 
