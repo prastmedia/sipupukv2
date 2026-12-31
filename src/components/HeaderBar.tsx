@@ -23,6 +23,8 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types/fertilizer';
+
+const APP_BUILD_VERSION = import.meta.env.VITE_APP_VERSION || 'development';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import {
   isUserGlobalAdmin,
@@ -415,6 +417,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </div>
                 <div className="text-[10px] text-emerald-700 font-semibold leading-none mt-0.5">
                   {currentUser?.role === 'super_admin' ? 'Super Admin' : 'Petugas Wilayah'}
+                </div>
+                <div className="text-[9px] text-slate-500 font-medium leading-none mt-1" title="Versi build frontend yang sedang berjalan">
+                  Versi {APP_BUILD_VERSION}
                 </div>
               </div>
 
