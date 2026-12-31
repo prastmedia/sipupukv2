@@ -8,6 +8,8 @@ import {
   type MonthlyMonitoringBreakdown,
 } from './monitoringCalculations';
 import type { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import type { PetaniRecord } from '../types/fertilizer';
+import { buildKecamatanReferenceMaster, lookupPoktanNameByCode, lookupKiosMaster } from './poktanUtils';
 
 const allocation = (urea: number) => ({ ...createEmptyBreakdown(), urea, total: urea });
 
@@ -68,4 +70,18 @@ test('unmatched i-Pubers code falls back to NIK-kiosk Poktan quota allocation', 
   const resultB = getPoktanTransactionBreakdowns(row, b);
   assert.equal(resultA.ip.urea, 50);
   assert.equal(resultB.ip.urea, 50);
+});
+
+
+test('district reference master keeps kiosk and Poktan codes scoped to their Kecamatan', () => {
+  const records = [
+    { ktp: '111', kabupaten: 'Klaten', kecamatan: 'Bayat', namaKios: 'JEMBATAN WIRA', kodeKios: 'RT000019456', namaPoktan: 'AGUNG REJEKI', kodePoktan: '1136125', kodeDesa: '3301010001' },
+    { ktp: '222', kabupaten: 'Klaten', kecamatan: 'Wedi', namaKios: 'KIOS MAKMUR', kodeKios: 'RT000019457', namaPoktan: 'TANI MAKMUR', kodePoktan: '1136125', kodeDesa: '3301020001' },
+  ] as PetaniRecord[];
+
+  const master = buildKecamatanReferenceMaster(records);
+  assert.equal(master.length, 2);
+  assert.equal(lookupPoktanNameByCode('1136125', records, { kabupaten: 'Klaten', kecamatan: 'Bayat' }), 'AGUNG REJEKI');
+  assert.equal(lookupPoktanNameByCode('1136125', records, { kabupaten: 'Klaten', kecamatan: 'Wedi' }), 'TANI MAKMUR');
+  assert.equal(lookupKiosMaster(records, { kabupaten: 'Klaten', kecamatan: 'Bayat', kodeKios: 'RT000019456' })?.namaKios, 'JEMBATAN WIRA');
 });
