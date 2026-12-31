@@ -60,7 +60,7 @@ export type MusimTanamFilter = 'all' | 'MT1' | 'MT2' | 'MT3';
 export type StatusFilter = 'all' | 'melebihi' | 'sesuai' | 'belum_tebus';
 export type MultiKiosFilter = 'all' | 'multi_kios' | 'multi_erdkk' | 'cross_kios';
 const normalizeMonitoringPoktanCode = (value?: string) =>
-  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, '');
+  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, '');
 
 const resolveMonitoringPoktanDisplayName = (
   rawName: string | undefined,
