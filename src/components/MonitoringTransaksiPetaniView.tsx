@@ -20,7 +20,7 @@ import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg } from '../utils/analytics';
 import { isSameKios } from '../utils/kiosUtils';
-import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch } from '../utils/poktanUtils';
+import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch, isValidNamaPoktan } from '../utils/poktanUtils';
 import {
   exportMonitoringTransaksiToExcel,
   exportMonitoringPoktanToExcel,
@@ -58,6 +58,37 @@ interface MonitoringTransaksiPetaniViewProps {
 export type MusimTanamFilter = 'all' | 'MT1' | 'MT2' | 'MT3';
 export type StatusFilter = 'all' | 'melebihi' | 'sesuai' | 'belum_tebus';
 export type MultiKiosFilter = 'all' | 'multi_kios' | 'multi_erdkk' | 'cross_kios';
+const normalizeMonitoringPoktanCode = (value?: string) =>
+  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, '');
+
+const resolveMonitoringPoktanDisplayName = (
+  rawName: string | undefined,
+  kodePoktan: string | undefined,
+  nik: string,
+  sourceRecords: PetaniRecord[],
+  context: { namaKios?: string; kodeKios?: string; kecamatan?: string; kabupaten?: string; desa?: string; kodeDesa?: string }
+): string => {
+  if (isValidNamaPoktan(rawName)) return String(rawName).trim();
+
+  const code = normalizeMonitoringPoktanCode(kodePoktan);
+  if (code) {
+    const names = new Set(
+      sourceRecords
+        .filter((record) =>
+          normalizeMonitoringPoktanCode(record.kodePoktan) === code &&
+          isValidNamaPoktan(record.namaPoktan) &&
+          (!context.kabupaten || !record.kabupaten || record.kabupaten.toLowerCase() === context.kabupaten.toLowerCase()) &&
+          (!context.kecamatan || !record.kecamatan || record.kecamatan.toLowerCase() === context.kecamatan.toLowerCase())
+        )
+        .map((record) => String(record.namaPoktan).trim())
+    );
+    if (names.size === 1) return Array.from(names)[0];
+  }
+
+  const resolved = resolvePoktanName(nik, undefined, '', sourceRecords, context);
+  return isValidNamaPoktan(resolved) ? resolved : 'Nama Poktan belum terpetakan';
+};
+
 
 export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniViewProps> = ({
   records,
@@ -342,7 +373,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
 
       if (r.poktanDetails && r.poktanDetails.length > 0) {
         for (const pd of r.poktanDetails) {
-          const p = pd.namaPoktan.trim();
+          const p = resolveMonitoringPoktanDisplayName(pd.namaPoktan, pd.kodePoktan, r.ktp, records, {
+            namaKios: r.namaKios,
+            kodeKios: r.kodeKios,
+            kecamatan: r.kecamatan,
+            kabupaten: r.kabupaten,
+            desa: pd.namaDesa || r.namaDesa,
+            kodeDesa: pd.kodeDesa || r.kodeDesa,
+          });
           if (!p || p === '-') continue;
           const pKey = `${getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, r.namaKios, r.kecamatan)}::${pd.kodeDesa || r.kodeDesa || ''}::${r.kodeKios || ''}`;
           let item = map.get(pKey);
@@ -399,7 +437,14 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           item.sisa = sumBreakdowns(item.sisa, pdSisa);
         }
       } else {
-        const p = (r.namaPoktan || '').trim();
+        const p = resolveMonitoringPoktanDisplayName(r.namaPoktan, '', r.ktp, records, {
+          namaKios: r.namaKios,
+          kodeKios: r.kodeKios,
+          kecamatan: r.kecamatan,
+          kabupaten: r.kabupaten,
+          desa: r.namaDesa,
+          kodeDesa: r.kodeDesa,
+        });
         if (!p || p === '-') continue;
 
         const pKey = r.poktanKey || `${p}::${r.namaDesa}::${r.namaKios}::${r.kecamatan}`.toLowerCase();
