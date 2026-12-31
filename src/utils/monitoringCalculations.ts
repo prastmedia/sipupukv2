@@ -582,7 +582,8 @@ export function computeKecamatanMonitoringData(
     }
   ): CompositeIdentityBucket => {
     const cleanNik = cleanNikFast(nikRaw);
-    const cleanKode = '';
+    // Keep kiosk code as display metadata only; identity keys below are name-only.
+    const cleanKode = cleanKiosCode(kodeKiosRaw || '');
     const resolvedNama = resolveKiosName('', namaKiosRaw);
     const candidateKiosKey = getKiosIdentityKey(undefined, resolvedNama);
 
