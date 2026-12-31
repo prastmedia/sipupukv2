@@ -390,7 +390,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
             kodeDesa: pd.kodeDesa || r.kodeDesa,
           });
           if (!p || p === '-') continue;
-          const pKey = `${getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, r.namaKios, r.kecamatan)}::${pd.kodeDesa || r.kodeDesa || ''}::${r.kodeKios || ''}`;
+          const pKey = `${getPoktanCompositeKey(p, pd.namaDesa || r.namaDesa, '', r.kecamatan)}::${pd.kodeDesa || r.kodeDesa || ''}`;
           let item = map.get(pKey);
           if (!item) {
             const desaLabel = pd.namaDesa && pd.namaDesa !== '-' ? `Desa ${pd.namaDesa}` : `Desa ${r.desa}`;
@@ -455,7 +455,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         });
         if (!p || p === '-') continue;
 
-        const pKey = r.poktanKey || `${p}::${r.namaDesa}::${r.namaKios}::${r.kecamatan}`.toLowerCase();
+        const pKey = `${getPoktanCompositeKey(p, r.namaDesa || r.desa, '', r.kecamatan)}::${r.kodeDesa || ''}`;
         let item = map.get(pKey);
         if (!item) {
           const desaLabel = r.namaDesa && r.namaDesa !== '-' ? `Desa ${r.namaDesa}` : `Desa ${r.desa}`;
@@ -3062,7 +3062,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                         {row.isMultiPoktanInSameKios ? (
                           <div className="space-y-1">
                             <div className="font-bold text-slate-900 leading-tight">
-                              {row.poktanList.join(' • ')}
+                              {row.poktanDetails.map((pd) => resolveMonitoringPoktanDisplayName(pd.namaPoktan, pd.kodePoktan, row.ktp, records, {
+                                namaKios: row.namaKios, kodeKios: row.kodeKios, kecamatan: row.kecamatan,
+                                kabupaten: row.kabupaten, desa: pd.namaDesa || row.namaDesa, kodeDesa: pd.kodeDesa || row.kodeDesa,
+                              })).filter((name, index, all) => isValidNamaPoktan(name) && all.indexOf(name) === index).join(' • ') || 'Nama Poktan belum terpetakan'}
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {row.poktanDetails.map((pd, pIdx) => {
@@ -3080,7 +3083,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 border border-slate-200"
                                     title={`Alokasi ${pd.namaPoktan}: ${formatKg(pdAlok)} Kg`}
                                   >
-                                    <span className="font-medium">{pd.namaPoktan}:</span>
+                                    <span className="font-medium">{resolveMonitoringPoktanDisplayName(pd.namaPoktan, pd.kodePoktan, row.ktp, records, {
+                                      namaKios: row.namaKios, kodeKios: row.kodeKios, kecamatan: row.kecamatan,
+                                      kabupaten: row.kabupaten, desa: pd.namaDesa || row.namaDesa, kodeDesa: pd.kodeDesa || row.kodeDesa,
+                                    })}:</span>
                                     <span className="font-bold font-mono text-emerald-800">{formatKg(pdAlok)} Kg</span>
                                   </span>
                                 );
@@ -3091,16 +3097,10 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
                         ) : (
                           <div>
                             <div className="font-bold text-slate-900">
-                              {row.namaPoktan && row.namaPoktan !== '-'
-                                ? row.namaPoktan
-                                : resolvePoktanName(row.ktp, row.namaPetani, row.namaPoktan, records, {
-                                    namaKios: row.namaKios,
-                                    kodeKios: row.kodeKios,
-                                    kecamatan: row.kecamatan,
-                                    kabupaten: row.kabupaten,
-                                    desa: row.namaDesa,
-                                    kodeDesa: row.kodeDesa,
-                                  })}
+                              {resolveMonitoringPoktanDisplayName(row.namaPoktan, '', row.ktp, records, {
+                                namaKios: row.namaKios, kodeKios: row.kodeKios, kecamatan: row.kecamatan,
+                                kabupaten: row.kabupaten, desa: row.namaDesa, kodeDesa: row.kodeDesa,
+                              })}
                             </div>
                             <div className="text-[10px] text-slate-500">Desa: {row.desa}</div>
                           </div>
