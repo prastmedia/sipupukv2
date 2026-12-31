@@ -717,7 +717,7 @@ export function computeKecamatanMonitoringData(
       ipTransactions: [],
     };
 
-    if (cleanPoktan && cleanPoktan !== 'Tanpa Poktan') newBucket.poktanSet.add(cleanPoktan);
+    if (cleanPoktan && cleanPoktan !== 'Tanpa Poktan') newBucket.poktanSet.add(`${cleanPoktan}::${normalizeDesaKey(rawKodeDesa)}`);
     if (resolvedNamaDesa && resolvedNamaDesa !== '-') newBucket.desaSet.add(resolvedNamaDesa);
     if (rawKodeDesa && rawKodeDesa !== '-') newBucket.kodeDesaSet.add(rawKodeDesa);
     if (meta.gapoktan && meta.gapoktan !== '-') newBucket.gapoktanSet.add(meta.gapoktan.trim());
@@ -769,7 +769,7 @@ export function computeKecamatanMonitoringData(
     }
 
     const cleanRNomPoktan = (r.namaPoktan || '').trim() || 'Tanpa Poktan';
-    bucket.poktanSet.add(cleanRNomPoktan);
+    bucket.poktanSet.add(`${cleanRNomPoktan}::${normalizeDesaKey(rawRKodeDesa)}`);
 
     const rawRKodeDesa = (r.kodeDesa || '').trim();
     if (rawRKodeDesa) bucket.kodeDesaSet.add(rawRKodeDesa);
@@ -821,7 +821,7 @@ export function computeKecamatanMonitoringData(
 
     // Rincian Alokasi Per Kelompok Tani (Poktan Detail Breakdown)
     const cleanRKodePoktan = (r.kodePoktan || '').trim();
-    const poktanDesaKey = `${cleanRNomPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(rawRKodeDesa)}::${cleanRKodePoktan.toLocaleUpperCase('id-ID')}`;
+    const poktanDesaKey = `${cleanRNomPoktan.trim().toLocaleUpperCase('id-ID')}::${normalizeDesaKey(rawRKodeDesa)}`;
     let pDetail = bucket.poktanDetailsMap.get(poktanDesaKey);
     if (!pDetail) {
       pDetail = {
@@ -1138,7 +1138,7 @@ export function computeKecamatanMonitoringData(
           nrb.primaryNamaPoktan = primaryPoktan;
           nrb.primaryKodeDesa = primaryKodeDesa;
           nrb.primaryNamaDesa = primaryNamaDesa;
-          nrb.poktanSet.add(primaryPoktan);
+          nrb.poktanSet.add(`${primaryPoktan}::${normalizeDesaKey(primaryKodeDesa)}`);
           if (primaryNamaDesa !== '-') nrb.desaSet.add(primaryNamaDesa);
           if (primaryKodeDesa !== '-') nrb.kodeDesaSet.add(primaryKodeDesa);
 
@@ -1198,8 +1198,14 @@ export function computeKecamatanMonitoringData(
     }
     poktanDetails.sort((a, b) => a.namaPoktan.localeCompare(b.namaPoktan));
 
-    const poktanList = Array.from(b.poktanSet);
-    const isMultiPoktanInSameKios = poktanList.length > 1;
+    const poktanList = Array.from(new Set(
+      poktanDetails.map((detail) =>
+        detail.namaDesa && detail.namaDesa !== '-'
+          ? `${detail.namaPoktan} — ${detail.namaDesa}`
+          : detail.namaPoktan
+      )
+    ));
+    const isMultiPoktanInSameKios = poktanDetails.length > 1;
 
     let ktMT1 = createEmptyBreakdown();
     let ktMT2 = createEmptyBreakdown();
