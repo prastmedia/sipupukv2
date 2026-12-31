@@ -373,6 +373,8 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          build-args: |
+            VITE_APP_VERSION=${{ github.run_number }}.${{ github.run_attempt }}+${{ github.sha }}
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
