@@ -755,3 +755,51 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
   .sipupuk-user-permission-table td:last-child { width: 68px; }
   .sipupuk-user-edit-footer { margin: .25rem -.8rem -.8rem; padding: .75rem .8rem; }
 }
+
+
+/* Compact, consistent submodule tabs across SIPUPUKv2. */
+.sipupuk-subtabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--sipupuk-line, #e3eaf2);
+  border-radius: 12px;
+  background: #f5f8fc;
+}
+.sipupuk-subtabs > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 6px 10px !important;
+  border: 1px solid transparent;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.sipupuk-subtabs > button > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sipupuk-subtabs > button svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.sipupuk-subtabs > button > span:last-child:not(:first-of-type) {
+  flex: 0 0 auto;
+  font-size: 9px !important;
+  line-height: 1.2;
+}
+@media (max-width: 700px) {
+  .sipupuk-subtabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .sipupuk-subtabs > button { flex: 0 0 auto; }
+}
