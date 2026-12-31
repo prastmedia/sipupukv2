@@ -84,4 +84,12 @@ test('district reference master keeps kiosk and Poktan codes scoped to their Kec
   assert.equal(lookupPoktanNameByCode('1136125', records, { kabupaten: 'Klaten', kecamatan: 'Bayat' }), 'AGUNG REJEKI');
   assert.equal(lookupPoktanNameByCode('1136125', records, { kabupaten: 'Klaten', kecamatan: 'Wedi' }), 'TANI MAKMUR');
   assert.equal(lookupKiosMaster(records, { kabupaten: 'Klaten', kecamatan: 'Bayat', kodeKios: 'RT000019456' })?.namaKios, 'JEMBATAN WIRA');
+  const sameNameDifferentVillages = [
+    { ktp: '333', kabupaten: 'Klaten', kecamatan: 'Bayat', namaKios: 'KIOS A', kodeKios: 'K-1', namaPoktan: 'TANI MAKMUR', kodePoktan: 'P-1', kodeDesa: '3301010001' },
+    { ktp: '444', kabupaten: 'Klaten', kecamatan: 'Bayat', namaKios: 'KIOS B', kodeKios: 'K-2', namaPoktan: 'TANI MAKMUR', kodePoktan: 'P-2', kodeDesa: '3301010002' },
+  ] as PetaniRecord[];
+  const bayatMaster = buildKecamatanReferenceMaster(sameNameDifferentVillages).find(x => x.kecamatan === 'Bayat');
+  assert.equal(bayatMaster?.poktan.length, 2);
+  assert.equal(lookupPoktanNameByCode('P-1', sameNameDifferentVillages, { kabupaten: 'Klaten', kecamatan: 'Bayat', kodeDesa: '3301010001' }), 'TANI MAKMUR');
+  assert.equal(lookupPoktanNameByCode('P-2', sameNameDifferentVillages, { kabupaten: 'Klaten', kecamatan: 'Bayat', kodeDesa: '3301010002' }), 'TANI MAKMUR');
 });
