@@ -237,7 +237,7 @@ export function getPoktanTransactionBreakdowns(
     for (const mt of ['MT1', 'MT2', 'MT3'] as const) {
       const quota = getQuota(candidate, mt);
       for (const key of fertilizerKeys) {
-        remaining.set(`${candidate.namaPoktan}::${candidate.kodeDesa}::${mt}::${key}`, Math.max(0, Number(quota[key]) || 0));
+        remaining.set(`${candidate.namaPoktan}::${candidate.kodeDesa}::${normalizePoktanCode(candidate.kodePoktan)}::${mt}::${key}`, Math.max(0, Number(quota[key]) || 0));
       }
     }
   }
@@ -262,7 +262,7 @@ export function getPoktanTransactionBreakdowns(
         ? normalizePoktanCode((tx as TransaksiIpubers).poktan)
         : '';
       let eligible = row.poktanDetails.map((candidate) => {
-        const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${mt}::${fertilizer}`;
+        const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${normalizePoktanCode(candidate.kodePoktan)}::${mt}::${fertilizer}`;
         const codeMatches = source === 'kt' ||
           (!!transactionPoktanCode && normalizePoktanCode(candidate.kodePoktan) === transactionPoktanCode);
         return { candidate, key, capacity: codeMatches ? (remaining.get(key) || 0) : 0 };
@@ -1137,6 +1137,7 @@ export function computeKecamatanMonitoringData(
           if (!pDetail) {
             pDetail = {
               namaPoktan: primaryPoktan,
+              kodePoktan: refErdkkRecord?.kodePoktan || '',
               kodeDesa: primaryKodeDesa,
               namaDesa: primaryNamaDesa,
               desa: desaLabel,
