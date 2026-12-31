@@ -217,10 +217,10 @@ export function getPoktanTransactionBreakdowns(
   selectedBulan = '',
   selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
 ): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
-  // Kartu Tani has no Poktan identifier: distribute it across this farmer's
-  // e-RDKK Poktan details using remaining quota. i-Pubers carries a Poktan code:
-  // restrict that transaction to e-RDKK details with the exact same code.
-  // Both sources share quota and can never exceed each Poktan's MT allocation.
+  // Neither transaction source provides a reliable Poktan identity:
+  // Kartu Tani has no Poktan column and i-Pubers' POKTAN field is a code
+  // that must be ignored. Distribute both sources across this farmer's
+  // e-RDKK Poktan details using remaining per-fertilizer/MT quota.
   const months = row.monthlyBreakdowns.filter((month) =>
     selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
   );
@@ -256,16 +256,11 @@ export function getPoktanTransactionBreakdowns(
       let amountLeft = Math.max(0, Number(tx[fertilizer]) || 0);
       if (amountLeft <= EPSILON) continue;
 
-      // Proportionally distribute across eligible Poktans using their remaining
-      // e-RDKK quota for this fertilizer and planting season.
-      const transactionPoktanCode = source === 'ip'
-        ? normalizePoktanCode((tx as TransaksiIpubers).poktan)
-        : '';
+      // Proportionally distribute both transaction sources across all eligible
+      // e-RDKK Poktans. Never use i-Pubers POKTAN code as a Poktan name or key.
       let eligible = row.poktanDetails.map((candidate) => {
         const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${normalizePoktanCode(candidate.kodePoktan)}::${mt}::${fertilizer}`;
-        const codeMatches = source === 'kt' ||
-          (!!transactionPoktanCode && normalizePoktanCode(candidate.kodePoktan) === transactionPoktanCode);
-        return { candidate, key, capacity: codeMatches ? (remaining.get(key) || 0) : 0 };
+        return { candidate, key, capacity: remaining.get(key) || 0 };
       }).filter((item) => item.capacity > EPSILON);
 
       while (amountLeft > EPSILON && eligible.length > 0) {
@@ -292,8 +287,8 @@ export function getPoktanTransactionBreakdowns(
   };
 
   for (const month of months) {
-    // Reserve quota for i-Pubers first because its Poktan code is authoritative.
-    // Kartu Tani is then distributed across the remaining eligible e-RDKK quotas.
+    // Process both sources against the same remaining quota. i-Pubers' POKTAN
+    // code is intentionally ignored, just like all transaction Poktan fields.
     for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam, 'ip');
     for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam, 'kt');
   }
