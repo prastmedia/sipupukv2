@@ -10,6 +10,7 @@ import {
 } from './kiosCoverage';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani } from '../types/transaksi';
+import { getKiosIdentityKey, isSameKios } from './kiosUtils';
 
 const farmer = (overrides: Partial<PetaniRecord> = {}): PetaniRecord => ({
   id: 'farmer-1', kabupaten: 'Kabupaten Contoh', kecamatan: 'Kecamatan A',
@@ -192,4 +193,15 @@ test('new farmer is removed from special group after NIK appears in e-RDKK', () 
     farmer({ ktp: '3301010101019999', namaPetani: 'Petani Baru Terdaftar' }),
   ]);
   assert.equal(registered.newFarmers.length, 0);
+});
+
+test('kiosk matching ignores kiosk codes and requires matching descriptive names', () => {
+  assert.equal(isSameKios('RT0000011111', 'Kios Makmur', 'RT0000099999', 'Kios Makmur'), true);
+  assert.equal(isSameKios('RT0000011111', 'Kios Makmur', 'RT0000011111', 'Kios Sejahtera'), false);
+  assert.equal(isSameKios('RT0000011111', '', 'RT0000011111', ''), false);
+  assert.equal(getKiosIdentityKey('RT0000011111', ''), 'DEFAULT_KIOS');
+  assert.equal(
+    getKiosIdentityKey('RT0000011111', 'Kios Makmur'),
+    getKiosIdentityKey('RT0000099999', 'Kios Makmur'),
+  );
 });
