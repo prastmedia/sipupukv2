@@ -340,7 +340,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
       const r = monitoringData[i];
       const { alok, kt, ip, tebus, sisa } = getActiveRowMetrics(r);
 
-      if (r.poktanDetails && r.poktanDetails.length > 1) {
+      if (r.poktanDetails && r.poktanDetails.length > 0) {
         for (const pd of r.poktanDetails) {
           const p = pd.namaPoktan.trim();
           if (!p || p === '-') continue;
