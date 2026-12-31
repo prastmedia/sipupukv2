@@ -4,7 +4,7 @@ import { WilayahSummary } from './analytics';
 import { resolveKiosName } from './kiosUtils';
 import { RegisteredDesa } from './desaUtils';
 import { readExcelRowsInWorker } from './xlsxWorker';
-import { findNamaPoktanColumnIndex } from './erdkkHeaderUtils';
+import { findNamaPoktanColumnIndex, findKodePoktanColumnIndex } from './erdkkHeaderUtils';
 import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 // Standard 34-column header format of e-RDKK as specified:
@@ -559,6 +559,7 @@ export async function parseExcelOrCsvFile(
   let idxNamaKios = -1;
   let idxGapoktan = -1;
   let idxNamaPoktan = -1;
+  let idxKodePoktan = -1;
   let idxNamaPetani = -1;
   let idxKtp = -1;
   let idxTempatLahir = -1;
@@ -676,6 +677,7 @@ export async function parseExcelOrCsvFile(
 
     idxGapoktan = findSmart(['gapoktan', 'gabungan kelompok tani'], ['gapoktan']);
     idxNamaPoktan = findNamaPoktanColumnIndex(rawHeaders);
+    idxKodePoktan = findKodePoktanColumnIndex(rawHeaders);
     idxNamaPetani = findSmart(['nama petani', 'nama lengkap', 'petani'], ['nama petani']);
     idxKtp = findSmart(['ktp', 'nik', 'no ktp', 'noktp', 'no. ktp', 'nomor ktp'], ['ktp', 'nik']);
     idxTempatLahir = findSmart(['tempat lahir', 'tmp lahir', 'tmpt lahir'], ['tempat lahir']);
@@ -769,6 +771,7 @@ export async function parseExcelOrCsvFile(
         namaKios,
         gapoktan: val(idxGapoktan),
         namaPoktan: val(idxNamaPoktan, 'Poktan Umum'),
+        kodePoktan: val(idxKodePoktan),
         namaPetani: namaVal,
         ktp: ktpVal,
         tempatLahir: val(idxTempatLahir),
