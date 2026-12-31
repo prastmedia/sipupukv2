@@ -216,57 +216,75 @@ export function getPoktanTransactionBreakdowns(
   selectedBulan = '',
   selectedMT: 'all' | 'MT1' | 'MT2' | 'MT3' = 'all'
 ): { kt: FertilizerBreakdown; ip: FertilizerBreakdown } {
-  const normalizeDimension = (value?: string) =>
-    (value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\s+/g, ' ');
-  const targetPoktan = normalizeDimension(detail.namaPoktan);
-  const targetDesa = normalizeDimension(detail.kodeDesa);
-  const matchingDetailCount = (txPoktan?: string, txKodeDesa?: string, txDesa?: string) => {
-    const poktan = normalizeDimension(txPoktan);
-    const desa = normalizeDimension(txKodeDesa || txDesa);
-    return row.poktanDetails.filter((candidate) => {
-      const candidatePoktan = normalizeDimension(candidate.namaPoktan);
-      const candidateDesaCode = normalizeDimension(candidate.kodeDesa);
-      const candidateDesaName = normalizeDimension(candidate.namaDesa);
-      if (poktan && candidatePoktan !== poktan) return false;
-      if (desa && candidateDesaCode !== desa && candidateDesaName !== desa) return false;
-      return true;
-    }).length;
-  };
-  const matchesDetail = (txPoktan?: string, txKodeDesa?: string, txDesa?: string) => {
-    const poktan = normalizeDimension(txPoktan);
-    const desa = normalizeDimension(txKodeDesa || txDesa);
-    if (!poktan && !desa) return row.poktanDetails.length === 1;
-    if (matchingDetailCount(txPoktan, txKodeDesa, txDesa) !== 1) return false;
-    const targetDesaName = normalizeDimension(detail.namaDesa);
-    return (!poktan || poktan === targetPoktan) && (!desa || desa === targetDesa || desa === targetDesaName);
-  };
-  const kt = createEmptyBreakdown();
-  const ip = createEmptyBreakdown();
+  // Transaction files do not provide a reliable Poktan name. Allocate each
+  // fertilizer across this farmer's e-RDKK Poktan details, sharing the quota
+  // between Kartu Tani and i-Pubers and never exceeding each Poktan's MT quota.
   const months = row.monthlyBreakdowns.filter((month) =>
     selectedBulan ? month.bulan === selectedBulan : selectedMT === 'all' || month.musimTanam === selectedMT
   );
-  const add = (target: FertilizerBreakdown, tx: TransaksiKartuTani | TransaksiIpubers) => {
-    target.urea += Number(tx.urea) || 0;
-    target.npk += Number(tx.npk) || 0;
-    target.za += Number(tx.za) || 0;
-    target.sp36 += Number(tx.sp36) || 0;
-    target.organik += Number(tx.organik) || 0;
-    target.organikCair += Number(tx.organikCair) || 0;
-    target.npkFormula += Number(tx.npkFormula) || 0;
+  const fertilizerKeys: Array<keyof FertilizerBreakdown> = [
+    'urea', 'npk', 'za', 'sp36', 'organik', 'organikCair', 'npkFormula',
+  ];
+  const getQuota = (candidate: PoktanDetailBreakdown, mt: 'MT1' | 'MT2' | 'MT3') => {
+    const allocation = mt === 'MT1' ? candidate.alokasiMT1 : mt === 'MT2' ? candidate.alokasiMT2 : candidate.alokasiMT3;
+    return allocation;
   };
+  const remaining = new Map<string, number>();
+  for (const candidate of row.poktanDetails) {
+    for (const mt of ['MT1', 'MT2', 'MT3'] as const) {
+      const quota = getQuota(candidate, mt);
+      for (const key of fertilizerKeys) {
+        remaining.set(`${candidate.namaPoktan}::${candidate.kodeDesa}::${mt}::${key}`, Math.max(0, Number(quota[key]) || 0));
+      }
+    }
+  }
+
+  const kt = createEmptyBreakdown();
+  const ip = createEmptyBreakdown();
+  const targetKey = `${detail.namaPoktan}::${detail.kodeDesa}`;
+  const addAllocated = (target: FertilizerBreakdown, tx: TransaksiKartuTani | TransaksiIpubers, mt: 'MT1' | 'MT2' | 'MT3') => {
+    for (const fertilizer of fertilizerKeys) {
+      let amountLeft = Math.max(0, Number(tx[fertilizer]) || 0);
+      if (amountLeft <= EPSILON) continue;
+
+      // Proportionally distribute across eligible Poktans using their remaining
+      // e-RDKK quota for this fertilizer and planting season.
+      let eligible = row.poktanDetails.map((candidate) => {
+        const key = `${candidate.namaPoktan}::${candidate.kodeDesa}::${mt}::${fertilizer}`;
+        return { candidate, key, capacity: remaining.get(key) || 0 };
+      }).filter((item) => item.capacity > EPSILON);
+
+      while (amountLeft > EPSILON && eligible.length > 0) {
+        const totalCapacity = eligible.reduce((sum, item) => sum + item.capacity, 0);
+        if (totalCapacity <= EPSILON) break;
+        const amountThisPass = Math.min(amountLeft, totalCapacity);
+        let allocatedThisPass = 0;
+        for (const item of eligible) {
+          const share = Math.min(item.capacity, amountThisPass * (item.capacity / totalCapacity));
+          if (share <= EPSILON) continue;
+          if (`${item.candidate.namaPoktan}::${item.candidate.kodeDesa}` === targetKey) {
+            target[fertilizer] += share;
+          }
+          const nextCapacity = Math.max(0, item.capacity - share);
+          remaining.set(item.key, nextCapacity);
+          allocatedThisPass += share;
+        }
+        amountLeft = Math.max(0, amountLeft - allocatedThisPass);
+        eligible = eligible.map((item) => ({ ...item, capacity: remaining.get(item.key) || 0 }))
+          .filter((item) => item.capacity > EPSILON);
+        if (allocatedThisPass <= EPSILON) break;
+      }
+    }
+  };
+
   for (const month of months) {
-    for (const tx of month.ktTransactions) {
-      if (matchesDetail(tx.poktan, tx.kodeDesa, tx.desa)) add(kt, tx);
-    }
-    for (const tx of month.ipTransactions) {
-      if (matchesDetail(tx.poktan, tx.kodeDesa, tx.desa)) add(ip, tx);
-    }
+    for (const tx of month.ktTransactions) addAllocated(kt, tx, month.musimTanam);
+    for (const tx of month.ipTransactions) addAllocated(ip, tx, month.musimTanam);
   }
   finalizeBreakdownTotal(kt);
   finalizeBreakdownTotal(ip);
   return { kt, ip };
 }
-
 export function createEmptyBreakdown(): FertilizerBreakdown {
   return {
     urea: 0,
