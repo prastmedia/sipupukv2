@@ -607,7 +607,7 @@ export const parseExcelTransaksiKartuTani = async (
   );
   const idxPoktan = findIdx(
     ['nama poktan', 'poktan', 'kelompok tani', 'nama kelompok tani'],
-    ['gapoktan']
+    ['gapoktan', 'kode', 'id ', 'nomor', 'no.']
   );
   const idxKodeDesa = findIdx(['kode desa', 'kode_desa', 'id desa']);
   const idxDesa = findIdx(['nama desa', 'desa', 'kelurahan', 'nama kelurahan'], ['kode', 'id']);
@@ -884,7 +884,7 @@ export const parseExcelTransaksiIpubers = async (
       'nama kelompok tani (poktan)',
       'nama kelompok tani',
     ],
-    ['gapoktan']
+    ['gapoktan', 'kode', 'id ', 'nomor', 'no.']
   );
   const idxKodeDesa = findIdx(['kode desa', 'kode_desa', 'id desa']);
   const idxDesa = findIdx(['nama desa', 'desa', 'kelurahan', 'nama kelurahan'], ['kode', 'id']);
