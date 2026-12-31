@@ -4,7 +4,7 @@ import { WilayahSummary } from './analytics';
 import { resolveKiosName } from './kiosUtils';
 import { RegisteredDesa } from './desaUtils';
 import { readExcelRowsInWorker } from './xlsxWorker';
-import { findNamaPoktanColumnIndex, findKodePoktanColumnIndex } from './erdkkHeaderUtils';
+import { findNamaPoktanColumnIndex, findKodePoktanColumnIndex, isValidNamaPoktan } from './erdkkHeaderUtils';
 import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 // Standard 34-column header format of e-RDKK as specified:
@@ -761,6 +761,8 @@ export async function parseExcelOrCsvFile(
         kiosCache.set(kiosKey, namaKios);
       }
 
+      const rawNamaPoktan = val(idxNamaPoktan);
+      const rawKodePoktan = val(idxKodePoktan);
       parsedRecords.push({
         id: `imp-${baseTs}-${i}`,
         kabupaten: val(idxKabupaten, defaultKabupaten).trim() || defaultKabupaten,
@@ -770,8 +772,8 @@ export async function parseExcelOrCsvFile(
         kodeKios,
         namaKios,
         gapoktan: val(idxGapoktan),
-        namaPoktan: val(idxNamaPoktan, 'Poktan Umum'),
-        kodePoktan: val(idxKodePoktan),
+        namaPoktan: isValidNamaPoktan(rawNamaPoktan) ? rawNamaPoktan : '',
+        kodePoktan: rawKodePoktan,
         namaPetani: namaVal,
         ktp: ktpVal,
         tempatLahir: val(idxTempatLahir),
@@ -816,6 +818,22 @@ export async function parseExcelOrCsvFile(
     if (end < rawData.length) {
       await new Promise((r) => setTimeout(r, 0));
     }
+  }
+
+  // Some source exports repeat a Poktan ID in the name field on individual
+  // rows. Recover the official name from another row with the same ID, when
+  // available; never display a numeric ID as a Poktan name.
+  const namaPoktanByKode = new Map<string, string>();
+  for (const record of parsedRecords) {
+    const kode = (record.kodePoktan || '').trim().toLocaleUpperCase('id-ID');
+    if (kode && isValidNamaPoktan(record.namaPoktan)) {
+      namaPoktanByKode.set(kode, record.namaPoktan.trim());
+    }
+  }
+  for (const record of parsedRecords) {
+    if (isValidNamaPoktan(record.namaPoktan)) continue;
+    const kode = (record.kodePoktan || '').trim().toLocaleUpperCase('id-ID');
+    record.namaPoktan = (kode && namaPoktanByKode.get(kode)) || '';
   }
 
   return parsedRecords;
