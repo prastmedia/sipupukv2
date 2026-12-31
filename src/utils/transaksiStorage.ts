@@ -870,15 +870,9 @@ export const parseExcelTransaksiIpubers = async (
     ],
     ['kode', 'id ']
   );
-  const idxPoktan = findIdx(
-    [
-      'poktan',
-      'nama poktan',
-      'kelompok tani',
-      'nama kelompok tani (poktan)',
-      'nama kelompok tani',
-    ],
-    ['gapoktan', 'kode', 'id ', 'nomor', 'no.']
+  // The i-Pubers "Poktan" field is a Poktan ID/code, not a display name.
+  const idxPoktan = rawHeaders.findIndex((header) =>
+    ['poktan', 'kode poktan', 'id poktan', 'kode kelompok tani', 'id kelompok tani'].includes(header)
   );
   const idxKodeDesa = findIdx(['kode desa', 'kode_desa', 'id desa']);
   const idxDesa = findIdx(['nama desa', 'desa', 'kelurahan', 'nama kelurahan'], ['kode', 'id']);
@@ -987,9 +981,12 @@ export const parseExcelTransaksiIpubers = async (
         idxKodeDesa !== -1 && row[idxKodeDesa] !== undefined ? String(row[idxKodeDesa]).trim() : '';
       const rawDesa =
         idxDesa !== -1 && row[idxDesa] !== undefined ? String(row[idxDesa]).trim() : '';
-      // Poktan name/code columns in transaction sources are not authoritative.
-      // Resolve Poktan distribution later from NIK + Kecamatan + Nama Kios and e-RDKK.
-      const rawPoktan = '';
+      // i-Pubers Poktan column carries the e-RDKK Poktan ID/code.
+      // Preserve it for exact code-based attribution during Poktan reconciliation.
+      const rawPoktan =
+        idxPoktan !== -1 && row[idxPoktan] !== undefined
+          ? String(row[idxPoktan]).trim()
+          : '';
 
       // Transaction identity is NIK + district + kiosk. Transaction Poktan is
       // only a selector among e-RDKK rows and is never accepted as the source value.
@@ -1034,7 +1031,7 @@ export const parseExcelTransaksiIpubers = async (
 
       const effectiveDesa = '';
       const effectiveKodeDesa = '';
-      const resolvedPoktan = 'Tanpa Poktan';
+      const resolvedPoktan = rawPoktan;
 
       results.push({
         id: `tip-${baseTs}-${i}`,
