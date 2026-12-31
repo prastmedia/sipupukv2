@@ -775,7 +775,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
           </div>
 
           {/* Submenu Pills */}
-          <div className="flex items-center bg-slate-50 p-1 rounded-xl border border-slate-200 shrink-0">
+          <div className="sipupuk-subtabs shrink-0">
             <button
               onClick={() => {
                 onSubTabChange('kartu_tani');
@@ -788,7 +788,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>1. Kartu Tani</span>
+              <span>Kartu Tani</span>
               <span className="ml-1 px-1.5 py-0.2 rounded bg-black/40 text-[10px] font-mono">
                 {kartuTaniRecords.length}
               </span>
@@ -799,14 +799,14 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                 onSubTabChange('ipubers');
                 setCurrentPage(1);
               }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                 activeSubTab === 'ipubers'
                   ? 'bg-sky-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white'
               }`}
             >
               <Smartphone className="w-4 h-4" />
-              <span>2. Transaksi Ipubers</span>
+              <span>i-Pubers</span>
               <span className="ml-1 px-1.5 py-0.5 rounded-md bg-black/30 text-[10px] font-mono">
                 {ipubersRecords.length}
               </span>
