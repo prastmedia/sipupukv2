@@ -95,19 +95,11 @@ export function resolveKiosName(kodeKios?: string, namaKios?: string): string {
  * `NAME:<normalized_nama_pengecer>`
  * (Kode kios di kartu tani diabaikan agar tidak memecah transaksi yang nama kiosnya sama).
  */
-export function getKiosIdentityKey(kodeKios?: string, namaKios?: string): string {
-  const rawNameKey = cleanKiosNameKey(namaKios);
-  const codeKey = cleanKiosCode(kodeKios);
-  const resolvedName = rawNameKey ? namaKios! : resolveKiosName(codeKey, namaKios);
-  const nameKey = rawNameKey || cleanKiosNameKey(resolvedName);
-
-  if (nameKey) {
-    return `NAME:${nameKey}`;
-  }
-  if (codeKey) {
-    return `CODE:${codeKey}`;
-  }
-  return 'DEFAULT_KIOS';
+export function getKiosIdentityKey(_kodeKios?: string, namaKios?: string): string {
+  // Kode kios is display metadata only and must never create a calculation
+  // identity. Rows without a descriptive kiosk name remain unassigned here.
+  const nameKey = cleanKiosNameKey(namaKios);
+  return nameKey ? `NAME:${nameKey}` : 'DEFAULT_KIOS';
 }
 
 /**
@@ -121,20 +113,9 @@ export function isSameKios(
   kodeB?: string,
   namaB?: string
 ): boolean {
-  const nameKeyA = cleanKiosNameKey(namaA) || cleanKiosNameKey(resolveKiosName(cleanKiosCode(kodeA), namaA));
-  const nameKeyB = cleanKiosNameKey(namaB) || cleanKiosNameKey(resolveKiosName(cleanKiosCode(kodeB), namaB));
-
-  // Acuan utama: Nama Pengecer / Kios secara lengkap
-  if (nameKeyA && nameKeyB) {
-    return nameKeyA === nameKeyB;
-  }
-
-  // Fallback jika salah satu sisi tidak memiliki nama kios
-  const codeA = cleanKiosCode(kodeA);
-  const codeB = cleanKiosCode(kodeB);
-  if (codeA && codeB) {
-    return codeA === codeB;
-  }
-
-  return false;
+  // Kode kios is deliberately ignored: only descriptive kiosk names may
+  // match transaction and e-RDKK records for monitoring calculations.
+  const nameKeyA = cleanKiosNameKey(namaA);
+  const nameKeyB = cleanKiosNameKey(namaB);
+  return Boolean(nameKeyA && nameKeyB && nameKeyA === nameKeyB);
 }
