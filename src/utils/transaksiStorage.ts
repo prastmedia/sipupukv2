@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { resolveKiosName, getKiosIdentityKey, cleanKiosCode, isSameKios } from './kiosUtils';
-import { resolvePoktanName } from './poktanUtils';
+import { resolvePoktanName, getResolvedNamaDesa } from './poktanUtils';
 import {
   setDatabaseClearedFlag,
   isSameKabupaten,
@@ -729,7 +729,7 @@ export const parseExcelTransaksiKartuTani = async (
       });
       const exactContextMatches = districtKiosMatches.filter((mr) =>
         (!rawKodeDesa || sameMasterValue(rawKodeDesa, mr.kodeDesa)) &&
-        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, mr.namaDesa))
+        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, getResolvedNamaDesa(mr.kodeDesa, mr.kabupaten, mr.kecamatan)))
       );
       const contextCandidates = exactContextMatches.length ? exactContextMatches : districtKiosMatches;
       const poktanMatches = rawPoktan
@@ -756,7 +756,11 @@ export const parseExcelTransaksiKartuTani = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const effectiveDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawDesa || '';
+      const effectiveDesa = matchedMaster
+        ? getResolvedNamaDesa(matchedMaster.kodeDesa, matchedMaster.kabupaten, matchedMaster.kecamatan)
+        : wilayahMaster
+          ? getResolvedNamaDesa(wilayahMaster.kodeDesa, wilayahMaster.kabupaten, wilayahMaster.kecamatan)
+          : rawDesa || '';
       const effectiveKodeDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawKodeDesa || '';
       const resolvedPoktan = matchedMaster?.namaPoktan || 'Tanpa Poktan';
 
@@ -1005,7 +1009,7 @@ export const parseExcelTransaksiIpubers = async (
       });
       const exactContextMatches = districtKiosMatches.filter((mr) =>
         (!rawKodeDesa || sameMasterValue(rawKodeDesa, mr.kodeDesa)) &&
-        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, mr.namaDesa))
+        (!rawDesa || sameMasterValue(rawDesa, mr.kodeDesa) || sameMasterValue(rawDesa, getResolvedNamaDesa(mr.kodeDesa, mr.kabupaten, mr.kecamatan)))
       );
       const contextCandidates = exactContextMatches.length ? exactContextMatches : districtKiosMatches;
       const poktanMatches = rawPoktan
@@ -1031,7 +1035,11 @@ export const parseExcelTransaksiIpubers = async (
         kiosCache.set(kiosKey, namaKios);
       }
 
-      const effectiveDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawDesa || '';
+      const effectiveDesa = matchedMaster
+        ? getResolvedNamaDesa(matchedMaster.kodeDesa, matchedMaster.kabupaten, matchedMaster.kecamatan)
+        : wilayahMaster
+          ? getResolvedNamaDesa(wilayahMaster.kodeDesa, wilayahMaster.kabupaten, wilayahMaster.kecamatan)
+          : rawDesa || '';
       const effectiveKodeDesa = matchedMaster?.kodeDesa || wilayahMaster?.kodeDesa || rawKodeDesa || '';
       const resolvedPoktan = matchedMaster?.namaPoktan || 'Tanpa Poktan';
 
