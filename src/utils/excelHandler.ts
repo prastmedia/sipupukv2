@@ -680,9 +680,15 @@ export async function parseExcelOrCsvFile(
         !h.includes('gapoktan')
     );
     if (idxNamaPoktan === -1) {
-      idxNamaPoktan = rawHeaders.findIndex(
-        (h) => (h.includes('poktan') || h.includes('kelompok tani')) && !h.includes('gapoktan')
-      );
+      // Only accept a human-readable Poktan name column. A source file may
+      // also contain Kode Poktan / ID Poktan; those numeric identifiers must
+      // never be imported as the group's display name.
+      idxNamaPoktan = rawHeaders.findIndex((h) => {
+        const isPoktanHeader = h.includes('poktan') || h.includes('kelompok tani');
+        const isGapoktan = h.includes('gapoktan');
+        const isIdentifier = h.includes('kode') || h.includes('id poktan') || h.includes('no poktan') || h.includes('nomor poktan');
+        return isPoktanHeader && !isGapoktan && !isIdentifier;
+      });
     }
 
     idxNamaPetani = findSmart(['nama petani', 'nama lengkap', 'petani'], ['nama petani']);
