@@ -22,6 +22,114 @@ export interface PoktanMasterEntry {
   totalAlokasi: number;
 }
 
+
+export interface KecamatanReferenceMaster {
+  kabupaten: string;
+  kecamatan: string;
+  kios: Array<{ namaKios: string; kodeKios: string }>;
+  poktan: Array<{ namaPoktan: string; kodePoktan: string; namaDesa: string; kodeDesa: string; namaKios: string; kodeKios: string }>;
+}
+
+const normalizeReferenceValue = (value?: string): string =>
+  String(value || '').normalize('NFKC').trim().toLocaleUpperCase('id-ID').replace(/\\s+/g, ' ');
+
+const kecamatanMasterCache = new WeakMap<PetaniRecord[], KecamatanReferenceMaster[]>();
+
+/**
+ * Builds a district-scoped reference master from the e-RDKK pivot rows.
+ * It deliberately keeps identical codes in different districts separate.
+ */
+export const buildKecamatanReferenceMaster = (records: PetaniRecord[]): KecamatanReferenceMaster[] => {
+  const cached = kecamatanMasterCache.get(records);
+  if (cached) return cached;
+
+  const grouped = new Map<string, KecamatanReferenceMaster>();
+  for (const record of records) {
+    const kabupaten = String(record.kabupaten || '').trim();
+    const kecamatan = String(record.kecamatan || '').trim();
+    if (!kecamatan) continue;
+    const key = `${normalizeReferenceValue(kabupaten)}::${normalizeReferenceValue(kecamatan)}`;
+    let master = grouped.get(key);
+    if (!master) {
+      master = { kabupaten, kecamatan, kios: [], poktan: [] };
+      grouped.set(key, master);
+    }
+
+    const namaKios = String(record.namaKios || '').trim();
+    const kodeKios = String(record.kodeKios || '').trim();
+    if (namaKios || kodeKios) {
+      if (!master.kios.some(x =>
+        normalizeReferenceValue(x.namaKios) === normalizeReferenceValue(namaKios) &&
+        normalizeReferenceValue(x.kodeKios) === normalizeReferenceValue(kodeKios)
+      )) master.kios.push({ namaKios, kodeKios });
+    }
+
+    const namaPoktan = String(record.namaPoktan || '').trim();
+    const kodePoktan = String(record.kodePoktan || '').trim();
+    if (isValidNamaPoktan(namaPoktan) || kodePoktan) {
+      const entry = {
+        namaPoktan: isValidNamaPoktan(namaPoktan) ? namaPoktan : '',
+        kodePoktan, namaDesa: getResolvedNamaDesa(record.kodeDesa, kabupaten, kecamatan),
+        kodeDesa: String(record.kodeDesa || '').trim(), namaKios, kodeKios,
+      };
+      if (!master.poktan.some(x =>
+        normalizeReferenceValue(x.kodePoktan) === normalizeReferenceValue(entry.kodePoktan) &&
+        normalizeReferenceValue(x.namaPoktan) === normalizeReferenceValue(entry.namaPoktan) &&
+        normalizeReferenceValue(x.kodeDesa) === normalizeReferenceValue(entry.kodeDesa) &&
+        normalizeReferenceValue(x.kodeKios) === normalizeReferenceValue(entry.kodeKios)
+      )) master.poktan.push(entry);
+    }
+  }
+
+  const result = Array.from(grouped.values()).map(master => ({
+    ...master,
+    kios: master.kios.sort((a,b) => a.namaKios.localeCompare(b.namaKios, 'id')),
+    poktan: master.poktan.sort((a,b) => a.namaPoktan.localeCompare(b.namaPoktan, 'id')),
+  }));
+  kecamatanMasterCache.set(records, result);
+  return result;
+};
+
+export const lookupPoktanNameByCode = (
+  kodePoktan: string | undefined,
+  records: PetaniRecord[],
+  context: { kabupaten?: string; kecamatan?: string; kodeDesa?: string; kodeKios?: string }
+): string => {
+  const code = normalizeReferenceValue(kodePoktan);
+  if (!code) return '';
+  const masters = buildKecamatanReferenceMaster(records).filter(master =>
+    (!context.kabupaten || normalizeReferenceValue(master.kabupaten) === normalizeReferenceValue(context.kabupaten)) &&
+    (!context.kecamatan || normalizeReferenceValue(master.kecamatan) === normalizeReferenceValue(context.kecamatan))
+  );
+  const matches = new Set(masters.flatMap(master => master.poktan
+    .filter(entry =>
+      normalizeReferenceValue(entry.kodePoktan) === code &&
+      (!context.kodeDesa || normalizeReferenceValue(entry.kodeDesa) === normalizeReferenceValue(context.kodeDesa)) &&
+      (!context.kodeKios || normalizeReferenceValue(entry.kodeKios) === normalizeReferenceValue(context.kodeKios))
+    )
+    .map(entry => entry.namaPoktan)
+    .filter(isValidNamaPoktan)
+  ));
+  return matches.size === 1 ? Array.from(matches)[0] : '';
+};
+
+export const lookupKiosMaster = (
+  records: PetaniRecord[],
+  context: { kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string }
+): { namaKios: string; kodeKios: string } | undefined => {
+  const matches = buildKecamatanReferenceMaster(records)
+    .filter(master =>
+      (!context.kabupaten || normalizeReferenceValue(master.kabupaten) === normalizeReferenceValue(context.kabupaten)) &&
+      (!context.kecamatan || normalizeReferenceValue(master.kecamatan) === normalizeReferenceValue(context.kecamatan))
+    )
+    .flatMap(master => master.kios)
+    .filter(entry =>
+      (context.kodeKios && normalizeReferenceValue(entry.kodeKios) === normalizeReferenceValue(context.kodeKios)) ||
+      (context.namaKios && normalizeReferenceValue(entry.namaKios) === normalizeReferenceValue(context.namaKios))
+    );
+  return matches.length === 1 ? matches[0] : undefined;
+};
+
 export interface PoktanContext {
   desa?: string;
   kodeDesa?: string;
