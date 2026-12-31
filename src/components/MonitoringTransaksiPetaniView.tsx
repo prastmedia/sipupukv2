@@ -20,7 +20,8 @@ import { PetaniRecord, FarmerAggregated } from '../types/fertilizer';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import { formatKg } from '../utils/analytics';
 import { isSameKios } from '../utils/kiosUtils';
-import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch, isValidNamaPoktan } from '../utils/poktanUtils';
+import { resolvePoktanName, getPoktanCompositeKey, isPoktanNameMatch } from '../utils/poktanUtils';
+import { isValidNamaPoktan } from '../utils/erdkkHeaderUtils';
 import {
   exportMonitoringTransaksiToExcel,
   exportMonitoringPoktanToExcel,
