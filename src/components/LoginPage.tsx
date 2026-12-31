@@ -31,6 +31,8 @@ interface LoginPageProps {
   totalMariaDbRecords?: number;
 }
 
+const APP_BUILD_VERSION = import.meta.env.VITE_APP_VERSION || 'development';
+
 export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   availableKabupatens,
@@ -329,6 +331,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
         </form>
 
+        <div className="mt-4 border-t border-white/15 pt-3 text-center">
+          <p className="text-[10px] font-semibold tracking-wide text-white/80">Versi aplikasi <span className="font-black text-white">{APP_BUILD_VERSION}</span></p>
+          <p className="mt-0.5 text-[9px] text-white/60">Versi build dari branch main</p>
+        </div>
       </section>
 
       <aside className="sipupuk-login-description w-full max-w-xl text-left text-black sm:text-right">
