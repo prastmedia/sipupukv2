@@ -4,6 +4,7 @@ import { WilayahSummary } from './analytics';
 import { resolveKiosName } from './kiosUtils';
 import { RegisteredDesa } from './desaUtils';
 import { readExcelRowsInWorker } from './xlsxWorker';
+import { findNamaPoktanColumnIndex } from './erdkkHeaderUtils';
 import { buildReportTitleHeader, BRAND_FOOTER_ROW } from './reportMetadata';
 
 // Standard 34-column header format of e-RDKK as specified:
@@ -542,9 +543,13 @@ export async function parseExcelOrCsvFile(
 
   // Check if standard 34-column e-RDKK format (as specified in standard order)
   const isStandard34Columns =
-    rawHeaders.length >= 34 &&
+    rawHeaders.length === 34 &&
     (rawHeaders[0].includes('penyuluh') || rawHeaders[0] === 'nama penyuluh') &&
-    (rawHeaders[1].includes('desa') || rawHeaders[1] === 'kode desa');
+    (rawHeaders[1].includes('desa') || rawHeaders[1] === 'kode desa') &&
+    rawHeaders[4].includes('gapoktan') &&
+    (rawHeaders[5] === 'nama poktan' || rawHeaders[5] === 'nama kelompok tani') &&
+    rawHeaders[6].includes('nama petani') &&
+    (rawHeaders[7] === 'ktp' || rawHeaders[7] === 'nik');
 
   let idxKabupaten = -1;
   let idxKecamatan = -1;
@@ -670,27 +675,7 @@ export async function parseExcelOrCsvFile(
     }
 
     idxGapoktan = findSmart(['gapoktan', 'gabungan kelompok tani'], ['gapoktan']);
-    idxNamaPoktan = rawHeaders.findIndex(
-      (h) =>
-        (h === 'nama poktan' ||
-          h === 'nama poktan atau kelompok tani' ||
-          h === 'nama kelompok tani' ||
-          h === 'kelompok tani' ||
-          h === 'poktan') &&
-        !h.includes('gapoktan')
-    );
-    if (idxNamaPoktan === -1) {
-      // Only accept a human-readable Poktan name column. A source file may
-      // also contain Kode Poktan / ID Poktan; those numeric identifiers must
-      // never be imported as the group's display name.
-      idxNamaPoktan = rawHeaders.findIndex((h) => {
-        const isPoktanHeader = h.includes('poktan') || h.includes('kelompok tani');
-        const isGapoktan = h.includes('gapoktan');
-        const isIdentifier = h.includes('kode') || h.includes('id poktan') || h.includes('no poktan') || h.includes('nomor poktan');
-        return isPoktanHeader && !isGapoktan && !isIdentifier;
-      });
-    }
-
+    idxNamaPoktan = findNamaPoktanColumnIndex(rawHeaders);
     idxNamaPetani = findSmart(['nama petani', 'nama lengkap', 'petani'], ['nama petani']);
     idxKtp = findSmart(['ktp', 'nik', 'no ktp', 'noktp', 'no. ktp', 'nomor ktp'], ['ktp', 'nik']);
     idxTempatLahir = findSmart(['tempat lahir', 'tmp lahir', 'tmpt lahir'], ['tempat lahir']);
