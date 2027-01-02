@@ -42,9 +42,9 @@ export function cleanWilayahKey(str?: string): string {
     .trim()
     .toLowerCase()
     .replace(/^kabupaten\s+/i, '')
-    .replace(/^kab\\.\s+/i, '')
+    .replace(/^kab\.\s+/i, '')
     .replace(/^kecamatan\s+/i, '')
-    .replace(/^kec\\.\s+/i, '')
+    .replace(/^kec\.\s+/i, '')
     .replace(/[^a-z0-9]/g, '');
 }
 
