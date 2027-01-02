@@ -206,6 +206,16 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   },[dashboardRows,fertilizer,search]);
 
   const paginatedMonthlyPivotRows = useMemo(()=>monthlyPivotRows.slice((monthlyPivotPage-1)*monthlyPivotPageSize,monthlyPivotPage*monthlyPivotPageSize),[monthlyPivotRows,monthlyPivotPage]);
+  const monthlyPivotExportRows = useMemo(() => [
+    ['Kabupaten', 'Kode Kecamatan', 'Kecamatan', 'ID Distributor', 'Distributor', 'Jenis Pupuk',
+      ...SK_DINAS_MONTHS.map((m) => MONTH_LABELS[m]),
+      ...['Total SK', 'e-RDKK', 'F6 Estimasi', 'Sisa SK'].map((label) => `${label} (${displayUnit === 'TON' ? 'Ton' : 'Kg'})`)],
+    ...monthlyPivotRows.map((row) => [
+      row.kabupaten, row.kodeKec, row.kecamatan, row.idDistributor, row.distributor, row.jenisPupuk,
+      ...SK_DINAS_MONTHS.map((m) => displayUnit === 'TON' ? row.bulan[m] / 1000 : row.bulan[m]),
+      ...[row.totalSK, row.totalErdkk, row.totalF6, row.totalSisa].map((value) => displayUnit === 'TON' ? value / 1000 : value),
+    ]),
+  ], [monthlyPivotRows, displayUnit]);
   const displayUnitLabel = displayUnit === 'TON' ? 'Ton' : 'Kg';
   const displayAmount = (value:number) => Number(displayUnit === 'TON' ? value / 1000 : value).toLocaleString('id-ID',{maximumFractionDigits:3});
   const exportMonthlyPivotExcel = () => {
@@ -468,7 +478,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
           </div>
         </div>
         <div className="overflow-auto rounded-lg border border-slate-200">
-          <table className="min-w-[1650px] w-full text-xs">
+          <table data-export-title="Monitoring Distributor per Kecamatan" data-export-filter={`Tahun: ${year} | Kabupaten: ${kabupaten || "Semua"} | Kecamatan: ${kecamatan || "Semua"} | Jenis Pupuk: ${fertilizer === "ALL" ? "Semua" : fertilizer} | Pencarian: ${search || "Semua"} | Satuan: ${displayUnitLabel}`} data-export-rows={JSON.stringify(monthlyPivotExportRows)} className="min-w-[1650px] w-full text-xs">
             <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['KABUPATEN','KODE KEC','KECAMATAN','ID DISTRIBUTOR','DISTRIBUTOR','JENIS PUPUK',...SK_DINAS_MONTHS.map(m=>MONTH_LABELS[m].toUpperCase()),'TOTAL SK ('+displayUnitLabel+')','e-RDKK ('+displayUnitLabel+')','F6 EST. ('+displayUnitLabel+')','SISA SK ('+displayUnitLabel+')'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-right first:text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedMonthlyPivotRows.map(row=><tr key={row.key} className="hover:bg-slate-50">
@@ -489,7 +499,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3" data-export-title="Alokasi PPTS per Bulan">
         <div className="flex items-center gap-2"><Store className="h-4 w-4 text-sky-700"/><div><h3 className="font-black text-slate-900">Alokasi PPTS per Bulan</h3><p className="text-xs text-slate-500">Alokasi mengikuti master cakupan PPTS aktif dan bobot e-RDKK. Edit Januari–November; selisih dikompensasikan pada Desember. Jika Desember menjadi minus, perubahan ditolak dan tidak disimpan.</p></div></div>
         <div className="overflow-auto rounded-lg border border-slate-200">
-          <table data-export-title="Alokasi PPTS per Bulan" data-export-rows={JSON.stringify(pptsExportRows)} className="min-w-[1450px] w-full text-xs">
+          <table data-export-title="Alokasi PPTS per Bulan" data-export-filter={`Tahun: ${year} | Kabupaten: ${kabupaten || "Semua"} | Kecamatan: ${kecamatan || "Semua"}`} data-export-rows={JSON.stringify(pptsExportRows)} className="min-w-[1450px] w-full text-xs">
             <thead className="sticky top-0 bg-slate-100 text-slate-700"><tr>{['Nama Kecamatan','Nama PPTS','Kode PPTS','Jenis Pupuk','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember','Total Alokasi'].map(h=><th key={h} className="whitespace-nowrap px-2 py-2 text-right first:text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedKioskPivotRows.map(row=>{ const total=SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0); return <tr key={row.key} className="hover:bg-slate-50">

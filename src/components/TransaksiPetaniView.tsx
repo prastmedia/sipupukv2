@@ -1188,7 +1188,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {/* 1. TABLE TRANSAKSI KARTU TANI */}
         {activeSubTab === 'kartu_tani' && (
           <div className="overflow-x-auto">
-            <table data-export-title="Transaksi Kartu Tani" data-export-rows={JSON.stringify(kartuTaniPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
+            <table data-export-title="Transaksi Kartu Tani" data-export-filter={activeExportFilterText} data-export-rows={JSON.stringify(kartuTaniPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10">
@@ -1391,7 +1391,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
         {/* 2. TABLE TRANSAKSI IPUBERS */}
         {activeSubTab === 'ipubers' && (
           <div className="overflow-x-auto">
-            <table data-export-title="Transaksi i-Pubers" data-export-rows={JSON.stringify(ipubersPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
+            <table data-export-title="Transaksi i-Pubers" data-export-filter={activeExportFilterText} data-export-rows={JSON.stringify(ipubersPdfRows)} className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-slate-100 text-slate-700 uppercase font-black tracking-wider text-[10px] border-b border-slate-300">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10">

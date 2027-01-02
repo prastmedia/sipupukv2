@@ -697,7 +697,7 @@ export const KecamatanDataView: React.FC<KecamatanDataViewProps> = ({
 
           {/* Table Container */}
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table data-export-title={`Data Petani Kecamatan ${activeKecamatan}`} data-export-rows={JSON.stringify(exportRows)} className="w-full text-left text-xs border-collapse">
+            <table data-export-title={`Data Petani Kecamatan ${activeKecamatan}`} data-export-filter={`Kabupaten: ${activeKabupaten || "Semua"} | Kecamatan: ${activeKecamatan || "Semua"} | Desa: ${filterDesa || "Semua"} | Komoditas: ${filterKomoditas || "Semua"} | Poktan: ${filterPoktan || "Semua"} | Pencarian: ${searchTerm || "Semua"}`} data-export-rows={JSON.stringify(exportRows)} className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">No</th>

@@ -160,6 +160,10 @@ function exportTableToPdf(table: HTMLTableElement) {
     || table.caption?.textContent?.trim()
     || 'Laporan SI-PUPUK';
   const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
+  const filterInfo = table.closest<HTMLElement>('[data-export-filter]')?.dataset.exportFilter
+    || table.closest<HTMLElement>('[data-filter-summary]')?.dataset.filterSummary
+    || '';
+  const safeFilterInfo = filterInfo.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\"/g, '&quot;').replace(/'/g, '&#39;');
   const customRows = table.dataset.exportRows;
   let printableTable = clone.outerHTML;
   if (customRows) {
@@ -188,7 +192,7 @@ function exportTableToPdf(table: HTMLTableElement) {
       thead { display: table-header-group; }
       button { display: none !important; }
     </style></head><body><h1>${safeTitle}</h1>
-    <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
+    <p>${safeFilterInfo ? `Filter: ${safeFilterInfo} · ` : ''}Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
     <script>window.onload = () => { window.print(); };</script></body></html>`);
   printWindow.document.close();
 }
