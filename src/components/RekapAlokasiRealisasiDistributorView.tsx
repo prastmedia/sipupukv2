@@ -122,30 +122,19 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
 
   const kioskRows=useMemo(()=>{
     const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
-
-    // Split the district SK monthly total across its e-RDKK PPTS kiosks once per
-    // district / fertilizer / month, not once for each distributor line.
+    // Allocate district SK once per month/product across the district's PPTS kiosks.
     const scopeKeys = new Set(visibleRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk,row.bulan].join('|')));
     for(const scopeKey of scopeKeys){
       const [kab, kec, pupuk, bulan] = scopeKey.split('|');
-      const scopeRows = visibleRows.filter(row =>
-        row.kabupaten===kab && row.kecamatan===kec && row.jenisPupuk===pupuk && row.bulan===bulan
-      );
+      const scopeRows = visibleRows.filter(row => row.kabupaten===kab && row.kecamatan===kec && row.jenisPupuk===pupuk && row.bulan===bulan);
       const districtAllocation = scopeRows.reduce((sum,row)=>sum+row.alokasiSK,0);
-      const districtRecordsForKec = scopedRecords.filter(record =>
-        isSameKabupaten(record.kabupaten,kab) && isSameKecamatan(record.kecamatan,kec)
-      );
+      const districtRecordsForKec = scopedRecords.filter(record => isSameKabupaten(record.kabupaten,kab) && isSameKecamatan(record.kecamatan,kec));
       const distributed = buildMonthlyKioskAllocation({
         districtAllocation,
         records: districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeKios?:string;namaKios?:string}>,
         fertilizer: pupuk as SkFertilizer,
       });
-      // Record the actual distributor share separately. Without a distributor
-      // field on the transaction/e-RDKK row, kiosk allocations are a kecamatan
-      // split and therefore are not fabricated as a per-distributor assignment.
-      const distributorShare = scopeRows.reduce((sum,row)=>sum+row.alokasiSK,0);
-      const groupKioskAllocations = distributorShare > 0 ? distributed : [];
-      groupKioskAllocations.forEach(k=>allRows.push({
+      distributed.forEach(k=>allRows.push({
         distributor: scopeRows.length===1 ? scopeRows[0].distributor : 'Gabungan Distributor',
         idDistributor: scopeRows.length===1 ? scopeRows[0].idDistributor : 'GABUNGAN',
         kecamatan:kec,jenisPupuk:pupuk as SkFertilizer,bulan:bulan as SkMonth,
