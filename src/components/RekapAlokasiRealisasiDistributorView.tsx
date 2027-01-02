@@ -192,7 +192,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     return Array.from(grouped.values()).map(row=>{
       const adjustment=manualMonthAdjustments[row.key] || {}; const adjusted={...row,bulan:{...row.bulan}}; let compensation=0;
       for(const m of SK_DINAS_MONTHS.slice(0,11)){ const delta=Number(adjustment[m]||0); adjusted.bulan[m]=Math.max(0,adjusted.bulan[m]+delta); compensation+=delta; }
-      adjusted.bulan.DES=Math.max(0,adjusted.bulan.DES-compensation); return adjusted;
+      adjusted.bulan.DES=adjusted.bulan.DES-compensation; return adjusted;
     });
   },[kioskRows,manualMonthAdjustments]);
 
@@ -200,7 +200,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     if(monthKey==='DES') return; const nextValue=Number(rawValue); if(!Number.isFinite(nextValue)||nextValue<0) return;
     const currentRow=kioskPivotRows.find(item=>item.key===row.key); if(!currentRow) return;
     const delta=nextValue-currentRow.bulan[monthKey];
-    if(currentRow.bulan.DES-delta < -0.000001){ alert('Alokasi Desember tidak mencukupi untuk mengompensasi perubahan bulan ini.'); return; }
+    // Desember boleh bernilai negatif agar total tahunan tetap sama dengan master meskipun kenaikan bulan lain melampaui alokasi Desember.
     const previous=manualMonthAdjustments[row.key]||{};
     const next={...manualMonthAdjustments,[row.key]:{...previous,[monthKey]:Number(previous[monthKey]||0)+delta}};
     setManualMonthAdjustments(next); try { localStorage.setItem(manualStorageKey,JSON.stringify(next)); } catch { alert('Perubahan belum dapat disimpan pada penyimpanan browser.'); }
@@ -296,7 +296,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
             <tbody className="divide-y divide-slate-100">
               {kioskPivotRows.map(row=>{ const total=SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0); return <tr key={row.key} className="hover:bg-slate-50">
                 <td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-semibold">{row.namaKios}</td><td className="px-2 py-2 font-mono">{row.kodeKios}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td>
-                {SK_DINAS_MONTHS.map(monthKey=><td key={monthKey} className="px-1 py-1 text-right tabular-nums">{monthKey==='DES'?<span className="inline-block min-w-[76px] px-2 py-1 font-bold text-slate-700" title="Nilai Desember menyesuaikan perubahan bulan lain">{number(row.bulan[monthKey])}</span>:<input aria-label={`Alokasi ${MONTH_LABELS[monthKey]} ${row.namaKios} ${row.jenisPupuk}`} type="number" min="0" step="0.001" value={draftMonthInputs[row.key+'|'+monthKey] ?? String(Number(row.bulan[monthKey].toFixed(3)))} onChange={event=>setDraftMonthInputs(previous=>({...previous,[row.key+'|'+monthKey]:event.target.value}))} onBlur={event=>{updatePptsMonth(row,monthKey,event.currentTarget.value);setDraftMonthInputs(previous=>{const next={...previous};delete next[row.key+'|'+monthKey];return next;});}} className="w-[82px] rounded border border-slate-300 bg-white px-1.5 py-1 text-right tabular-nums focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"/>}</td>)}
+                {SK_DINAS_MONTHS.map(monthKey=><td key={monthKey} className="px-1 py-1 text-right tabular-nums">{monthKey==='DES'?<span className="inline-block min-w-[76px] px-2 py-1 font-bold text-slate-700" title="Nilai Desember menyesuaikan perubahan bulan lain dan dapat bernilai negatif">{number(row.bulan[monthKey])}</span>:<input aria-label={`Alokasi ${MONTH_LABELS[monthKey]} ${row.namaKios} ${row.jenisPupuk}`} type="number" min="0" step="0.001" value={draftMonthInputs[row.key+'|'+monthKey] ?? String(Number(row.bulan[monthKey].toFixed(3)))} onChange={event=>setDraftMonthInputs(previous=>({...previous,[row.key+'|'+monthKey]:event.target.value}))} onBlur={event=>{updatePptsMonth(row,monthKey,event.currentTarget.value);setDraftMonthInputs(previous=>{const next={...previous};delete next[row.key+'|'+monthKey];return next;});}} className="w-[82px] rounded border border-slate-300 bg-white px-1.5 py-1 text-right tabular-nums focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"/>}</td>)}
                 <td className="px-2 py-2 text-right font-black tabular-nums">{number(total)}</td></tr>; })}
               {!kioskPivotRows.length&&<tr><td colSpan={17} className="px-4 py-8 text-center text-slate-500">Tidak ada alokasi PPTS untuk filter ini.</td></tr>}
             </tbody>
