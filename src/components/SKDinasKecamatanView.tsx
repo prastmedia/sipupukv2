@@ -51,6 +51,7 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
   const headers = Object.keys(data[0] || {}).map(canonicalHeader);
   const missing = required.filter((header) => !headers.includes(header));
   if (missing.length) throw new Error('Header Excel belum sesuai. Kolom wajib yang belum ditemukan: ' + missing.join(', ') + '. Kolom TOTAL dan KODE KEC bersifat opsional.');
+  const yearFromFile = Number(file.name.match(/20\d{2}/)?.[0]) || new Date().getFullYear();
   const parseNumber = (value: unknown) => {
     if (typeof value === 'number') return value;
     const text = String(value ?? '').trim();
