@@ -1096,7 +1096,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                   showToast('File Transaksi i-Pubers berhasil diekspor!');
                 }
               }}
-              className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+              className="sipupuk-export-control px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
               title="Ekspor ke Excel dengan header resmi"
             >
               <Download className="w-3.5 h-3.5 text-amber-600" />
