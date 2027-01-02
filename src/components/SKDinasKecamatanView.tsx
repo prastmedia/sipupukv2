@@ -217,7 +217,6 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   const persistMonthlyRows = async (nextRows: SkMonthlyDraft[]) => {
     setMonthlyRows(nextRows);
     saveStoredMonthlySkRows(nextRows);
-    window.dispatchEvent(new CustomEvent('sipupuk:sk-dinas-monthly-updated', { detail: nextRows }));
     await saveSingleDatabaseToDB({ skDinas: skDinasList, skDinasMonthly: nextRows });
     incrementPendingMariaDbPush();
   };
