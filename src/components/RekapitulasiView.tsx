@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
+import { RekapAlokasiRealisasiDistributorView } from './RekapAlokasiRealisasiDistributorView';
+import type { KiosCoverageAssignment } from '../utils/kiosCoverage';
 import {
   AlokasiSKDinas,
   getStoredAlokasiSKDinasList,
@@ -56,6 +58,7 @@ interface RekapitulasiViewProps {
   ipubersRecords?: TransaksiIpubers[];
   initialKabupaten?: string;
   initialKecamatan?: string;
+  coverageAssignments?: KiosCoverageAssignment[];
 }
 
 type SubTab =
@@ -74,6 +77,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   ipubersRecords = [],
   initialKabupaten = '',
   initialKecamatan = '',
+  coverageAssignments = [],
 }) => {
   // Normalisasi defensif atas payload impor. File e-RDKK dari sumber berbeda
   // dapat berisi null/string kosong pada kolom opsional; seluruh kalkulasi rekap
@@ -134,10 +138,15 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   useEffect(() => {
     const refresh = (event: Event) => {
       const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
-      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
+      setSkDinasList(Array.isArray(detail) ? getStoredAlokasiSKDinasList() : getStoredAlokasiSKDinasList());
     };
+    const refreshMonthly = () => setSkDinasList(getStoredAlokasiSKDinasList());
     window.addEventListener('sipupuk:sk-dinas-updated', refresh);
-    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+    window.addEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly);
+    return () => {
+      window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+      window.removeEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly);
+    };
   }, []);
 
   const getSkFor = (kabupaten: string, kecamatan: string) =>
@@ -2221,6 +2230,20 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           )}
         </div>
       )}
+      <section className="mt-8 border-t-2 border-sky-200 pt-6">
+        <div className="mb-3">
+          <h2 className="text-lg font-black text-slate-900">Rekapitulasi Alokasi Bulanan & Realisasi F6 Distributor</h2>
+          <p className="mt-1 text-xs text-slate-500">Bagian ini terintegrasi dalam Rekapitulasi Alokasi. Gunakan filter kabupaten dan kecamatan pada bagian ini untuk membatasi rincian bulanan, distributor, realisasi F6, dan pembagian SK ke PPTS.</p>
+        </div>
+        <RekapAlokasiRealisasiDistributorView
+          records={safeRecords}
+          kartuTaniRecords={safeKartuTaniRecords}
+          ipubersRecords={safeIpubersRecords}
+          coverageAssignments={coverageAssignments}
+          initialKabupaten={filterKabupaten}
+          initialKecamatan={filterKecamatan}
+        />
+      </section>
       <ModalAlokasiSKDinas
         isOpen={isSkModalOpen}
         onClose={() => setIsSkModalOpen(false)}
