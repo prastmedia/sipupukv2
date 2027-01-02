@@ -149,19 +149,29 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const getSkFor = (kabupaten: string, kecamatan: string) =>
     findAlokasiSKDinasForKecamatan(skDinasList, kabupaten, kecamatan);
 
-  const getSkStatsFor = (kabupaten: string, kecamatan: string) => {
-    const rows = safeRecords.filter((r) => r.kabupaten === kabupaten && r.kecamatan === kecamatan);
-    return rows.reduce((acc, r) => {
-      acc.totalUrea += Number(r.pupukUreaMT1 || 0) + Number(r.pupukUreaMT2 || 0) + Number(r.pupukUreaMT3 || 0);
-      acc.totalNpk += Number(r.pupukNpkMT1 || 0) + Number(r.pupukNpkMT2 || 0) + Number(r.pupukNpkMT3 || 0);
-      acc.totalNpkFormula += Number(r.pupukNpkFormulaMT1 || 0) + Number(r.pupukNpkFormulaMT2 || 0) + Number(r.pupukNpkFormulaMT3 || 0);
-      acc.totalOrganik += Number(r.pupukOrganikMT1 || 0) + Number(r.pupukOrganikMT2 || 0) + Number(r.pupukOrganikMT3 || 0);
-      acc.totalZa += Number(r.pupukZaMT1 || 0) + Number(r.pupukZaMT2 || 0) + Number(r.pupukZaMT3 || 0);
-      acc.totalSp36 += Number(r.pupukSp36MT1 || 0) + Number(r.pupukSp36MT2 || 0) + Number(r.pupukSp36MT3 || 0);
-      acc.totalOrganikCair += Number(r.pupukOrganikCairMT1 || 0) + Number(r.pupukOrganikCairMT2 || 0) + Number(r.pupukOrganikCairMT3 || 0);
-      return acc;
-    }, { totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0, totalZa: 0, totalSp36: 0, totalOrganikCair: 0 });
-  };
+  type SkStats = { totalUrea:number; totalNpk:number; totalNpkFormula:number; totalOrganik:number; totalZa:number; totalSp36:number; totalOrganikCair:number };
+  // Pre-aggregate e-RDKK totals once per kecamatan. The former lookup filtered
+  // the full 80k+ record array for every farmer/row, producing quadratic work.
+  const skStatsByScope = useMemo(() => {
+    const grouped = new Map<string,SkStats>();
+    for (const row of safeRecords) {
+      const key = [row.kabupaten,row.kecamatan].join('|');
+      const stats = grouped.get(key) || {totalUrea:0,totalNpk:0,totalNpkFormula:0,totalOrganik:0,totalZa:0,totalSp36:0,totalOrganikCair:0};
+      stats.totalUrea += Number(row.pupukUreaMT1||0)+Number(row.pupukUreaMT2||0)+Number(row.pupukUreaMT3||0);
+      stats.totalNpk += Number(row.pupukNpkMT1||0)+Number(row.pupukNpkMT2||0)+Number(row.pupukNpkMT3||0);
+      stats.totalNpkFormula += Number(row.pupukNpkFormulaMT1||0)+Number(row.pupukNpkFormulaMT2||0)+Number(row.pupukNpkFormulaMT3||0);
+      stats.totalOrganik += Number(row.pupukOrganikMT1||0)+Number(row.pupukOrganikMT2||0)+Number(row.pupukOrganikMT3||0);
+      stats.totalZa += Number(row.pupukZaMT1||0)+Number(row.pupukZaMT2||0)+Number(row.pupukZaMT3||0);
+      stats.totalSp36 += Number(row.pupukSp36MT1||0)+Number(row.pupukSp36MT2||0)+Number(row.pupukSp36MT3||0);
+      stats.totalOrganikCair += Number(row.pupukOrganikCairMT1||0)+Number(row.pupukOrganikCairMT2||0)+Number(row.pupukOrganikCairMT3||0);
+      grouped.set(key,stats);
+    }
+    return grouped;
+  },[safeRecords]);
+
+  const getSkStatsFor = (kabupaten: string, kecamatan: string): SkStats =>
+    skStatsByScope.get([kabupaten,kecamatan].join('|')) ||
+    {totalUrea:0,totalNpk:0,totalNpkFormula:0,totalOrganik:0,totalZa:0,totalSp36:0,totalOrganikCair:0};
   type SkBreakdown = {
     urea: number; npk: number; npkFormula: number; organik: number;
     za: number; sp36: number; organikCair: number; total: number;
