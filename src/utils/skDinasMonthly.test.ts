@@ -78,6 +78,26 @@ test('annual PPTS allocation uses 4,000 kg steps and reconciles each month to di
   assert.equal(kioskAnnualTotal,sourceAnnualTotal);
 });
 
+test('PPTS with the smallest weighted share absorbs rounding remainder while others use 4,000 kg steps', () => {
+  const districtMonthlyAllocations = emptyMonthlyValues();
+  districtMonthlyAllocations.JAN = 24443;
+  const rows = buildMonthlyKioskAnnualAllocation({
+    districtMonthlyAllocations,
+    fertilizer:'UREA',
+    coverageAssignments:[],
+    records:[
+      { kabupaten:'Klaten', kecamatan:'Wonosari', kodeDesa:'1', namaPoktan:'A', kodeKios:'K1', namaKios:'Kios 1', pupukUreaMT1:18269 },
+      { kabupaten:'Klaten', kecamatan:'Wonosari', kodeDesa:'2', namaPoktan:'B', kodeKios:'K2', namaKios:'Kios 2', pupukUreaMT1:2044 },
+      { kabupaten:'Klaten', kecamatan:'Wonosari', kodeDesa:'3', namaPoktan:'C', kodeKios:'K3', namaKios:'Kios 3', pupukUreaMT1:4130 },
+    ],
+  });
+  const byCode = new Map(rows.map((row) => [row.kodeKios, row]));
+  assert.equal(byCode.get('K1')?.bulan.JAN, 20000, 'nearest 4,000 kg step may round up');
+  assert.equal(byCode.get('K3')?.bulan.JAN, 4000);
+  assert.equal(byCode.get('K2')?.bulan.JAN, 443, 'smallest PPTS must absorb the remainder after nearest rounding');
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),districtMonthlyAllocations.JAN);
+});
+
 test('small monthly PPTS shares fall back to 2,000 kg, 1,000 kg, or original amount', () => {
   const districtMonthlyAllocations = emptyMonthlyValues();
   districtMonthlyAllocations.JAN = 6000;

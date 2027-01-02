@@ -131,7 +131,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const [monthlyPivotPage,setMonthlyPivotPage] = useState(1);
   const kioskPageSize = 20;
   const monthlyPivotPageSize = 25;
-  const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v1_${year}_${kabupaten}_${kecamatan}`;
+  const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v2_${year}_${kabupaten}_${kecamatan}`;
   useEffect(()=>{ try { const saved=JSON.parse(localStorage.getItem(manualStorageKey)||'{}'); setManualMonthAdjustments(saved&&typeof saved==='object'?saved:{}); } catch { setManualMonthAdjustments({}); } },[manualStorageKey]);
 
   useEffect(()=>{
