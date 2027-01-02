@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Store } from 'lucide-react';
+import { BarChart3, Store, Upload, FileDown } from 'lucide-react';
+import { read, utils, writeFile } from 'xlsx';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import type { KiosCoverageAssignment } from '../utils/kiosCoverage';
@@ -12,7 +13,13 @@ import {
   type AlokasiSKDinasBulanan,
   type SkMonth,
   type SkFertilizer,
+  normalizeFertilizerName,
+  normalizeSkMonth,
+  normalizeSkMonthlyRow,
+  emptyMonthlyValues,
 } from '../utils/skDinasMonthly';
+import { saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
+import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 import { formatKg } from '../utils/analytics';
 import { normalizeBulan } from '../utils/transaksiStorage';
 import { isSameKabupaten, isSameKecamatan } from '../utils/wilayahUtils';
@@ -34,6 +41,65 @@ const MONTH_LABELS: Record<SkMonth,string> = {
 const number = (value:number) => Number(value || 0).toLocaleString('id-ID',{maximumFractionDigits:3});
 const clean = (value?:string) => String(value || '').trim();
 type KioskPivotRow = { key:string; kecamatan:string; namaKios:string; kodeKios:string; jenisPupuk:SkFertilizer; bulan:Record<SkMonth,number> };
+
+const normalizeImportHeader = (value: unknown) => String(value ?? '').trim().toUpperCase().replace(/[_-]+/g,' ').replace(/\\s+/g,' ');
+const parseImportNumber = (value: unknown) => {
+  if (typeof value === 'number') return value;
+  const raw = String(value ?? '').trim();
+  if (!raw) return 0;
+  const normalized = raw.includes(',') && raw.includes('.')
+    ? (raw.lastIndexOf(',') > raw.lastIndexOf('.') ? raw.replace(/\\./g,'').replace(',','.') : raw.replace(/,/g,''))
+    : raw.includes(',') ? raw.replace(',','.') : raw;
+  return Number(normalized);
+};
+
+const parseMonthlySkWorkbook = async (file: File, selectedKabupaten: string, selectedYear: number): Promise<AlokasiSKDinasBulanan[]> => {
+  const workbook = read(await file.arrayBuffer(), { type:'array', cellDates:true });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!sheet) throw new Error('Sheet pertama tidak ditemukan.');
+  const data = utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:''});
+  if (!data.length) throw new Error('File Excel tidak berisi data.');
+  const originalHeaders = Object.keys(data[0]);
+  const headerByNormalized = new Map(originalHeaders.map(header=>[normalizeImportHeader(header),header]));
+  const required = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK'];
+  const missing = required.filter(header=>!headerByNormalized.has(header));
+  const monthHeaders = new Map<SkMonth,string>();
+  for (const header of originalHeaders) {
+    const month = normalizeSkMonth(header);
+    if (month) monthHeaders.set(month,header);
+  }
+  for (const month of SK_DINAS_MONTHS) if (!monthHeaders.has(month)) missing.push(month);
+  if (missing.length) throw new Error('Header Excel belum sesuai. Kolom belum ditemukan: '+missing.join(', '));
+  return data.map((raw,index)=>{
+    const values = Object.fromEntries(Object.entries(raw).map(([key,value])=>[normalizeImportHeader(key),value]));
+    const bulan = emptyMonthlyValues();
+    for (const month of SK_DINAS_MONTHS) {
+      const value = parseImportNumber(raw[monthHeaders.get(month)!]);
+      if (!Number.isFinite(value) || value < 0) throw new Error(`Nilai ${month} pada baris ${index+2} tidak valid.`);
+      bulan[month] = value;
+    }
+    const kabupaten = String(values.KABUPATEN || selectedKabupaten).trim();
+    const idDistributor = String(values['ID DISTRIBUTOR'] || '').trim();
+    const distributor = String(values.DISTRIBUTOR || '').trim();
+    const kodeKec = String(values['KODE KEC'] || '').trim();
+    const kecamatan = String(values.KECAMATAN || '').trim();
+    const jenisPupuk = normalizeFertilizerName(values['JENIS PUPUK']);
+    if (!kabupaten || !idDistributor || !distributor || !kecamatan || !jenisPupuk) {
+      throw new Error(`Identitas kabupaten, distributor, kecamatan, atau jenis pupuk belum lengkap pada baris ${index+2}.`);
+    }
+    const tahun = Number(values.TAHUN) || selectedYear;
+    if (values.TOTAL !== undefined && String(values.TOTAL).trim() !== '') {
+      const declaredTotal = parseImportNumber(values.TOTAL);
+      const calculatedTotal = SK_DINAS_MONTHS.reduce((sum,month)=>sum+bulan[month],0);
+      if (!Number.isFinite(declaredTotal) || Math.abs(declaredTotal-calculatedTotal)>0.001) {
+        throw new Error(`TOTAL pada baris ${index+2} tidak sama dengan penjumlahan Januari–Desember.`);
+      }
+    }
+    const id = [tahun,kabupaten,idDistributor,kodeKec,jenisPupuk].map(value=>String(value||'').trim().toLocaleLowerCase('id-ID')).join('::');
+    return normalizeSkMonthlyRow({id,kabupaten,idDistributor,distributor,kodeKec,kecamatan,jenisPupuk,tahun,bulan,total:0});
+  });
+};
+
 
 export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   records, kartuTaniRecords, ipubersRecords, coverageAssignments, initialKabupaten='', initialKecamatan='',
@@ -57,6 +123,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const [month,setMonth] = useState<SkMonth | 'ALL'>('ALL');
   const [fertilizer,setFertilizer] = useState<SkFertilizer | 'ALL'>('ALL');
   const [search,setSearch] = useState('');
+  const [monthlyImporting,setMonthlyImporting] = useState(false);
+  const [importMessage,setImportMessage] = useState<{type:'success'|'error';text:string}|null>(null);
   const [manualMonthAdjustments,setManualMonthAdjustments] = useState<Record<string, Partial<Record<SkMonth, number>>>>({});
   const [draftMonthInputs,setDraftMonthInputs] = useState<Record<string,string>>({});
   const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v1_${year}_${kabupaten}_${kecamatan}`;
@@ -111,6 +179,35 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     acc.sk+=row.alokasiSK; acc.erdkk+=row.alokasiErdkk;
     acc.f6Estimated+=row.realisasiF6; return acc;
   },{sk:0,erdkk:0,f6Estimated:0}),[visibleRows]);
+
+  const handleMonthlyImport = async (file?:File) => {
+    if (!file) return;
+    if (!kabupaten) { setImportMessage({type:'error',text:'Pilih Kabupaten terlebih dahulu sebelum mengimpor SK Dinas.'}); return; }
+    setMonthlyImporting(true);
+    setImportMessage(null);
+    try {
+      const incoming = await parseMonthlySkWorkbook(file,kabupaten,year);
+      if (!incoming.length) throw new Error('Tidak ada baris alokasi yang dapat diimpor.');
+      const map = new Map(monthlyRows.map(row=>[row.id,row]));
+      for (const row of incoming) map.set(row.id,row);
+      const nextRows = Array.from(map.values());
+      await saveSingleDatabaseToDB({skDinasMonthly:nextRows});
+      saveStoredMonthlySkRows(nextRows);
+      setMonthlyRows(nextRows);
+      incrementPendingMariaDbPush();
+      setImportMessage({type:'success',text:`Berhasil mengimpor ${incoming.length.toLocaleString('id-ID')} baris SK Dinas bulanan untuk ${kabupaten} tahun ${year}.`});
+    } catch (error) {
+      setImportMessage({type:'error',text:error instanceof Error?error.message:'Gagal membaca atau menyimpan file Excel.'});
+    } finally { setMonthlyImporting(false); }
+  };
+
+  const exportMonthlyTemplate = () => {
+    const headers = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'];
+    const example = [kabupaten,'ID001','Nama Distributor','331001','Nama Kecamatan','UREA',...SK_DINAS_MONTHS.map(()=>0),0];
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook,utils.aoa_to_sheet([headers,example]),'Alokasi SK Dinas');
+    writeFile(workbook,`Template_Alokasi_SK_Dinas_Bulanan_${year}.xlsx`);
+  };
 
   const percentage = (realized:number, allocation:number) => allocation > 0 ? (realized / allocation) * 100 : 0;
 
@@ -240,6 +337,21 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
         <label className="text-xs font-bold text-slate-600">Jenis Pupuk
           <select value={fertilizer} onChange={e=>setFertilizer(e.target.value as SkFertilizer|'ALL')} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="ALL">Semua Jenis</option>{SK_DINAS_FERTILIZERS.map(x=><option key={x}>{x}</option>)}</select>
         </label>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-xl border border-sky-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="text-sm font-black text-slate-900">Import SK Dinas Bulanan per Kecamatan</h3>
+          <p className="mt-1 text-xs text-slate-500">Impor rincian distributor, kecamatan, jenis pupuk, dan alokasi Januari–Desember. Data yang memiliki kunci sama akan diperbarui; data lainnya tetap dipertahankan.</p>
+          {importMessage && <p role="status" className={`mt-2 text-xs font-semibold ${importMessage.type==='success'?'text-emerald-700':'text-rose-700'}`}>{importMessage.text}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button type="button" onClick={exportMonthlyTemplate} disabled={!kabupaten||monthlyImporting} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50"><FileDown className="h-4 w-4"/>Unduh Template</button>
+          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white ${monthlyImporting||!kabupaten?'pointer-events-none opacity-50':''}`}>
+            <Upload className="h-4 w-4"/>{monthlyImporting?'Mengimpor...':'Import Excel'}
+            <input type="file" accept=".xlsx,.xls" className="hidden" disabled={monthlyImporting||!kabupaten} onChange={event=>{void handleMonthlyImport(event.target.files?.[0]);event.currentTarget.value='';}}/>
+          </label>
+        </div>
       </section>
 
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
