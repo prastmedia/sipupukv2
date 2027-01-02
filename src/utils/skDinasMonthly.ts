@@ -78,7 +78,7 @@ const fertilizerField: Record<string, keyof TransaksiKartuTani> = {
 };
 
 export const normalizeFertilizerName = (value: unknown): SkFertilizer | null => {
-  const key = String(value ?? '').trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ');
+  const key = String(value ?? '').trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
   const aliases: Record<string, SkFertilizer> = {
     UREA:'UREA', NPK:'NPK', 'NPK PHONSKA':'NPK', ZA:'ZA', 'SP 36':'SP36', SP36:'SP36',
     ORGANIK:'ORGANIK', 'PUPUK ORGANIK':'ORGANIK', 'ORGANIK CAIR':'ORGANIK CAIR',
