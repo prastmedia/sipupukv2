@@ -1060,7 +1060,7 @@ export const TransaksiPetaniView: React.FC<TransaksiPetaniViewProps> = ({
                 if (activeSubTab === 'kartu_tani') downloadTemplateKartuTani();
                 else downloadTemplateIpubers();
               }}
-              className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+              className="sipupuk-export-control px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
               title="Unduh format template Excel"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
