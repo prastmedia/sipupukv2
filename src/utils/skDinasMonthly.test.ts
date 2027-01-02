@@ -38,6 +38,7 @@ test('monthly PPTS kiosk breakdown preserves the exact district allocation', () 
   const rows = buildMonthlyKioskAllocation({
     districtAllocation: 123.456,
     fertilizer: 'UREA',
+    coverageAssignments: [],
     records: [
       { kodeKios:'K1', namaKios:'Kios 1', pupukUreaMT1:100, pupukUreaMT2:0, pupukUreaMT3:0 },
       { kodeKios:'K2', namaKios:'Kios 2', pupukUreaMT1:200, pupukUreaMT2:0, pupukUreaMT3:0 },
