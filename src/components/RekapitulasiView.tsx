@@ -1036,14 +1036,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         <div className="flex items-center gap-1.5 self-start md:self-auto flex-wrap shrink-0">
           <button
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            className="sipupuk-export-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Excel</span>
           </button>
           <button
             onClick={handleExportPDF}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            className="sipupuk-export-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Export PDF</span>
