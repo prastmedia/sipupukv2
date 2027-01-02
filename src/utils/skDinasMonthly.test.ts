@@ -92,9 +92,9 @@ test('PPTS with the smallest weighted share absorbs rounding remainder while oth
     ],
   });
   const byCode = new Map(rows.map((row) => [row.kodeKios, row]));
-  assert.equal(byCode.get('K1')?.bulan.JAN, 16000);
+  assert.equal(byCode.get('K1')?.bulan.JAN, 20000, 'nearest 4,000 kg step may round up');
   assert.equal(byCode.get('K3')?.bulan.JAN, 4000);
-  assert.equal(byCode.get('K2')?.bulan.JAN, 4443, 'smallest PPTS must absorb the remainder');
+  assert.equal(byCode.get('K2')?.bulan.JAN, 443, 'smallest PPTS must absorb the remainder after nearest rounding');
   assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),districtMonthlyAllocations.JAN);
 });
 
