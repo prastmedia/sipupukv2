@@ -80,6 +80,7 @@ test('monthly dashboard apportions F6 to distributor rows with no double countin
 
 test('monthly PPTS allocation follows active coverage assignment instead of original e-RDKK kiosk', () => {
   const scope = { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100101', desa:'Desa A', poktan:'Poktan A' };
+  const recordScope = { kabupaten:scope.kabupaten, kecamatan:scope.kecamatan, kodeDesa:scope.kodeDesa, namaPoktan:scope.poktan };
   const scopeKey = makeCoverageScopeKey(scope);
   const rows = buildMonthlyKioskAllocation({
     districtAllocation:100,
@@ -89,7 +90,7 @@ test('monthly PPTS allocation follows active coverage assignment instead of orig
       source:'manual', updatedAt:1,
     }],
     records:[
-      { ...scope, kodeKios:'KIOS-LAMA', namaKios:'Kios Lama', pupukUreaMT1:100 },
+      { ...recordScope, kodeKios:'KIOS-LAMA', namaKios:'Kios Lama', pupukUreaMT1:100 },
       { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100102', namaPoktan:'Poktan B', kodeKios:'KIOS-B', namaKios:'Kios B', pupukUreaMT1:100 },
     ],
   });
