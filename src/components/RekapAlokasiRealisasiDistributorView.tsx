@@ -1,0 +1,212 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { BarChart3, Filter, RefreshCw, Store } from 'lucide-react';
+import type { PetaniRecord } from '../types/fertilizer';
+import type { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import {
+  buildMonthlyDashboard,
+  buildMonthlyKioskAllocation,
+  getStoredMonthlySkRows,
+  SK_DINAS_FERTILIZERS,
+  SK_DINAS_MONTHS,
+  type AlokasiSKDinasBulanan,
+  type SkMonth,
+  type SkFertilizer,
+} from '../utils/skDinasMonthly';
+import { formatKg } from '../utils/analytics';
+import { isSameKabupaten, isSameKecamatan } from '../utils/wilayahUtils';
+
+interface Props {
+  records: PetaniRecord[];
+  kartuTaniRecords: TransaksiKartuTani[];
+  ipubersRecords: TransaksiIpubers[];
+  initialKabupaten?: string;
+  initialKecamatan?: string;
+}
+
+const MONTH_LABELS: Record<SkMonth,string> = {
+  JAN:'Januari', FEB:'Februari', MAR:'Maret', APR:'April', MEI:'Mei', JUN:'Juni',
+  JUL:'Juli', AUG:'Agustus', SEP:'September', OKT:'Oktober', NOP:'November', DES:'Desember',
+};
+
+const number = (value:number) => Number(value || 0).toLocaleString('id-ID',{maximumFractionDigits:3});
+const clean = (value?:string) => String(value || '').trim();
+
+export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
+  records, kartuTaniRecords, ipubersRecords, initialKabupaten='', initialKecamatan='',
+}) => {
+  const currentYear = new Date().getFullYear();
+  const years = useMemo(() => Array.from(new Set([
+    currentYear, ...records.map((r) => Number((r as any).tahun)).filter((y) => y > 2000),
+  ])).sort((a,b)=>b-a),[records,currentYear]);
+  const [year,setYear] = useState(currentYear);
+  const [kabupaten,setKabupaten] = useState(initialKabupaten);
+  const [kecamatan,setKecamatan] = useState(initialKecamatan);
+  const [month,setMonth] = useState<SkMonth | 'ALL'>('ALL');
+  const [fertilizer,setFertilizer] = useState<SkFertilizer | 'ALL'>('ALL');
+  const [search,setSearch] = useState('');
+  const [monthlyRows,setMonthlyRows] = useState<AlokasiSKDinasBulanan[]>(()=>getStoredMonthlySkRows());
+
+  useEffect(()=>{
+    if(initialKabupaten) setKabupaten(initialKabupaten);
+    if(initialKecamatan) setKecamatan(initialKecamatan);
+  },[initialKabupaten,initialKecamatan]);
+
+  useEffect(()=>{
+    const refresh=(event:Event)=>{
+      const detail=(event as CustomEvent<AlokasiSKDinasBulanan[]>).detail;
+      setMonthlyRows(Array.isArray(detail)?detail:getStoredMonthlySkRows());
+    };
+    window.addEventListener('sipupuk:sk-dinas-monthly-updated',refresh);
+    return ()=>window.removeEventListener('sipupuk:sk-dinas-monthly-updated',refresh);
+  },[]);
+
+  const kabupatenOptions=useMemo(()=>Array.from(new Set(records.map(r=>clean(r.kabupaten)).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'id')),[records]);
+  const kecamatanOptions=useMemo(()=>Array.from(new Set(records.filter(r=>!kabupaten||isSameKabupaten(r.kabupaten,kabupaten)).map(r=>clean(r.kecamatan)).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'id')),[records,kabupaten]);
+
+  const scopedRecords=useMemo(()=>records.filter(r=>
+    (!kabupaten||isSameKabupaten(r.kabupaten,kabupaten)) &&
+    (!kecamatan||isSameKecamatan(r.kecamatan,kecamatan))
+  ),[records,kabupaten,kecamatan]);
+  const scopedKt=useMemo(()=>kartuTaniRecords.filter(tx=>
+    (!kabupaten||isSameKabupaten(tx.kabupaten,kabupaten)) &&
+    (!kecamatan||isSameKecamatan(tx.kecamatan,kecamatan))
+  ),[kartuTaniRecords,kabupaten,kecamatan]);
+  const scopedIp=useMemo(()=>ipubersRecords.filter(tx=>
+    (!kabupaten||isSameKabupaten(tx.kabupaten,kabupaten)) &&
+    (!kecamatan||isSameKecamatan(tx.kecamatan,kecamatan))
+  ),[ipubersRecords,kabupaten,kecamatan]);
+
+  const dashboardRows=useMemo(()=>{
+    if(!kabupaten) return [];
+    return buildMonthlyDashboard({
+      kabupaten,kecamatan,year,skRows:monthlyRows,
+      records:scopedRecords as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string}>,
+      kartuTani:scopedKt,ipubers:scopedIp,
+    });
+  },[kabupaten,kecamatan,year,monthlyRows,scopedRecords,scopedKt,scopedIp]);
+
+  const visibleRows=useMemo(()=>dashboardRows.filter(row=>
+    (month==='ALL'||row.bulan===month) &&
+    (fertilizer==='ALL'||row.jenisPupuk===fertilizer) &&
+    (!search||[row.idDistributor,row.distributor,row.kodeKec,row.kecamatan,row.jenisPupuk].some(value=>String(value).toLowerCase().includes(search.toLowerCase())))
+  ),[dashboardRows,month,fertilizer,search]);
+
+  const totals=useMemo(()=>visibleRows.reduce((acc,row)=>{
+    acc.sk+=row.alokasiSK; acc.erdkk+=row.alokasiErdkk;
+    acc.f6Estimated+=row.realisasiF6; return acc;
+  },{sk:0,erdkk:0,f6Estimated:0}),[visibleRows]);
+
+  const actualDistrictF6=useMemo(()=>{
+    const months=month==='ALL'?SK_DINAS_MONTHS:[month];
+    const fertilizers=fertilizer==='ALL'?SK_DINAS_FERTILIZERS:[fertilizer];
+    const source=[...scopedKt.map(tx=>({tx,source:'kartu_tani' as const})),...scopedIp.map(tx=>({tx,source:'ipubers' as const}))];
+    const valid=source.filter(({tx,source})=>{
+      const status=String(tx.status||'').trim().toLowerCase();
+      return source==='kartu_tani'?status==='berhasil':status==='tersalurkan'||status==='berhasil';
+    });
+    return valid.reduce((sum,{tx})=>{
+      const normalizedMonth=String(tx.bulan||'').trim().toLowerCase();
+      const monthMatch=months.some(m=>normalizedMonth===MONTH_LABELS[m].toLowerCase()||normalizedMonth===m.toLowerCase());
+      if(!monthMatch&&month!=='ALL') return sum;
+      let amount=0;
+      for(const key of fertilizers){
+        const field:Record<SkFertilizer,keyof TransaksiKartuTani>={
+          UREA:'urea',NPK:'npk',ZA:'za',SP36:'sp36',ORGANIK:'organik','ORGANIK CAIR':'organikCair','NPK FORMULA':'npkFormula',
+        };
+        amount+=Number(tx[field[key]]||0);
+      }
+      return sum+amount;
+    },0);
+  },[scopedKt,scopedIp,month,fertilizer]);
+
+  const kioskRows=useMemo(()=>{
+    const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
+    for(const row of visibleRows){
+      const matching=monthlyRows.filter(sk=>sk.tahun===year&&sk.idDistributor===row.idDistributor&&sk.jenisPupuk===row.jenisPupuk&&isSameKabupaten(sk.kabupaten,row.kabupaten)&&isSameKecamatan(sk.kecamatan,row.kecamatan));
+      const districtRecordsForKec=scopedRecords.filter(record=>isSameKecamatan(record.kecamatan,row.kecamatan));
+      const distributed=buildMonthlyKioskAllocation({
+        districtAllocation:row.alokasiSK,
+        records:districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeKios?:string;namaKios?:string}>,
+        fertilizer:row.jenisPupuk,
+      });
+      distributed.forEach(k=>allRows.push({
+        distributor:row.distributor,idDistributor:row.idDistributor,kecamatan:row.kecamatan,
+        jenisPupuk:row.jenisPupuk,bulan:row.bulan,kodeKios:k.kodeKios,namaKios:k.namaKios,
+        allocation:k.allocation,
+      }));
+    }
+    return allRows;
+  },[visibleRows,monthlyRows,year,scopedRecords]);
+
+  const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
+
+  return (
+    <div className="sipupuk-module space-y-5 p-4 md:p-6">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-sky-700"><BarChart3 className="h-5 w-5"/><h2 className="text-xl font-black text-slate-900">Rekapitulasi Alokasi & Realisasi Salur F6 Distributor</h2></div>
+          <p className="mt-1 text-sm text-slate-500">Monitoring per distributor dan kecamatan, bersumber dari breakdown SK Dinas bulanan, e-RDKK, dan transaksi Kartu Tani/i-Pubers.</p>
+        </div>
+        <div className="text-xs text-slate-500">Tahun data: <b>{year}</b> · Realisasi per distributor adalah estimasi proporsional berdasarkan porsi SK kecamatan.</div>
+      </div>
+
+      <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <label className="text-xs font-bold text-slate-600">Tahun
+          <select value={year} onChange={e=>setYear(Number(e.target.value))} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">{years.map(y=><option key={y} value={y}>{y}</option>)}</select>
+        </label>
+        <label className="text-xs font-bold text-slate-600">Kabupaten
+          <select value={kabupaten} onChange={e=>{setKabupaten(e.target.value);setKecamatan('');}} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="">Pilih Kabupaten</option>{kabupatenOptions.map(x=><option key={x}>{x}</option>)}</select>
+        </label>
+        <label className="text-xs font-bold text-slate-600">Kecamatan
+          <select value={kecamatan} onChange={e=>setKecamatan(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="">Semua Kecamatan</option>{kecamatanOptions.map(x=><option key={x}>{x}</option>)}</select>
+        </label>
+        <label className="text-xs font-bold text-slate-600">Bulan
+          <select value={month} onChange={e=>setMonth(e.target.value as SkMonth|'ALL')} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="ALL">Semua Bulan</option>{SK_DINAS_MONTHS.map(m=><option key={m} value={m}>{MONTH_LABELS[m]}</option>)}</select>
+        </label>
+        <label className="text-xs font-bold text-slate-600">Jenis Pupuk
+          <select value={fertilizer} onChange={e=>setFertilizer(e.target.value as SkFertilizer|'ALL')} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="ALL">Semua Jenis</option>{SK_DINAS_FERTILIZERS.map(x=><option key={x}>{x}</option>)}</select>
+        </label>
+      </section>
+
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs text-slate-500">Total Alokasi SK Dinas</div><div className="mt-1 text-2xl font-black tabular-nums text-slate-900">{formatKg(totals.sk)} Kg</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs text-slate-500">Total Alokasi e-RDKK (estimasi bulanan)</div><div className="mt-1 text-2xl font-black tabular-nums text-slate-900">{formatKg(totals.erdkk)} Kg</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs text-slate-500">Realisasi F6 Aktual Kecamatan</div><div className="mt-1 text-2xl font-black tabular-nums text-slate-900">{formatKg(actualDistrictF6)} Kg</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs text-slate-500">Realisasi F6 Estimasi Distributor</div><div className="mt-1 text-2xl font-black tabular-nums text-slate-900">{formatKg(totals.f6Estimated)} Kg</div></div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div><h3 className="font-black text-slate-900">Monitoring Distributor per Kecamatan</h3><p className="text-xs text-slate-500 mt-1">Alokasi e-RDKK per bulan dibagi menurut porsi SK Dinas pada bulan terkait. Realisasi per distributor diestimasi dari total realisasi kecamatan dengan bobot porsi SK.</p></div>
+          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
+        </div>
+        <div className="overflow-auto rounded-lg border border-slate-200">
+          <table className="min-w-[1250px] w-full text-xs">
+            <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['BULAN','KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK','ALOKASI SK (Kg)','ALOKASI e-RDKK (Kg)','REALISASI F6 EST. (Kg)','REALISASI F6 KEC. AKTUAL (Kg)','SISA SK (Kg)'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-left">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleRows.map((row,index)=><tr key={row.idDistributor+'|'+row.kecamatan+'|'+row.jenisPupuk+'|'+row.bulan} className="hover:bg-slate-50">
+                <td className="px-2 py-2">{MONTH_LABELS[row.bulan]}</td><td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiSK)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiErdkk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiF6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiKecamatan)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.sisa)}</td>
+              </tr>)}
+              {!visibleRows.length&&<tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">{kabupaten?'Belum ada data SK Dinas bulanan pada filter ini.':'Pilih Kabupaten untuk menampilkan dashboard.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="text-right text-xs text-slate-500">{visibleRows.length.toLocaleString('id-ID')} baris</div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex items-center gap-2"><Store className="h-4 w-4 text-sky-700"/><div><h3 className="font-black text-slate-900">Pembagian Alokasi SK ke PPTS / Kios</h3><p className="text-xs text-slate-500">Bobot proporsional berdasarkan total e-RDKK tiap kios per jenis pupuk dalam kecamatan. Pembulatan 0,001 Kg; total distribusi harus sama dengan SK.</p></div></div>
+        <div className="overflow-auto rounded-lg border border-slate-200">
+          <table className="min-w-[850px] w-full text-xs">
+            <thead className="bg-slate-100 text-slate-700"><tr>{['BULAN','ID DISTRIBUTOR','DISTRIBUTOR','KECAMATAN','JENIS PUPUK','KODE KIOS','NAMA KIOS','ALOKASI SK PPTS (Kg)'].map(h=><th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {kioskRows.map((row,i)=><tr key={row.idDistributor+'|'+row.kecamatan+'|'+row.jenisPupuk+'|'+row.bulan+'|'+row.kodeKios}><td className="px-2 py-2">{MONTH_LABELS[row.bulan]}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2">{row.distributor}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2">{row.jenisPupuk}</td><td className="px-2 py-2 font-mono">{row.kodeKios}</td><td className="px-2 py-2">{row.namaKios}</td><td className="px-2 py-2 text-right font-bold tabular-nums">{number(row.allocation)}</td></tr>)}
+              {!kioskRows.length&&<tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Tidak ada alokasi PPTS untuk filter ini.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex justify-between text-xs"><span className="text-slate-500">Total alokasi hasil pembagian ke PPTS</span><b className="tabular-nums">{formatKg(kioskTotals)} Kg</b></div>
+      </section>
+    </div>
+  );
+};
