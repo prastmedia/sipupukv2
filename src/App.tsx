@@ -1785,6 +1785,8 @@ export default function App() {
           anomalyCount={anomalyCount}
           selectedKabupaten={selectedKabupaten}
           selectedKecamatan={selectedKecamatan}
+          databaseYear={currentUser?.activeYear}
+          databaseKabupaten={selectedKabupaten}
           onNavigateTab={setActiveTab}
           onChangeActiveKabupaten={handleChangeActiveKabupaten}
           availableKabupatens={isGlobalAdmin ? knownKabupatens : userAllowedKabs}
@@ -1901,6 +1903,10 @@ export default function App() {
               stats={stats}
               onNavigateTab={setActiveTab}
               onSelectFarmer={handleSelectFarmer}
+              kartuTaniRecords={scopedKartuTaniRecords}
+              ipubersRecords={scopedIpubersRecords}
+              kabupaten={selectedKabupaten}
+              year={currentUser?.activeYear ?? 0}
             />
           )}
 
