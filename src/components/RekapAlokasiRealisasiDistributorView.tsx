@@ -58,6 +58,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const [fertilizer,setFertilizer] = useState<SkFertilizer | 'ALL'>('ALL');
   const [search,setSearch] = useState('');
   const [manualMonthAdjustments,setManualMonthAdjustments] = useState<Record<string, Partial<Record<SkMonth, number>>>>({});
+  const [draftMonthInputs,setDraftMonthInputs] = useState<Record<string,string>>({});
   const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v1_${year}_${kabupaten}_${kecamatan}`;
   useEffect(()=>{ try { const saved=JSON.parse(localStorage.getItem(manualStorageKey)||'{}'); setManualMonthAdjustments(saved&&typeof saved==='object'?saved:{}); } catch { setManualMonthAdjustments({}); } },[manualStorageKey]);
 
@@ -158,7 +159,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const kioskRows=useMemo(()=>{
     const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
     // Allocate district SK once per month/product across the district's PPTS kiosks.
-    const kioskScopeRows = dashboardRows.filter(row => (month==='ALL'||row.bulan===month) && (fertilizer==='ALL'||row.jenisPupuk===fertilizer));
+    const kioskScopeRows = dashboardRows.filter(row => fertilizer==='ALL'||row.jenisPupuk===fertilizer);
     const scopeKeys = new Set(kioskScopeRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk,row.bulan].join('|')));
     for(const scopeKey of scopeKeys){
       const [kab, kec, pupuk, bulan] = scopeKey.split('|');
@@ -210,9 +211,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     ...kioskPivotRows.map(row=>[row.kecamatan,row.namaKios,row.kodeKios,row.jenisPupuk,...SK_DINAS_MONTHS.map(m=>Number(row.bulan[m].toFixed(3))),Number(SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0).toFixed(3))]),
   ],[kioskPivotRows]);
 
-  const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
-  const skTotalsForKioskRows = useMemo(() => dashboardRows.filter(row => (month==='ALL'||row.bulan===month) && (fertilizer==='ALL'||row.jenisPupuk===fertilizer)).reduce((sum,row)=>sum+row.alokasiSK,0),[dashboardRows,month,fertilizer]);
-  const kioskReconciliationDelta = kioskTotals - skTotalsForKioskRows;
+  const skTotalsForKioskRows = useMemo(() => dashboardRows.filter(row => fertilizer==='ALL'||row.jenisPupuk===fertilizer).reduce((sum,row)=>sum+row.alokasiSK,0),[dashboardRows,fertilizer]);
 
   return (
     <div className="sipupuk-module space-y-5 p-4 md:p-6">
@@ -297,7 +296,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
             <tbody className="divide-y divide-slate-100">
               {kioskPivotRows.map(row=>{ const total=SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0); return <tr key={row.key} className="hover:bg-slate-50">
                 <td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-semibold">{row.namaKios}</td><td className="px-2 py-2 font-mono">{row.kodeKios}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td>
-                {SK_DINAS_MONTHS.map(monthKey=><td key={monthKey} className="px-1 py-1 text-right tabular-nums">{monthKey==='DES'?<span className="inline-block min-w-[76px] px-2 py-1 font-bold text-slate-700" title="Nilai Desember menyesuaikan perubahan bulan lain">{number(row.bulan[monthKey])}</span>:<input aria-label={`Alokasi ${MONTH_LABELS[monthKey]} ${row.namaKios} ${row.jenisPupuk}`} type="number" min="0" step="0.001" value={Number(row.bulan[monthKey].toFixed(3))} onChange={event=>updatePptsMonth(row,monthKey,event.target.value)} className="w-[82px] rounded border border-slate-300 bg-white px-1.5 py-1 text-right tabular-nums focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"/>}</td>)}
+                {SK_DINAS_MONTHS.map(monthKey=><td key={monthKey} className="px-1 py-1 text-right tabular-nums">{monthKey==='DES'?<span className="inline-block min-w-[76px] px-2 py-1 font-bold text-slate-700" title="Nilai Desember menyesuaikan perubahan bulan lain">{number(row.bulan[monthKey])}</span>:<input aria-label={`Alokasi ${MONTH_LABELS[monthKey]} ${row.namaKios} ${row.jenisPupuk}`} type="number" min="0" step="0.001" value={draftMonthInputs[row.key+'|'+monthKey] ?? String(Number(row.bulan[monthKey].toFixed(3)))} onChange={event=>setDraftMonthInputs(previous=>({...previous,[row.key+'|'+monthKey]:event.target.value}))} onBlur={event=>{updatePptsMonth(row,monthKey,event.currentTarget.value);setDraftMonthInputs(previous=>{const next={...previous};delete next[row.key+'|'+monthKey];return next;});}} className="w-[82px] rounded border border-slate-300 bg-white px-1.5 py-1 text-right tabular-nums focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"/>}</td>)}
                 <td className="px-2 py-2 text-right font-black tabular-nums">{number(total)}</td></tr>; })}
               {!kioskPivotRows.length&&<tr><td colSpan={17} className="px-4 py-8 text-center text-slate-500">Tidak ada alokasi PPTS untuk filter ini.</td></tr>}
             </tbody>
