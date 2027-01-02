@@ -238,7 +238,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     setIsSkModalOpen(true);
   };
 
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
+  const [activeSubTab, setActiveSubTab] = useState<SubTab>(initialKecamatan ? 'per_petani' : 'per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
   const [filterKecamatan, setFilterKecamatan] = useState(initialKecamatan);
   useEffect(() => {
@@ -1027,6 +1027,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       </div>
 
       {/* Wilayah Filter Bar (Compact) */}
+      {!initialKecamatan && (
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
           <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1095,8 +1096,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </div>
       </div>
 
+      )}
+
       {/* Sub-tab Switcher (Compact) */}
       <div className="sipupuk-subtabs text-xs">
+        {!initialKecamatan && (
         <button
           onClick={() => setActiveSubTab('per_wilayah')}
           className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
@@ -1111,6 +1115,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             {wilayahSummary.length}
           </span>
         </button>
+        )}
 
         <button
           onClick={() => setActiveSubTab('per_petani')}
@@ -1195,7 +1200,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       </div>
 
       {/* Sub-tab 0: Rekap per Wilayah with Sticky Table Header */}
-      {activeSubTab === 'per_wilayah' && (
+      {activeSubTab === 'per_wilayah' && !initialKecamatan && (
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden space-y-3 p-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
