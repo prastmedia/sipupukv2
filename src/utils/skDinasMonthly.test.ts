@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCoverageScopeKey } from './kiosCoverage';
+import { aggregateMonthlySkRows } from './skDinasStorage';
 import { buildMonthlyKioskAllocation, buildMonthlyDashboard, emptyMonthlyValues, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
 
 test('SK monthly header aliases normalize Indonesian month spellings', () => {
@@ -76,6 +77,26 @@ test('monthly dashboard apportions F6 to distributor rows with no double countin
   assert.equal(january.reduce((sum,row)=>sum+row.alokasiSK,0),400);
   assert.equal(january.reduce((sum,row)=>sum+row.realisasiF6,0),40);
   assert.equal(january.reduce((sum,row)=>sum+row.alokasiErdkk,0),400);
+});
+
+test('monthly distributor rows are the canonical annual SK total per district and fertilizer', () => {
+  const monthsA = emptyMonthlyValues();
+  monthsA.JAN = 100;
+  monthsA.FEB = 50;
+  const monthsB = emptyMonthlyValues();
+  monthsB.JAN = 250;
+  const monthsOtherYear = emptyMonthlyValues();
+  monthsOtherYear.JAN = 999;
+  const aggregate = aggregateMonthlySkRows([
+    { kabupaten:'Kabupaten Klaten', kecamatan:'Pedan', jenisPupuk:'UREA', tahun:2027, bulan:monthsA },
+    { kabupaten:'Klaten', kecamatan:'Pedan', jenisPupuk:'Urea', tahun:2027, bulan:monthsB },
+    { kabupaten:'Kabupaten Klaten', kecamatan:'Pedan', jenisPupuk:'UREA', tahun:2026, bulan:monthsOtherYear },
+    { kabupaten:'Kabupaten Klaten', kecamatan:'Wedi', jenisPupuk:'UREA', tahun:2027, bulan:monthsOtherYear },
+  ], 'Klaten', 'Pedan', 2027);
+  assert.ok(aggregate);
+  assert.equal(aggregate?.totals.urea, 400);
+  assert.equal(aggregate?.year, 2027);
+  assert.equal(aggregate?.rowCount, 2);
 });
 
 test('monthly PPTS allocation follows active coverage assignment instead of original e-RDKK kiosk', () => {
