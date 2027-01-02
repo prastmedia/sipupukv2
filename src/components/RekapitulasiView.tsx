@@ -238,7 +238,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     setIsSkModalOpen(true);
   };
 
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>('per_wilayah');
+  const [activeSubTab, setActiveSubTab] = useState<SubTab>(initialKecamatan ? 'per_petani' : 'per_wilayah');
   const [filterKabupaten, setFilterKabupaten] = useState(initialKabupaten);
   const [filterKecamatan, setFilterKecamatan] = useState(initialKecamatan);
   useEffect(() => {
@@ -1026,75 +1026,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </div>
       </div>
 
-      {/* Wilayah Filter Bar (Compact) */}
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-          <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Pilah Wilayah:</span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap flex-1 sm:max-w-xl">
-          <div className="flex-1 min-w-[140px]">
-            <select
-              value={filterKabupaten}
-              onChange={(e) => {
-                setFilterKabupaten(e.target.value);
-                setFilterKecamatan('');
-                setCurrentPage(1);
-              }}
-              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500"
-            >
-              <option value="">Semua Kabupaten ({kabupatenOptions.length})</option>
-              {kabupatenOptions.map((k, i) => (
-                <option key={i} value={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex-1 min-w-[140px]">
-            <select
-              value={filterKecamatan}
-              onChange={(e) => {
-                setFilterKecamatan(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500"
-            >
-              <option value="">Semua Kecamatan ({kecamatanOptions.length})</option>
-              {kecamatanOptions.map((kc, i) => (
-                <option key={i} value={kc}>
-                  {kc}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(filterKabupaten || filterKecamatan) && (
-            <button
-              onClick={() => {
-                setFilterKabupaten('');
-                setFilterKecamatan('');
-                setCurrentPage(1);
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition cursor-pointer"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-[11px] font-bold text-slate-600">Tampilkan rekapitulasi berdasarkan:</label>
-          <select value={recapSource} onChange={(e) => setRecapSource(e.target.value as 'erdkk' | 'sk_dinas')} className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800">
-            <option value="erdkk">e-RDKK</option>
-            <option value="sk_dinas">SK Dinas</option>
-          </select>
-          <span className="text-[11px] font-medium text-slate-500">{activeFarmers.length} Petani Terpilih</span>
-        </div>
-      </div>
-
+      {/* Filter wilayah disembunyikan saat modul dibuka dalam konteks satu kecamatan. */}
       {/* Sub-tab Switcher (Compact) */}
       <div className="sipupuk-subtabs text-xs">
         <button
@@ -1195,7 +1127,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       </div>
 
       {/* Sub-tab 0: Rekap per Wilayah with Sticky Table Header */}
-      {activeSubTab === 'per_wilayah' && (
+      {activeSubTab === 'per_wilayah' && !initialKecamatan && (
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden space-y-3 p-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
