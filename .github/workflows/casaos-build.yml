@@ -56,9 +56,12 @@ jobs:
         run: npm test
       - name: TypeScript type check
         run: npm run lint
+      - name: Prepare short application version
+        id: app-version
+        run: echo "short_sha=$(printf '%s' "$GITHUB_SHA" | cut -c1-2)" >> "$GITHUB_OUTPUT"
       - name: Build frontend
         env:
-          VITE_APP_VERSION: ${{ github.run_number }}.${{ github.run_attempt }}+${{ github.sha }}
+          VITE_APP_VERSION: ${{ github.run_number }}.${{ github.run_attempt }}+${{ steps.app-version.outputs.short_sha }}
         run: npm run build
       - name: Validate server TypeScript bundle
         run: npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sipupuk-server.js
@@ -374,7 +377,7 @@ jobs:
           context: .
           file: ./Dockerfile
           build-args: |
-            VITE_APP_VERSION=${{ github.run_number }}.${{ github.run_attempt }}+${{ github.sha }}
+            VITE_APP_VERSION=${{ github.run_number }}.${{ github.run_attempt }}+${{ steps.app-version.outputs.short_sha }}
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
