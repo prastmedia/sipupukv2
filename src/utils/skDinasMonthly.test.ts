@@ -14,7 +14,7 @@ test('monthly row total is sum of all twelve kilogram columns', () => {
     id: 'klaten:pedan:urea', kabupaten: 'Kabupaten Klaten', idDistributor: 'D01',
     distributor: 'Distributor A', kodeKec: '331012', kecamatan: 'Pedan',
     jenisPupuk: 'Urea', tahun: 2027,
-    bulan: { ...Object.fromEntries(['JAN','FEB','MAR','APR','MEI','JUN','JUL','AUG','SEP','OKT','NOP','DES'].map((m) => [m, 10])) },
+    bulan: Object.fromEntries(['JAN','FEB','MAR','APR','MEI','JUN','JUL','AUG','SEP','OKT','NOP','DES'].map((m) => [m, 10])) as ReturnType<typeof emptyMonthlyValues>,
     total: 999,
   });
   assert.equal(getSkRowTotal(row), 120);
@@ -53,7 +53,7 @@ test('monthly dashboard apportions F6 to distributor rows with no double countin
   const months = emptyMonthlyValues();
   months.JAN = 100;
   const base = {
-    kabupaten:'Kabupaten Klaten', idDistributor:'D1', distributor:'Distributor 1',
+    id:'r1', kabupaten:'Kabupaten Klaten', idDistributor:'D1', distributor:'Distributor 1',
     kodeKec:'331001', kecamatan:'Pedan', jenisPupuk:'UREA', tahun:2027,
     bulan:months, total:100,
   };
