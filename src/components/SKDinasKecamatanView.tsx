@@ -10,7 +10,7 @@ import {
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
 import { read, utils, writeFile } from 'xlsx';
-import { normalizeFertilizerName, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, emptyMonthlyValues, type AlokasiSKDinasBulanan } from '../utils/skDinasMonthly';
+import { normalizeFertilizerName, normalizeSkMonth, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, emptyMonthlyValues, type AlokasiSKDinasBulanan } from '../utils/skDinasMonthly';
 
 interface WilayahOption {
   namaKabupaten: string;
@@ -32,10 +32,26 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('Sheet pertama tidak ditemukan.');
   const data = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-  const headers = Object.keys(data[0] || {}).map((h) => String(h).trim().toUpperCase());
-  const required = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'];
+  if (!data.length) throw new Error('File Excel tidak berisi baris data.');
+  const canonicalHeader = (raw: string): string => {
+    const header = raw.trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ');
+    const month = normalizeSkMonth(header);
+    if (month) return month;
+    const aliases: Record<string, string> = {
+      'NAMA KABUPATEN': 'KABUPATEN', 'KAB': 'KABUPATEN',
+      'ID DISTRIBUTOR': 'ID DISTRIBUTOR', 'ID DIST': 'ID DISTRIBUTOR', 'KODE DISTRIBUTOR': 'ID DISTRIBUTOR',
+      'NAMA DISTRIBUTOR': 'DISTRIBUTOR',
+      'KODE KECAMATAN': 'KODE KEC', 'KODE KEC': 'KODE KEC', 'KODE KEC.': 'KODE KEC',
+      'NAMA KECAMATAN': 'KECAMATAN', 'KECAMATAN': 'KECAMATAN',
+      'JENIS PUPUK': 'JENIS PUPUK', 'TAHUN': 'TAHUN', 'TOTAL': 'TOTAL',
+    };
+    return aliases[header] || header;
+  };
+  const required = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS];
+  const headers = Object.keys(data[0] || {}).map(canonicalHeader);
   const missing = required.filter((header) => !headers.includes(header));
-  if (missing.length) throw new Error('Header Excel belum sesuai: ' + missing.join(', '));
+  if (missing.length) throw new Error('Header Excel belum sesuai. Kolom wajib yang belum ditemukan: ' + missing.join(', ') + '. Kolom TOTAL dan KODE KEC bersifat opsional.');
+  const yearFromFile = Number(file.name.match(/20\\d{2}/)?.[0]) || new Date().getFullYear();
   const yearFromFile = Number(file.name.match(/20\d{2}/)?.[0]) || new Date().getFullYear();
   const parseNumber = (value: unknown) => {
     if (typeof value === 'number') return value;
@@ -47,7 +63,7 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
     return Number(normalized);
   };
   return data.map((raw, index) => {
-    const values = Object.fromEntries(Object.entries(raw).map(([key, value]) => [String(key).trim().toUpperCase(), value]));
+    const values = Object.fromEntries(Object.entries(raw).map(([key, value]) => [canonicalHeader(String(key)), value]));
     const bulan = emptyMonthlyValues();
     for (const month of SK_DINAS_MONTHS) {
       const value = parseNumber(values[month]);
@@ -64,7 +80,7 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
       throw new Error(`Identitas data wajib belum lengkap pada baris ${index + 2}.`);
     }
     const tahun = Number(values.TAHUN) || yearFromFile;
-    const declaredTotal = values.TOTAL === '' ? null : parseNumber(values.TOTAL);
+    const declaredTotal = values.TOTAL === undefined || values.TOTAL === '' ? null : parseNumber(values.TOTAL);
     const calculatedTotal = SK_DINAS_MONTHS.reduce((sum, month) => sum + bulan[month], 0);
     if (declaredTotal !== null && (!Number.isFinite(declaredTotal) || Math.abs(declaredTotal - calculatedTotal) > 0.001)) {
       throw new Error(`TOTAL pada baris ${index + 2} tidak sama dengan penjumlahan Januari–Desember.`);
