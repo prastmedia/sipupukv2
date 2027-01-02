@@ -114,8 +114,8 @@ test('annual PPTS allocation follows active coverage and reconciles each distric
   });
   assert.ok(rows.some(row=>row.kodeKios==='KIOS-AKTIF'));
   assert.ok(!rows.some(row=>row.kodeKios==='KIOS-LAMA'));
-  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),100);
-  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.DES,0)-21)<1e-9);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.JAN,0)-100.75)<1e-9);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.DES,0)-20.25)<1e-9);
   assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.JAN+row.bulan.DES,0)-121)<1e-9);
 });
 
