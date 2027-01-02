@@ -5,6 +5,7 @@ import {
   findAlokasiSKDinasForKecamatan,
   getStoredAlokasiSKDinasList,
   upsertAlokasiSKDinasInList,
+  hasMonthlySkForKecamatan,
 } from '../utils/skDinasStorage';
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
@@ -163,7 +164,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   const getRow = (kecamatan: string) => {
     const key = rowKey(selectedKabupaten, kecamatan);
     const resolvedEntry = findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear);
-    const hasMonthlySource = monthlyRows.some((row) => row.tahun === monthlyYear && rowKey(row.kabupaten, row.kecamatan) === key);
+    const hasMonthlySource = hasMonthlySkForKecamatan(selectedKabupaten, kecamatan, monthlyYear);
     if (hasMonthlySource && resolvedEntry) {
       return { ...(drafts[key] || {}), ...resolvedEntry, statusSK: drafts[key]?.statusSK ?? resolvedEntry.statusSK ?? '' };
     }
@@ -341,7 +342,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
               {kecamatanList.map((kecamatan) => {
                 const key = rowKey(selectedKabupaten, kecamatan);
                 const row = getRow(kecamatan);
-                const monthlyBacked = monthlyRows.some((item) => item.tahun === monthlyYear && rowKey(item.kabupaten, item.kecamatan) === key);
+                const monthlyBacked = hasMonthlySkForKecamatan(selectedKabupaten, kecamatan, monthlyYear);
                 const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear));
                 return (
                   <tr key={key} className={dirty[key] ? 'bg-amber-50/60' : 'hover:bg-slate-50'}>
