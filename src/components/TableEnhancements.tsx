@@ -104,10 +104,6 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
 
 
 function getExportRows(table: HTMLTableElement): any[][] {
-  const filterInfo = table.closest<HTMLElement>('[data-export-filter]')?.dataset.exportFilter
-    || table.closest<HTMLElement>('[data-filter-summary]')?.dataset.filterSummary
-    || '';
-  const safeFilterInfo = filterInfo.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\"/g, '&quot;').replace(/'/g, '&#39;');
   const customRows = table.dataset.exportRows;
   if (customRows) {
     try {
@@ -164,6 +160,10 @@ function exportTableToPdf(table: HTMLTableElement) {
     || table.caption?.textContent?.trim()
     || 'Laporan SI-PUPUK';
   const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
+  const filterInfo = table.closest<HTMLElement>('[data-export-filter]')?.dataset.exportFilter
+    || table.closest<HTMLElement>('[data-filter-summary]')?.dataset.filterSummary
+    || '';
+  const safeFilterInfo = filterInfo.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\"/g, '&quot;').replace(/'/g, '&#39;');
   const customRows = table.dataset.exportRows;
   let printableTable = clone.outerHTML;
   if (customRows) {
