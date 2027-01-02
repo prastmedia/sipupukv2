@@ -137,16 +137,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
 
   useEffect(() => {
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
-      setSkDinasList(Array.isArray(detail) ? getStoredAlokasiSKDinasList() : getStoredAlokasiSKDinasList());
-    };
-    const refreshMonthly = () => setSkDinasList(getStoredAlokasiSKDinasList());
+    const refresh = () => setSkDinasList(getStoredAlokasiSKDinasList());
     window.addEventListener('sipupuk:sk-dinas-updated', refresh);
-    window.addEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly);
+    window.addEventListener('sipupuk:sk-dinas-monthly-updated', refresh);
     return () => {
       window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
-      window.removeEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly);
+      window.removeEventListener('sipupuk:sk-dinas-monthly-updated', refresh);
     };
   }, []);
 
