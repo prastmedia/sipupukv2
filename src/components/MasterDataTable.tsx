@@ -276,7 +276,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
           {canExport && <button
             onClick={handleExport}
             disabled={isExporting}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            className="sipupuk-export-control inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             {isExporting ? (
               <>
