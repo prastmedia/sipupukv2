@@ -140,6 +140,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   },[visibleRows,monthlyRows,year,scopedRecords]);
 
   const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
+  const skTotalsForKioskRows = useMemo(() => visibleRows.reduce((sum,row)=>sum+row.alokasiSK,0),[visibleRows]);
+  const kioskReconciliationDelta = kioskTotals - skTotalsForKioskRows;
 
   return (
     <div className="sipupuk-module space-y-5 p-4 md:p-6">
@@ -206,7 +208,14 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
             </tbody>
           </table>
         </div>
-        <div className="flex justify-between text-xs"><span className="text-slate-500">Total alokasi hasil pembagian ke PPTS</span><b className="tabular-nums">{formatKg(kioskTotals)} Kg</b></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-500">Total alokasi hasil pembagian ke PPTS</span>
+          <b className="tabular-nums">{formatKg(kioskTotals)} Kg</b>
+          <span className="text-slate-500">Total SK kecamatan yang dibagi: {formatKg(skTotalsForKioskRows)} Kg</span>
+          <span className={kioskReconciliationDelta === 0 ? 'font-bold text-emerald-700' : 'font-bold text-amber-700'}>
+            {kioskReconciliationDelta === 0 ? 'Rekonsiliasi sesuai' : `Selisih ${formatKg(kioskReconciliationDelta)} Kg`}
+          </span>
+        </div>
       </section>
     </div>
   );
