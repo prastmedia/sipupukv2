@@ -215,7 +215,7 @@ export default function App() {
   );
 
   // Navigation State
-  const [activeTab, setActiveTab] = useState<ActiveTab>('wilayah_kecamatan');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [kecamatanSubTab, setKecamatanSubTab] = useState<KecamatanSubTab>('dashboard');
   const [selectedFarmer, setSelectedFarmer] = useState<FarmerAggregated | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -1632,6 +1632,8 @@ export default function App() {
   // Authentication handlers
   const handleLoginSuccess = async (user: UserAccount) => {
     const safeUser = { ...user, password: '' };
+    // Always open Dashboard Utama after a successful login, regardless of the last visited module.
+    setActiveTab('dashboard');
 
     // Keep the existing local snapshot intact until the fresh MariaDB snapshot
     // has been downloaded and safely committed to IndexedDB/localStorage.
