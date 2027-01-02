@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMonthlyKioskAllocation, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
+import { buildMonthlyKioskAllocation, buildMonthlyDashboard, emptyMonthlyValues, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
 
 test('SK monthly header aliases normalize Indonesian month spellings', () => {
   assert.equal(normalizeSkMonth('JANUARI'), 'JAN');
@@ -47,8 +47,7 @@ test('monthly PPTS kiosk breakdown preserves the exact district allocation', () 
   assert.ok(rows[1].allocation > rows[0].allocation);
 });
 
-test('monthly dashboard apportions F6 to distributor rows with no double counting', async () => {
-  const { buildMonthlyDashboard, emptyMonthlyValues } = await import('./skDinasMonthly');
+test('monthly dashboard apportions F6 to distributor rows with no double counting', () => {
   const months = emptyMonthlyValues();
   months.JAN = 100;
   const base = {
