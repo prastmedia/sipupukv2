@@ -127,6 +127,12 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const [importMessage,setImportMessage] = useState<{type:'success'|'error';text:string}|null>(null);
   const [manualMonthAdjustments,setManualMonthAdjustments] = useState<Record<string, Partial<Record<SkMonth, number>>>>({});
   const [draftMonthInputs,setDraftMonthInputs] = useState<Record<string,string>>({});
+  const [monitoringPage,setMonitoringPage] = useState(1);
+  const [kioskPage,setKioskPage] = useState(1);
+  const [monthlyPivotPage,setMonthlyPivotPage] = useState(1);
+  const monitoringPageSize = 50;
+  const kioskPageSize = 20;
+  const monthlyPivotPageSize = 25;
   const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v1_${year}_${kabupaten}_${kecamatan}`;
   useEffect(()=>{ try { const saved=JSON.parse(localStorage.getItem(manualStorageKey)||'{}'); setManualMonthAdjustments(saved&&typeof saved==='object'?saved:{}); } catch { setManualMonthAdjustments({}); } },[manualStorageKey]);
 
@@ -174,6 +180,35 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     (fertilizer==='ALL'||row.jenisPupuk===fertilizer) &&
     (!search||[row.idDistributor,row.distributor,row.kodeKec,row.kecamatan,row.jenisPupuk].some(value=>String(value).toLowerCase().includes(search.toLowerCase())))
   ),[dashboardRows,month,fertilizer,search]);
+
+  const monthlyPivotRows = useMemo(() => {
+    type Pivot = {
+      key:string; kabupaten:string; idDistributor:string; distributor:string; kodeKec:string;
+      kecamatan:string; jenisPupuk:SkFertilizer; bulan:Record<SkMonth,number>;
+      totalSK:number; totalErdkk:number; totalF6:number; totalSisa:number;
+    };
+    const grouped = new Map<string,Pivot>();
+    for (const row of dashboardRows) {
+      if (fertilizer !== 'ALL' && row.jenisPupuk !== fertilizer) continue;
+      if (search && ![row.idDistributor,row.distributor,row.kodeKec,row.kecamatan].some(value=>String(value).toLowerCase().includes(search.toLowerCase()))) continue;
+      const key=[row.kabupaten,row.idDistributor,row.distributor,row.kodeKec,row.kecamatan,row.jenisPupuk].join('|').toLocaleLowerCase('id-ID');
+      const current=grouped.get(key) || {
+        key,kabupaten:row.kabupaten,idDistributor:row.idDistributor,distributor:row.distributor,
+        kodeKec:row.kodeKec,kecamatan:row.kecamatan,jenisPupuk:row.jenisPupuk,
+        bulan:Object.fromEntries(SK_DINAS_MONTHS.map(m=>[m,0])) as Record<SkMonth,number>,
+        totalSK:0,totalErdkk:0,totalF6:0,totalSisa:0,
+      };
+      current.bulan[row.bulan]+=row.alokasiSK;
+      current.totalSK+=row.alokasiSK; current.totalErdkk+=row.alokasiErdkk;
+      current.totalF6+=row.realisasiF6; current.totalSisa+=row.sisa;
+      grouped.set(key,current);
+    }
+    return Array.from(grouped.values()).sort((a,b)=>a.kecamatan.localeCompare(b.kecamatan,'id')||a.distributor.localeCompare(b.distributor,'id')||a.jenisPupuk.localeCompare(b.jenisPupuk,'id'));
+  },[dashboardRows,fertilizer,search]);
+
+  const paginatedVisibleRows = useMemo(()=>visibleRows.slice((monitoringPage-1)*monitoringPageSize,monitoringPage*monitoringPageSize),[visibleRows,monitoringPage]);
+  const paginatedMonthlyPivotRows = useMemo(()=>monthlyPivotRows.slice((monthlyPivotPage-1)*monthlyPivotPageSize,monthlyPivotPage*monthlyPivotPageSize),[monthlyPivotRows,monthlyPivotPage]);
+  const paginatedKioskPivotRows = useMemo(()=>kioskPivotRows.slice((kioskPage-1)*kioskPageSize,kioskPage*kioskPageSize),[kioskPivotRows,kioskPage]);
 
   const totals=useMemo(()=>visibleRows.reduce((acc,row)=>{
     acc.sk+=row.alokasiSK; acc.erdkk+=row.alokasiErdkk;
@@ -255,29 +290,36 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
 
   const kioskRows=useMemo(()=>{
     const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
-    // Build the annual split once per district/fertilizer. Jan–Nov kiosk values
-    // are whole kilograms; all fractional remainders are carried into December.
-    const kioskScopeRows = dashboardRows.filter(row => fertilizer==='ALL'||row.jenisPupuk===fertilizer);
-    const scopeKeys = new Set(kioskScopeRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk].join('|')));
-    for(const scopeKey of scopeKeys){
+    // Build grouped scopes in one pass to avoid repeatedly scanning all dashboard and farmer rows.
+    const scopeRowsByKey=new Map<string,typeof dashboardRows>();
+    for(const row of dashboardRows){
+      if(fertilizer!=='ALL'&&row.jenisPupuk!==fertilizer) continue;
+      const key=[row.kabupaten,row.kecamatan,row.jenisPupuk].join('|');
+      const rows=scopeRowsByKey.get(key);
+      if(rows) rows.push(row); else scopeRowsByKey.set(key,[row]);
+    }
+    const recordsByScope=new Map<string,PetaniRecord[]>();
+    for(const record of scopedRecords){
+      const key=[record.kabupaten,record.kecamatan].join('|');
+      const rows=recordsByScope.get(key);
+      if(rows) rows.push(record); else recordsByScope.set(key,[record]);
+    }
+    for(const [scopeKey,scopeRows] of scopeRowsByKey){
       const [kab,kec,pupuk]=scopeKey.split('|');
-      const scopeRows=kioskScopeRows.filter(row=>row.kabupaten===kab&&row.kecamatan===kec&&row.jenisPupuk===pupuk);
       const districtMonthlyAllocations=Object.fromEntries(SK_DINAS_MONTHS.map(monthKey=>[
-        monthKey,scopeRows.filter(row=>row.bulan===monthKey).reduce((sum,row)=>sum+row.alokasiSK,0),
+        monthKey,scopeRows.reduce((sum,row)=>sum+(row.bulan===monthKey?row.alokasiSK:0),0),
       ])) as Record<SkMonth,number>;
-      const districtRecordsForKec=scopedRecords.filter(record=>isSameKabupaten(record.kabupaten,kab)&&isSameKecamatan(record.kecamatan,kec));
+      const districtRecordsForKec=recordsByScope.get([kab,kec].join('|'))||[];
       const distributed=buildMonthlyKioskAnnualAllocation({
         districtMonthlyAllocations,
         records:districtRecordsForKec as unknown as Array<Record<string,unknown>&{kabupaten?:string;kecamatan?:string;kodeDesa?:string;namaPoktan?:string;kodeKios?:string;namaKios?:string}>,
         coverageAssignments,
         fertilizer:pupuk as SkFertilizer,
       });
-      distributed.forEach(k=>SK_DINAS_MONTHS.forEach(monthKey=>allRows.push({
-        distributor:'Total Kecamatan',
-        idDistributor:'—',
-        kecamatan:kec,jenisPupuk:pupuk as SkFertilizer,bulan:monthKey,
-        kodeKios:k.kodeKios,namaKios:k.namaKios,allocation:k.bulan[monthKey],
-      })));
+      for(const kiosk of distributed) for(const monthKey of SK_DINAS_MONTHS) allRows.push({
+        distributor:'Total Kecamatan',idDistributor:'—',kecamatan:kec,jenisPupuk:pupuk as SkFertilizer,
+        bulan:monthKey,kodeKios:kiosk.kodeKios,namaKios:kiosk.namaKios,allocation:kiosk.bulan[monthKey],
+      });
     }
     return allRows;
   },[dashboardRows,fertilizer,scopedRecords,coverageAssignments]);
