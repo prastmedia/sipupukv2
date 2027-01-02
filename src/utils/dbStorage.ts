@@ -68,6 +68,7 @@ export interface UnpackedSingleDatabase {
   deletedUsernames: string[];
   kiosCoverage?: KiosCoverageState;
   skDinas?: AlokasiSKDinas[];
+  skDinasMonthly?: AlokasiSKDinasBulanan[];
 }
 
 export interface LocalPartitionCacheDoc {
