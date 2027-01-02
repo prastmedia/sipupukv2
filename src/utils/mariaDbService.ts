@@ -441,6 +441,7 @@ export async function pullDatabaseFromMariaDb(
       ipubersRecords: ipRecords,
       kiosCoverage: rawSnapshot.kiosCoverage,
       skDinas: rawSnapshot.skDinas,
+      skDinasMonthly: rawSnapshot.skDinasMonthly,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     },
