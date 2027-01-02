@@ -1944,6 +1944,7 @@ export default function App() {
                   onSelectFarmer={handleSelectFarmer}
                   kartuTaniRecords={scopedKartuTaniRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
                   ipubersRecords={scopedIpubersRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                  coverageAssignments={kiosCoverage.assignments}
                   initialKabupaten={selectedKabupaten}
                   initialKecamatan={selectedKecamatan}
                 />
