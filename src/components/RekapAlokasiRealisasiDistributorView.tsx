@@ -45,8 +45,11 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     ...monthlyRows.map((row) => Number(row.tahun)).filter((y) => y > 2000),
   ])).sort((a,b)=>b-a),[records,monthlyRows,currentYear]);
   const [year,setYear] = useState(() => {
-    if (monthlyRows.some((row) => Number(row.tahun) === currentYear)) return currentYear;
-    return Math.max(currentYear, ...monthlyRows.map((row) => Number(row.tahun) || 0));
+    const dataYears = [
+      ...records.map((record) => Number((record as any).tahun)).filter((value) => value > 2000),
+      ...monthlyRows.map((row) => Number(row.tahun)).filter((value) => value > 2000),
+    ];
+    return dataYears.includes(currentYear) ? currentYear : (dataYears.length ? Math.max(...dataYears) : currentYear);
   });
   const [kabupaten,setKabupaten] = useState(initialKabupaten);
   const [kecamatan,setKecamatan] = useState(initialKecamatan);
