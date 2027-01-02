@@ -1470,7 +1470,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           </div>
 
           <div className="max-h-[65vh] overflow-y-auto border border-slate-200 rounded-xl shadow-xs">
-            <table data-export-title="Rekapitulasi Alokasi per Petani" data-export-rows={filteredFarmersPdfRowsJson} className="w-full text-xs text-left border-collapse">
+            <table data-export-title="Rekapitulasi Alokasi per Petani" data-export-filter={activeFilterText} data-export-rows={filteredFarmersPdfRowsJson} className="w-full text-xs text-left border-collapse">
               <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200 sticky top-0 z-20 shadow-xs text-[10px]">
                 <tr>
                   <th className="p-2.5 bg-slate-100">No KTP (NIK)</th>
