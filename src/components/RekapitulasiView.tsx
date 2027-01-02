@@ -9,6 +9,7 @@ import {
   upsertAlokasiSKDinasInList,
   removeAlokasiSKDinasFromList,
   findAlokasiSKDinasForKecamatan,
+  hasMonthlySkForKecamatan,
 } from '../utils/skDinasStorage';
 import {
   BarChart3,
@@ -236,6 +237,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
 
   const openSkEditor = (kabupaten: string, kecamatan: string) => {
+    if (hasMonthlySkForKecamatan(kabupaten, kecamatan)) return;
     setSkModalKecamatan(kecamatan);
     setIsSkModalOpen(true);
   };
@@ -1203,9 +1205,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span>Persentase SK Dinas dibanding total e-RDKK per jenis pupuk — proporsi diturunkan ke rincian berdasarkan alokasi e-RDKK.</span>
                       {filterKabupaten && filterKecamatan && (
-                        <button type="button" onClick={() => openSkEditor(filterKabupaten, filterKecamatan)} className="px-2.5 py-1 rounded-lg bg-white text-teal-900 text-[10px] font-black">
-                          {getSkFor(filterKabupaten, filterKecamatan) ? 'Edit SK Dinas' : 'Input SK Dinas'}
-                        </button>
+                        hasMonthlySkForKecamatan(filterKabupaten, filterKecamatan)
+                          ? <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white">Sumber: breakdown SK bulanan</span>
+                          : <button type="button" onClick={() => openSkEditor(filterKabupaten, filterKecamatan)} className="px-2.5 py-1 rounded-lg bg-white text-teal-900 text-[10px] font-black">
+                              {getSkFor(filterKabupaten, filterKecamatan) ? 'Edit SK Dinas Legacy' : 'Input SK Dinas Legacy'}
+                            </button>
                       )}
                     </div>
                   </th>
@@ -1260,9 +1264,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       <td className="p-2.5 font-bold text-teal-900">
                         {w.kecamatan}
                         <div className="mt-1 text-[9px]">
-                          <button type="button" onClick={() => openSkEditor(w.kabupaten, w.kecamatan)} className="text-teal-700 underline font-bold">
-                            {sk ? 'Edit SK Dinas' : 'Input SK Dinas'}
-                          </button>
+                          {hasMonthlySkForKecamatan(w.kabupaten, w.kecamatan)
+                            ? <span className="font-bold text-emerald-700">Dari breakdown bulanan</span>
+                            : <button type="button" onClick={() => openSkEditor(w.kabupaten, w.kecamatan)} className="text-teal-700 underline font-bold">
+                                {sk ? 'Edit SK Dinas Legacy' : 'Input SK Dinas Legacy'}
+                              </button>}
                         </div>
                       </td>
                       <td className="p-2.5 text-center font-semibold text-slate-700">{w.totalDesa}</td>
