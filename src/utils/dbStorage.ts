@@ -91,7 +91,7 @@ let memoryIsCleared = false;
 let memoryDbChecksum = '';
 let memoryKiosCoverage: KiosCoverageState | undefined;
 let memorySkDinas: AlokasiSKDinas[] = getStoredAlokasiSKDinasList();
-let memorySkDinasMonthly: AlokasiSKDinasBulanan[] = (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })();
+let memorySkDinasMonthly: AlokasiSKDinasBulanan[] = (() => { try { return typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]') : []; } catch { return []; } })();
 
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -651,6 +651,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         ipubersChecksum: computeCompactTableChecksum(singleSnap.ipubers),
         coverageChecksum: singleSnap.kiosCoverage ? fnv1aHash(JSON.stringify(singleSnap.kiosCoverage)).toString(16) : undefined,
         skDinasChecksum: fnv1aHash(JSON.stringify(memorySkDinas)).toString(16),
+        skDinasMonthlyChecksum: fnv1aHash(JSON.stringify(memorySkDinasMonthly)).toString(16),
       });
 
     // Ensure LocalStorage mirrors stay populated for synchronous 0ms boot
@@ -730,6 +731,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
       usersList,
       deletedUsernames,
       skDinas: memorySkDinas,
+      skDinasMonthly: memorySkDinasMonthly,
     };
   }
 
