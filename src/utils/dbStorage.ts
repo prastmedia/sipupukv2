@@ -388,6 +388,7 @@ export async function saveSingleDatabaseToDB(payload: {
   isCleared?: boolean;
   kiosCoverage?: KiosCoverageState;
   skDinas?: AlokasiSKDinas[];
+  skDinasMonthly?: AlokasiSKDinasBulanan[];
 }): Promise<string> {
   if (payload.records !== undefined) {
     memoryMasterRecords = Array.isArray(payload.records) ? payload.records : [];
@@ -534,6 +535,7 @@ export async function saveRawSingleDatabaseSnapshotToDB(
     deletedUsernames: string[];
     kiosCoverage?: KiosCoverageState;
     skDinas?: AlokasiSKDinas[];
+    skDinasMonthly?: AlokasiSKDinasBulanan[];
   }
 ): Promise<string> {
   // Persist the complete snapshot to IndexedDB first. Do not report a successful
@@ -681,6 +683,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         deletedUsernames,
         kiosCoverage: singleSnap.kiosCoverage,
         skDinas: memorySkDinas,
+        skDinasMonthly: memorySkDinasMonthly,
       };
     }
   }
