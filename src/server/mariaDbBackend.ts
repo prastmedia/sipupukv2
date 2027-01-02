@@ -208,6 +208,7 @@ export async function readSipupukSnapshot(user?: {
       allowedKabupaten.has(normalizeKab(kabupaten)) &&
       (allKecamatan || allowedKecamatan.has(normalizeKec(kecamatan)))
     );
+    if (!globalAccess) skDinasMonthly = skDinasMonthly.filter((item: any) => permitted(item?.kabupaten, item?.kecamatan));
     let wilayahList = Number(row.version) >= 5 ? await readWilayahRows(conn, regionFilter) : JSON.parse(row.wilayah_json);
     if (globalCompactFastPath) {
       return {
@@ -433,12 +434,13 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, exe
   if (tables.skDinasMonthly !== undefined) {
     const monthlyRows = Array.isArray(tables.skDinasMonthly) ? tables.skDinasMonthly : [];
     // Keep monthly records inside the existing tenant SK state row for backward-compatible deployments.
-    const legacyRows = Array.isArray(tables.skDinas) ? tables.skDinas : [];
+    const legacyRows = Array.isArray(tables.skDinas)
+      ? tables.skDinas.filter((item: any) => item?.id !== '__monthly__')
+      : [];
     await executor.execute(
       'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
       [JSON.stringify([...legacyRows, { id: '__monthly__', monthlyRows }]), meta.updatedAt]
-    );
-  } else if (tables.skDinas !== undefined) {
+    );  } else if (tables.skDinas !== undefined) {
     await executor.execute(
       'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
       [JSON.stringify(Array.isArray(tables.skDinas) ? tables.skDinas : []), meta.updatedAt]
