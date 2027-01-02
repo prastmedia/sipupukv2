@@ -68,7 +68,8 @@ type SubTab =
   | 'per_musim_tanam'
   | 'per_komoditas'
   | 'per_poktan'
-  | 'per_kios';
+  | 'per_kios'
+  | 'per_bulan';
 
 export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   farmers,
@@ -1167,6 +1168,18 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveSubTab('per_bulan')}
+          className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'per_bulan'
+              ? 'border-sky-600 text-sky-800 bg-sky-50/50'
+              : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 text-sky-600" />
+          <span>Alokasi Bulanan & F6</span>
+        </button>
+
+        <button
           onClick={() => setActiveSubTab('per_kios')}
           className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
             activeSubTab === 'per_kios'
@@ -2232,6 +2245,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           )}
         </div>
       )}
+      {activeSubTab === 'per_bulan' && (
       <section className="mt-8 border-t-2 border-sky-200 pt-6">
         <div className="mb-3">
           <h2 className="text-lg font-black text-slate-900">Rekapitulasi Alokasi Bulanan & Realisasi F6 Distributor</h2>
@@ -2246,6 +2260,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           initialKecamatan={filterKecamatan}
         />
       </section>
+      )}
       <ModalAlokasiSKDinas
         isOpen={isSkModalOpen}
         onClose={() => setIsSkModalOpen(false)}
