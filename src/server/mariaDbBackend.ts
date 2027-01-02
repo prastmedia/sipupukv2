@@ -179,8 +179,9 @@ export async function readSipupukSnapshot(user?: {
     let skDinas: any = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : undefined;
     let skDinasMonthly: any[] = [];
     if (Array.isArray(skDinas)) {
-      const embedded = skDinas.flatMap((entry: any) => Array.isArray(entry?.monthlyRows) ? entry.monthlyRows : []);
-      if (embedded.length) skDinasMonthly = embedded;
+      const embedded = skDinas.find((entry: any) => entry?.id === '__monthly__');
+      if (Array.isArray(embedded?.monthlyRows)) skDinasMonthly = embedded.monthlyRows;
+      skDinas = skDinas.filter((entry: any) => entry?.id !== '__monthly__');
     }
     const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
     const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
