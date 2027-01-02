@@ -99,6 +99,27 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     acc.f6Estimated+=row.realisasiF6; return acc;
   },{sk:0,erdkk:0,f6Estimated:0}),[visibleRows]);
 
+  const percentage = (realized:number, allocation:number) => allocation > 0 ? (realized / allocation) * 100 : 0;
+
+  // Distributor recap is grouped across kecamatan using the distributor ID/name
+  // supplied by the monthly SK breakdown; no separate distributor mapping is introduced.
+  const distributorSummary=useMemo(()=>{
+    const grouped=new Map<string,{idDistributor:string;distributor:string;sk:number;erdkk:number;f6:number;sisa:number}>();
+    dashboardRows
+      .filter(row=>(month==='ALL'||row.bulan===month)&&(fertilizer==='ALL'||row.jenisPupuk===fertilizer))
+      .filter(row=>!search||[row.idDistributor,row.distributor].some(value=>String(value).toLowerCase().includes(search.toLowerCase())))
+      .forEach(row=>{
+        const key=[row.idDistributor.trim().toLocaleLowerCase('id-ID'),row.distributor.trim().toLocaleLowerCase('id-ID')].join('|');
+        const current=grouped.get(key)||{idDistributor:row.idDistributor,distributor:row.distributor,sk:0,erdkk:0,f6:0,sisa:0};
+        current.sk+=row.alokasiSK;
+        current.erdkk+=row.alokasiErdkk;
+        current.f6+=row.realisasiF6;
+        current.sisa+=row.sisa;
+        grouped.set(key,current);
+      });
+    return Array.from(grouped.values()).sort((a,b)=>a.distributor.localeCompare(b.distributor,'id'));
+  },[dashboardRows,month,fertilizer,search]);
+
   const actualDistrictF6=useMemo(()=>{
     const months=month==='ALL'?SK_DINAS_MONTHS:[month];
     const fertilizers=fertilizer==='ALL'?SK_DINAS_FERTILIZERS:[fertilizer];
@@ -188,18 +209,39 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div>
+          <h3 className="font-black text-slate-900">Rekapitulasi Alokasi per Distributor</h3>
+          <p className="mt-1 text-xs text-slate-500">Penjumlahan langsung breakdown SK Dinas seluruh kecamatan sesuai ID dan nama distributor pada filter bulan dan jenis pupuk.</p>
+        </div>
+        <div className="overflow-auto rounded-lg border border-slate-200">
+          <table className="min-w-[900px] w-full text-xs">
+            <thead className="bg-slate-800 text-white"><tr>{['ID DISTRIBUTOR','NAMA DISTRIBUTOR','ALOKASI SK (Kg)','ALOKASI e-RDKK (Kg)','REALISASI F6 EST. (Kg)','SISA SK (Kg)','% REALISASI SK','% REALISASI e-RDKK'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-left">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {distributorSummary.map(row=><tr key={row.idDistributor+'|'+row.distributor}>
+                <td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{number(row.sk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.erdkk)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{number(row.f6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.sisa)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.f6,row.sk))}%</td><td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.f6,row.erdkk))}%</td>
+              </tr>)}
+              {!distributorSummary.length&&<tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Tidak ada data distributor untuk filter ini.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div><h3 className="font-black text-slate-900">Monitoring Distributor per Kecamatan</h3><p className="text-xs text-slate-500 mt-1">Alokasi e-RDKK per bulan dibagi menurut porsi SK Dinas pada bulan terkait. Realisasi per distributor diestimasi dari total realisasi kecamatan dengan bobot porsi SK.</p></div>
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
         </div>
         <div className="overflow-auto rounded-lg border border-slate-200">
           <table className="min-w-[1250px] w-full text-xs">
-            <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['BULAN','KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK','ALOKASI SK (Kg)','ALOKASI e-RDKK (Kg)','REALISASI F6 EST. (Kg)','REALISASI F6 KEC. AKTUAL (Kg)','SISA SK (Kg)'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-left">{h}</th>)}</tr></thead>
+            <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['BULAN','KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK','ALOKASI SK (Kg)','ALOKASI e-RDKK (Kg)','REALISASI F6 EST. (Kg)','REALISASI F6 KEC. AKTUAL (Kg)','SISA SK (Kg)','% REALISASI SK','% REALISASI e-RDKK'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {visibleRows.map((row,index)=><tr key={row.idDistributor+'|'+row.kecamatan+'|'+row.jenisPupuk+'|'+row.bulan} className="hover:bg-slate-50">
-                <td className="px-2 py-2">{MONTH_LABELS[row.bulan]}</td><td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiSK)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiErdkk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiF6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiKecamatan)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.sisa)}</td>
+                <td className="px-2 py-2">{MONTH_LABELS[row.bulan]}</td><td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiSK)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiErdkk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiF6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiKecamatan)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.sisa)}</td><td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.realisasiF6,row.alokasiSK))}%</td><td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.realisasiF6,row.alokasiErdkk))}%</td>
               </tr>)}
-              {!visibleRows.length&&<tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">{kabupaten?'Belum ada data SK Dinas bulanan pada filter ini.':'Pilih Kabupaten untuk menampilkan dashboard.'}</td></tr>}
+              {!visibleRows.length&&<tr><td colSpan={14} className="px-4 py-10 text-center text-slate-500">{kabupaten?'Belum ada data SK Dinas bulanan pada filter ini.':'Pilih Kabupaten untuk menampilkan dashboard.'}</td></tr>}
             </tbody>
           </table>
         </div>
