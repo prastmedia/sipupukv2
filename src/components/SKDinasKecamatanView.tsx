@@ -156,6 +156,11 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
 
   const getRow = (kecamatan: string) => {
     const key = rowKey(selectedKabupaten, kecamatan);
+    const hasMonthlySource = monthlyRows.some((row) => row.tahun === monthlyYear && rowKey(row.kabupaten, row.kecamatan) === key);
+    if (hasMonthlySource) {
+      const monthlyEntry = findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear);
+      if (monthlyEntry) return { ...(drafts[key] || {}), ...monthlyEntry, statusSK: drafts[key]?.statusSK ?? monthlyEntry.statusSK ?? '' };
+    }
     return drafts[key] || findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan) || emptyEntry(selectedKabupaten, kecamatan);
   };
 
@@ -330,14 +335,15 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
               {kecamatanList.map((kecamatan) => {
                 const key = rowKey(selectedKabupaten, kecamatan);
                 const row = getRow(kecamatan);
-                const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan));
+                const monthlyBacked = monthlyRows.some((item) => item.tahun === monthlyYear && rowKey(item.kabupaten, item.kecamatan) === key);
+                const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyBacked ? monthlyYear : undefined));
                 return (
                   <tr key={key} className={dirty[key] ? 'bg-amber-50/60' : 'hover:bg-slate-50'}>
                     <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-semibold text-slate-700">{selectedKabupaten}</td>
                     <td className="sticky left-44 z-10 bg-inherit px-3 py-2 font-semibold text-slate-800">{kecamatan}</td>
                     {FERTILIZERS.map((field) => (
                       <td key={field.key} className="px-2 py-2">
-                        <input type="number" min="0" step="any" value={Number(row[field.key] || 0)} onChange={(event) => updateRow(kecamatan, { [field.key]: event.target.value === '' ? 0 : Number(event.target.value) })} className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-right tabular-nums focus:border-emerald-500 focus:outline-none" />
+                        <input type="number" min="0" step="any" value={Number(row[field.key] || 0)} disabled={monthlyBacked} title={monthlyBacked ? 'Nilai dihitung otomatis dari breakdown SK Dinas bulanan.' : 'Nilai SK Dinas legacy; akan digantikan setelah breakdown bulanan diimpor.'} onChange={(event) => updateRow(kecamatan, { [field.key]: event.target.value === '' ? 0 : Number(event.target.value) })} className={`w-full rounded-md border border-slate-300 px-2 py-1.5 text-right tabular-nums focus:border-emerald-500 focus:outline-none ${monthlyBacked ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white'}`} />
                       </td>
                     ))}
                     <td className="px-2 py-2">
@@ -357,7 +363,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
           </table>
         </div>
       </div>
-      <p className="text-[11px] text-slate-500">Perubahan hanya memperbarui data SK Dinas pada Kecamatan yang diedit. Data Kecamatan lain dan seluruh rumus distribusi alokasi tetap menggunakan mekanisme SK Dinas yang sudah ada.</p>
+      <p className="text-[11px] text-slate-500">Jika tersedia breakdown bulanan untuk tahun terpilih, total SK per Kecamatan dan jenis pupuk dihitung otomatis dari penjumlahan seluruh distributor dan bulan. Kolom total menjadi hanya-baca agar seluruh modul menggunakan satu sumber SK Dinas. Kecamatan tanpa breakdown bulanan masih menampilkan data legacy sampai dilakukan import.</p>
     </div>
   );
 };
