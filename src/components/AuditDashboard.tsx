@@ -161,14 +161,17 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
     if (!searchTerm.trim()) return baseList;
 
     const term = searchTerm.toLowerCase().trim();
-    return baseList.filter(
-      (f) =>
-        f.ktp.toLowerCase().includes(term) ||
-        f.namaPetani.toLowerCase().includes(term) ||
-        f.poktanList.some((p) => p.toLowerCase().includes(term)) ||
-        f.kiosList.some((k) => k.nama.toLowerCase().includes(term) || k.kode.toLowerCase().includes(term)) ||
-        f.desaList.some((d) => d.toLowerCase().includes(term))
-    );
+    return baseList.filter((f) => {
+      // Audit search covers all exported columns and the detailed anomaly context.
+      const searchable = [
+        f.ktp, f.namaPetani, ...f.poktanList, ...f.kiosList.flatMap((k) => [k.nama, k.kode]),
+        ...f.desaList, ...f.penyuluhList, ...f.komoditasList,
+        f.totalUrea1Tahun, f.totalNpk1Tahun, f.totalNpkFormula1Tahun, f.totalOrganik1Tahun,
+        f.totalZa1Tahun, f.totalSp361Tahun, f.totalOrganikCair1Tahun, f.maxLuasLahanMT,
+        ...f.anomalyReasons,
+      ];
+      return searchable.some((value) => String(value ?? '').toLocaleLowerCase('id-ID').includes(term));
+    });
   }, [
     selectedCategory,
     searchTerm,
