@@ -7,6 +7,9 @@ import {
   upsertAlokasiSKDinasInList,
 } from '../utils/skDinasStorage';
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
+import { read, utils, writeFile } from 'xlsx';
+import { normalizeFertilizerName, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, emptyMonthlyValues, type AlokasiSKDinasBulanan } from '../utils/skDinasMonthly';
 
 interface WilayahOption {
   namaKabupaten: string;
@@ -17,6 +20,62 @@ interface Props {
   registeredWilayah: WilayahOption[];
   initialKabupaten?: string;
 }
+
+type SkMonthlyDraft = AlokasiSKDinasBulanan;
+const monthlyRowId = (row: Pick<SkMonthlyDraft, 'kabupaten' | 'idDistributor' | 'kodeKec' | 'jenisPupuk' | 'tahun'>) =>
+  [row.tahun, row.kabupaten, row.idDistributor, row.kodeKec, row.jenisPupuk].map((v) => String(v || '').trim().toLocaleLowerCase('id-ID')).join('::');
+
+const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Promise<SkMonthlyDraft[]> => {
+  const buffer = await file.arrayBuffer();
+  const workbook = read(buffer, { type: 'array', cellDates: true });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!sheet) throw new Error('Sheet pertama tidak ditemukan.');
+  const data = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+  const headers = Object.keys(data[0] || {}).map((h) => String(h).trim().toUpperCase());
+  const required = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'];
+  const missing = required.filter((header) => !headers.includes(header));
+  if (missing.length) throw new Error('Header Excel belum sesuai: ' + missing.join(', '));
+  const yearFromFile = Number(file.name.match(/20\d{2}/)?.[0]) || new Date().getFullYear();
+  const parseNumber = (value: unknown) => {
+    if (typeof value === 'number') return value;
+    const text = String(value ?? '').trim();
+    if (!text) return 0;
+    const normalized = text.includes(',') && text.includes('.')
+      ? (text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, ''))
+      : text.includes(',') ? text.replace(',', '.') : text;
+    return Number(normalized);
+  };
+  return data.map((raw, index) => {
+    const values = Object.fromEntries(Object.entries(raw).map(([key, value]) => [String(key).trim().toUpperCase(), value]));
+    const bulan = emptyMonthlyValues();
+    for (const month of SK_DINAS_MONTHS) {
+      const value = parseNumber(values[month]);
+      if (!Number.isFinite(value) || value < 0) throw new Error(`Nilai ${month} pada baris ${index + 2} tidak valid.`);
+      bulan[month] = value;
+    }
+    const kabupaten = String(values.KABUPATEN || fallbackKabupaten).trim();
+    const distributor = String(values.DISTRIBUTOR || '').trim();
+    const idDistributor = String(values['ID DISTRIBUTOR'] || '').trim();
+    const kodeKec = String(values['KODE KEC'] || '').trim();
+    const kecamatan = String(values.KECAMATAN || '').trim();
+    const jenisPupuk = normalizeFertilizerName(values['JENIS PUPUK']);
+    if (!kabupaten || !idDistributor || !distributor || !kecamatan || !jenisPupuk) {
+      throw new Error(`Identitas data wajib belum lengkap pada baris ${index + 2}.`);
+    }
+    const tahun = Number(values.TAHUN) || yearFromFile;
+    const declaredTotal = values.TOTAL === '' ? null : parseNumber(values.TOTAL);
+    const calculatedTotal = SK_DINAS_MONTHS.reduce((sum, month) => sum + bulan[month], 0);
+    if (declaredTotal !== null && (!Number.isFinite(declaredTotal) || Math.abs(declaredTotal - calculatedTotal) > 0.001)) {
+      throw new Error(`TOTAL pada baris ${index + 2} tidak sama dengan penjumlahan Januari–Desember.`);
+    }
+    const row: SkMonthlyDraft = {
+      id: monthlyRowId({ kabupaten, idDistributor, kodeKec, jenisPupuk, tahun }),
+      kabupaten, idDistributor, distributor, kodeKec, kecamatan, jenisPupuk,
+      tahun, bulan, total: 0,
+    };
+    return normalizeSkMonthlyRow(row);
+  }).filter(Boolean);
+};
 
 type FertilizerField = 'urea' | 'npk' | 'npkFormula' | 'organik' | 'za' | 'sp36' | 'organikCair';
 
@@ -62,6 +121,10 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [monthlyRows, setMonthlyRows] = useState<SkMonthlyDraft[]>(() => getStoredMonthlySkRows());
+  const [monthlyYear, setMonthlyYear] = useState(new Date().getFullYear());
+  const [monthlyImporting, setMonthlyImporting] = useState(false);
+
 
   useEffect(() => {
     if (!selectedKabupaten && kabupatenList.length > 0) setSelectedKabupaten(kabupatenList[0]);
@@ -72,8 +135,13 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
       const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
       setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
     };
+    const refreshMonthly = (event: Event) => {
+      const detail = (event as CustomEvent<SkMonthlyDraft[]>).detail;
+      if (Array.isArray(detail)) setMonthlyRows(detail);
+    };
+    window.addEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly);
     window.addEventListener('sipupuk:sk-dinas-updated', refresh);
-    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+    return () => { window.removeEventListener('sipupuk:sk-dinas-updated', refresh); window.removeEventListener('sipupuk:sk-dinas-monthly-updated', refreshMonthly); };
   }, []);
 
   const kecamatanList = useMemo(
@@ -130,6 +198,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
       }
       setSkDinasList(nextList);
       await saveSingleDatabaseToDB({ skDinas: nextList });
+      
       incrementPendingMariaDbPush();
       setDirty((previous) => {
         const next = { ...previous };
@@ -142,6 +211,44 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
     } finally {
       setSaving(false);
     }
+  };
+
+
+  const visibleMonthlyRows = monthlyRows.filter((row) =>
+    row.tahun === monthlyYear &&
+    row.kabupaten.trim().toLocaleLowerCase('id-ID') === selectedKabupaten.trim().toLocaleLowerCase('id-ID')
+  );
+
+  const persistMonthlyRows = async (nextRows: SkMonthlyDraft[]) => {
+    setMonthlyRows(nextRows);
+    saveStoredMonthlySkRows(nextRows);
+    await saveSingleDatabaseToDB({ skDinas: skDinasList, skDinasMonthly: nextRows });
+    incrementPendingMariaDbPush();
+  };
+
+  const handleMonthlyImport = async (file?: File) => {
+    if (!file) return;
+    setMonthlyImporting(true);
+    setMessage('');
+    try {
+      const parsed = await parseSkMonthlyWorkbook(file, selectedKabupaten);
+      if (!parsed.length) throw new Error('Tidak ada baris alokasi yang dapat diimpor.');
+      const merged = new Map(monthlyRows.map((row) => [monthlyRowId(row), row]));
+      for (const row of parsed) merged.set(monthlyRowId(row), row);
+      const next = Array.from(merged.values());
+      await persistMonthlyRows(next);
+      setMessage(`Berhasil mengimpor ${parsed.length.toLocaleString('id-ID')} baris alokasi SK Dinas bulanan (Kg).`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Gagal membaca file Excel.');
+    } finally { setMonthlyImporting(false); }
+  };
+
+  const exportMonthlyTemplate = () => {
+    const headers = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'];
+    const example = [selectedKabupaten,'ID001','Nama Distributor','331001','Nama Kecamatan','UREA',...SK_DINAS_MONTHS.map(() => 0),0];
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook, utils.aoa_to_sheet([headers,example]), 'Alokasi SK Dinas');
+    writeFile(workbook, 'Template_Alokasi_SK_Dinas_Bulanan.xlsx');
   };
 
   const dirtyCount = kecamatanList.filter((name) => dirty[rowKey(selectedKabupaten, name)]).length;
@@ -170,6 +277,42 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
       </div>
 
       {message && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</div>}
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+          <div>
+            <h3 className="font-black text-slate-900">Breakdown Alokasi SK Dinas per Distributor / Kecamatan / Bulan</h3>
+            <p className="text-xs text-slate-500 mt-1">Seluruh nilai bulanan dalam kilogram. Kunci data: tahun, kabupaten, ID distributor, kode kecamatan, dan jenis pupuk.</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs font-bold text-slate-600">Tahun
+              <input type="number" value={monthlyYear} onChange={(e) => setMonthlyYear(Number(e.target.value) || new Date().getFullYear())} className="mt-1 block w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <button type="button" onClick={exportMonthlyTemplate} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">Unduh Template Excel</button>
+            <label className={`cursor-pointer rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white ${monthlyImporting ? 'opacity-50 pointer-events-none' : ''}`}>
+              {monthlyImporting ? 'Mengimpor...' : 'Import Excel'}
+              <input type="file" accept=".xlsx,.xls" className="hidden" disabled={monthlyImporting} onChange={(e) => { void handleMonthlyImport(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+            </label>
+          </div>
+        </div>
+        <div className="overflow-auto border border-slate-200 rounded-lg">
+          <table className="min-w-[1850px] w-full text-[11px]">
+            <thead className="bg-slate-800 text-white sticky top-0"><tr>
+              {['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'].map((h) => <th key={h} className="px-2 py-2 text-left whitespace-nowrap">{h}</th>)}
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleMonthlyRows.map((row) => <tr key={row.id} className="hover:bg-slate-50">
+                <td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2">{row.distributor}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td>
+                {SK_DINAS_MONTHS.map((month) => <td key={month} className="px-2 py-2 text-right tabular-nums">{Number(row.bulan[month] || 0).toLocaleString('id-ID')}</td>)}
+                <td className="px-2 py-2 text-right font-black tabular-nums">{getSkRowTotal(row).toLocaleString('id-ID')}</td>
+              </tr>)}
+              {!visibleMonthlyRows.length && <tr><td colSpan={19} className="px-4 py-10 text-center text-slate-500">Belum ada data breakdown bulanan untuk tahun dan Kabupaten ini.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="text-right text-xs text-slate-500">{visibleMonthlyRows.length.toLocaleString('id-ID')} baris · {visibleMonthlyRows.reduce((sum,row) => sum + getSkRowTotal(row),0).toLocaleString('id-ID')} Kg total</div>
+      </section>
+
 
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">

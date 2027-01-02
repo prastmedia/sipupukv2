@@ -9,6 +9,7 @@ import { RegisteredDesa, getStoredDesaList } from './desaUtils';
 import { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import type { KiosCoverageState } from './kiosCoverage';
 import { AlokasiSKDinas, getStoredAlokasiSKDinasList } from './skDinasStorage';
+import type { AlokasiSKDinasBulanan } from './skDinasMonthly';
 import {
   getStoredTransaksiKartuTani,
   getStoredTransaksiIpubers,
@@ -395,6 +396,7 @@ export async function pullDatabaseFromMariaDb(
     // The server snapshot is authoritative for the active tenant. Never fall back
     // to a browser-global SK list: that can leak another Kabupaten/year into this tenant.
     skDinas: Array.isArray(serverSnap.skDinas) ? serverSnap.skDinas as AlokasiSKDinas[] : [],
+    skDinasMonthly: Array.isArray(serverSnap.skDinasMonthly) ? serverSnap.skDinasMonthly as AlokasiSKDinasBulanan[] : [],
   };
 
   const savedChecksum = await saveRawSingleDatabaseSnapshotToDB(rawSnapshot, {
@@ -405,6 +407,7 @@ export async function pullDatabaseFromMariaDb(
     ipubersRecords: ipRecords,
     kiosCoverage: rawSnapshot.kiosCoverage,
     skDinas: rawSnapshot.skDinas,
+    skDinasMonthly: rawSnapshot.skDinasMonthly,
     usersList: cleanUsers,
     deletedUsernames: delUsers,
   });
@@ -438,6 +441,7 @@ export async function pullDatabaseFromMariaDb(
       ipubersRecords: ipRecords,
       kiosCoverage: rawSnapshot.kiosCoverage,
       skDinas: rawSnapshot.skDinas,
+      skDinasMonthly: rawSnapshot.skDinasMonthly,
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     },
@@ -462,6 +466,7 @@ export async function pushDatabaseToMariaDb(
     isCleared?: boolean;
     kiosCoverage?: KiosCoverageState;
     skDinas?: AlokasiSKDinas[];
+    skDinasMonthly?: AlokasiSKDinasBulanan[];
   },
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
@@ -511,6 +516,7 @@ export async function pushDatabaseToMariaDb(
     ipubersChecksum: computeCompactTableChecksum(ipCompact),
     coverageChecksum: payload.kiosCoverage ? fnv1aHash(JSON.stringify(payload.kiosCoverage)).toString(16) : undefined,
     skDinasChecksum: fnv1aHash(JSON.stringify(payload.skDinas ?? getStoredAlokasiSKDinasList())).toString(16),
+    skDinasMonthlyChecksum: fnv1aHash(JSON.stringify(payload.skDinasMonthly ?? [])).toString(16),
   });
 
   onProgress?.(35, 'Menyimpan snapshot terbaru ke Local Storage & IndexedDB...');
@@ -531,6 +537,7 @@ export async function pushDatabaseToMariaDb(
       ipubers: ipCompact,
       ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
       skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+      skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
     },
     {
       records: payload.records,
@@ -540,6 +547,7 @@ export async function pushDatabaseToMariaDb(
       ipubersRecords: payload.ipubersRecords,
       kiosCoverage: payload.kiosCoverage,
       skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+      skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     }
@@ -553,6 +561,7 @@ export async function pushDatabaseToMariaDb(
     ipubers: ipCompact,
     ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
     skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+    skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
   });
 
   const { encoding, payloadStr } = await compressTablesInBrowser(tablesJsonStr);

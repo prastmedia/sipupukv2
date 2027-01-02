@@ -146,6 +146,7 @@ export type ActiveTab =
   | 'master_data'
   | 'wilayah_kecamatan'
   | 'sk_dinas_kecamatan'
+  | 'rekap_distributor_f6'
   | 'master_wilayah'
   | 'transaksi_petani'
   | 'monitoring_tebusan'
