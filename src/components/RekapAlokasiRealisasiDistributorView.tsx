@@ -122,22 +122,38 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
 
   const kioskRows=useMemo(()=>{
     const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
-    for(const row of visibleRows){
-      const matching=monthlyRows.filter(sk=>sk.tahun===year&&sk.idDistributor===row.idDistributor&&sk.jenisPupuk===row.jenisPupuk&&isSameKabupaten(sk.kabupaten,row.kabupaten)&&isSameKecamatan(sk.kecamatan,row.kecamatan));
-      const districtRecordsForKec=scopedRecords.filter(record=>isSameKecamatan(record.kecamatan,row.kecamatan));
-      const distributed=buildMonthlyKioskAllocation({
-        districtAllocation:row.alokasiSK,
-        records:districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeKios?:string;namaKios?:string}>,
-        fertilizer:row.jenisPupuk,
+
+    // Split the district SK monthly total across its e-RDKK PPTS kiosks once per
+    // district / fertilizer / month, not once for each distributor line.
+    const scopeKeys = new Set(visibleRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk,row.bulan].join('|')));
+    for(const scopeKey of scopeKeys){
+      const [kab, kec, pupuk, bulan] = scopeKey.split('|');
+      const scopeRows = visibleRows.filter(row =>
+        row.kabupaten===kab && row.kecamatan===kec && row.jenisPupuk===pupuk && row.bulan===bulan
+      );
+      const districtAllocation = scopeRows.reduce((sum,row)=>sum+row.alokasiSK,0);
+      const districtRecordsForKec = scopedRecords.filter(record =>
+        isSameKabupaten(record.kabupaten,kab) && isSameKecamatan(record.kecamatan,kec)
+      );
+      const distributed = buildMonthlyKioskAllocation({
+        districtAllocation,
+        records: districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeKios?:string;namaKios?:string}>,
+        fertilizer: pupuk as SkFertilizer,
       });
-      distributed.forEach(k=>allRows.push({
-        distributor:row.distributor,idDistributor:row.idDistributor,kecamatan:row.kecamatan,
-        jenisPupuk:row.jenisPupuk,bulan:row.bulan,kodeKios:k.kodeKios,namaKios:k.namaKios,
-        allocation:k.allocation,
+      // Record the actual distributor share separately. Without a distributor
+      // field on the transaction/e-RDKK row, kiosk allocations are a kecamatan
+      // split and therefore are not fabricated as a per-distributor assignment.
+      const distributorShare = scopeRows.reduce((sum,row)=>sum+row.alokasiSK,0);
+      const groupKioskAllocations = distributorShare > 0 ? distributed : [];
+      groupKioskAllocations.forEach(k=>allRows.push({
+        distributor: scopeRows.length===1 ? scopeRows[0].distributor : 'Gabungan Distributor',
+        idDistributor: scopeRows.length===1 ? scopeRows[0].idDistributor : 'GABUNGAN',
+        kecamatan:kec,jenisPupuk:pupuk as SkFertilizer,bulan:bulan as SkMonth,
+        kodeKios:k.kodeKios,namaKios:k.namaKios,allocation:k.allocation,
       }));
     }
     return allRows;
-  },[visibleRows,monthlyRows,year,scopedRecords]);
+  },[visibleRows,scopedRecords]);
 
   const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
   const skTotalsForKioskRows = useMemo(() => visibleRows.reduce((sum,row)=>sum+row.alokasiSK,0),[visibleRows]);
