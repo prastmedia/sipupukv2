@@ -1,6 +1,8 @@
 import type { TransaksiIpubers, TransaksiKartuTani } from '../types/transaksi';
 import { normalizeBulan } from './transaksiStorage';
 import { cleanWilayahKey } from './skDinasStorage';
+import { makeCoverageScopeKey, type KiosCoverageAssignment } from './kiosCoverage';
+import { getResolvedNamaDesa } from './poktanUtils';
 
 export const SK_DINAS_MONTHS = [
   'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN',
@@ -137,41 +139,6 @@ export const upsertSkMonthlyRows = (
   return Array.from(map.values());
 };
 
-export const buildMonthlyKioskAllocation = (args: {
-  districtAllocation: number;
-  records: Array<Record<string, unknown> & {
-    kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string;
-  }>;
-  fertilizer: SkFertilizer;
-}) => {
-  const prefix: Record<SkFertilizer, string> = {
-    UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
-    ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
-  };
-  const kiosWeights = new Map<string, { id:string; kodeKios:string; namaKios:string; weight:number }>();
-  for (const row of args.records) {
-    const kodeKios = String(row.kodeKios || '').trim();
-    const namaKios = String(row.namaKios || '').trim();
-    if (!kodeKios && !namaKios) continue;
-    const id = kodeKios || namaKios.toLocaleUpperCase('id-ID');
-    const weight = [1,2,3].reduce((sum, mt) => sum + Math.max(0, Number(row[prefix[args.fertilizer] + 'MT' + mt] || 0)), 0);
-    const current = kiosWeights.get(id) || { id, kodeKios, namaKios, weight:0 };
-    current.weight += weight;
-    kiosWeights.set(id, current);
-  }
-  const weights = Array.from(kiosWeights.values());
-  const positiveWeights = weights.filter((item) => item.weight > 0);
-  const eligibleTotal = positiveWeights.reduce((sum, item) => sum + item.weight, 0);
-  const distributed = distributeMonthlyAllocation(args.districtAllocation,
-    (eligibleTotal > 0 ? positiveWeights : weights).map((item) => ({ id:item.id, weight: item.weight || 1 }))
-  );
-  const allocationMap = new Map(distributed.map((item) => [item.id,item.allocation]));
-  return weights.map((item) => ({
-    ...item,
-    allocation: allocationMap.get(item.id) || 0,
-  }));
-};
-
 export const distributeMonthlyAllocation = (
   districtTotal: number,
   kioskWeights: Array<{ id: string; weight: number }>
@@ -200,18 +167,30 @@ export const distributeMonthlyAllocation = (
 export const buildMonthlyKioskAllocation = (args: {
   districtAllocation: number;
   records: Array<Record<string, unknown> & {
-    kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string;
+    kabupaten?: string; kecamatan?: string; kodeDesa?: string; namaPoktan?: string;
+    kodeKios?: string; namaKios?: string;
   }>;
+  coverageAssignments: KiosCoverageAssignment[];
   fertilizer: SkFertilizer;
 }) => {
   const prefix: Record<SkFertilizer, string> = {
     UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
     ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
   };
+  const assignments = new Map(args.coverageAssignments.map((item) => [item.scopeKey, item]));
   const kiosWeights = new Map<string, { id:string; kodeKios:string; namaKios:string; weight:number }>();
   for (const row of args.records) {
-    const kodeKios = String(row.kodeKios || '').trim();
-    const namaKios = String(row.namaKios || '').trim();
+    const scopeKey = makeCoverageScopeKey({
+      kabupaten:String(row.kabupaten || ''), kecamatan:String(row.kecamatan || ''),
+      kodeDesa:String(row.kodeDesa || ''),
+      desa:getResolvedNamaDesa(String(row.kodeDesa || ''),String(row.kabupaten || ''),String(row.kecamatan || '')),
+      poktan:String(row.namaPoktan || ''),
+    });
+    const assignment = assignments.get(scopeKey);
+    // Use the active PPTS coverage assignment (including manual moves); fall back
+    // to the original e-RDKK kiosk only when no coverage assignment exists.
+    const kodeKios = String(assignment?.kodeKios || row.kodeKios || '').trim();
+    const namaKios = String(assignment?.namaKios || row.namaKios || '').trim();
     if (!kodeKios && !namaKios) continue;
     const id = kodeKios || namaKios.toLocaleUpperCase('id-ID');
     const weight = [1,2,3].reduce((sum, mt) => sum + Math.max(0, Number(row[prefix[args.fertilizer] + 'MT' + mt] || 0)), 0);
@@ -221,12 +200,10 @@ export const buildMonthlyKioskAllocation = (args: {
   }
   const weights = Array.from(kiosWeights.values());
   const positiveWeights = weights.filter((item) => item.weight > 0);
-  const eligibleTotal = positiveWeights.reduce((sum, item) => sum + item.weight, 0);
-  const distributed = distributeMonthlyAllocation(args.districtAllocation,
-    (eligibleTotal > 0 ? positiveWeights : weights).map((item) => ({ id:item.id, weight: item.weight || 1 }))
-  );
+  const eligible = positiveWeights.length ? positiveWeights : weights;
+  const distributed = distributeMonthlyAllocation(args.districtAllocation, eligible.map((item) => ({ id:item.id, weight:item.weight || 1 })));
   const allocationMap = new Map(distributed.map((item) => [item.id,item.allocation]));
-  return weights.map((item) => ({ ...item, allocation: allocationMap.get(item.id) || 0 }));
+  return weights.map((item) => ({ ...item, allocation:allocationMap.get(item.id) || 0 }));
 };
 export const buildMonthlyDashboard = (args: {
   kabupaten: string;
