@@ -4,6 +4,7 @@ import { RegisteredWilayah } from './wilayahUtils';
 import { RegisteredDesa } from './desaUtils';
 import type { KiosCoverageState } from './kiosCoverage';
 import { AlokasiSKDinas, getStoredAlokasiSKDinasList, saveStoredAlokasiSKDinasList } from './skDinasStorage';
+import type { AlokasiSKDinasBulanan } from './skDinasMonthly';
 import {
   CompactTablePayload,
   fnv1aHash,
@@ -51,6 +52,7 @@ export interface SingleDatabaseSnapshot {
   ipubers: CompactTablePayload;
   kiosCoverage?: KiosCoverageState;
   skDinas?: AlokasiSKDinas[];
+  skDinasMonthly?: AlokasiSKDinasBulanan[];
 }
 
 export interface UnpackedSingleDatabase {
@@ -88,6 +90,7 @@ let memoryIsCleared = false;
 let memoryDbChecksum = '';
 let memoryKiosCoverage: KiosCoverageState | undefined;
 let memorySkDinas: AlokasiSKDinas[] = getStoredAlokasiSKDinasList();
+let memorySkDinasMonthly: AlokasiSKDinasBulanan[] = (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })();
 
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -415,6 +418,7 @@ export async function saveSingleDatabaseToDB(payload: {
   }
   if (payload.kiosCoverage !== undefined) memoryKiosCoverage = payload.kiosCoverage;
   if (payload.skDinas !== undefined) memorySkDinas = Array.isArray(payload.skDinas) ? payload.skDinas : [];
+  if (payload.skDinasMonthly !== undefined) memorySkDinasMonthly = Array.isArray(payload.skDinasMonthly) ? payload.skDinasMonthly : [];
 
   // Enrich wilayahList so any Kabupaten/Kecamatan in records/desa is always registered
   if (!memoryIsCleared) {
@@ -496,6 +500,7 @@ export async function saveSingleDatabaseToDB(payload: {
     ipubers: compactIp,
     ...(memoryKiosCoverage ? { kiosCoverage: memoryKiosCoverage } : {}),
     skDinas: memorySkDinas,
+    skDinasMonthly: memorySkDinasMonthly,
   };
 
   await idbSet(SINGLE_DB_IDB_KEY, snapshot);
@@ -541,6 +546,8 @@ export async function saveRawSingleDatabaseSnapshotToDB(
   memoryDbChecksum = snapshot.dbChecksum || '';
   memoryKiosCoverage = snapshot.kiosCoverage;
   memorySkDinas = Array.isArray(unpacked?.skDinas) ? unpacked.skDinas : (Array.isArray(snapshot.skDinas) ? snapshot.skDinas : memorySkDinas);
+  memorySkDinasMonthly = Array.isArray(unpacked?.skDinasMonthly) ? unpacked.skDinasMonthly : (Array.isArray(snapshot.skDinasMonthly) ? snapshot.skDinasMonthly : memorySkDinasMonthly);
+  try { if (typeof window !== 'undefined') localStorage.setItem('sipupuk_sk_dinas_monthly_v1', JSON.stringify(memorySkDinasMonthly)); } catch {}
   if (unpacked) {
     memoryMasterRecords = unpacked.records;
     memoryKiosCoverage = unpacked.kiosCoverage || snapshot.kiosCoverage;
@@ -624,6 +631,8 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
     memoryDeletedUsernames = deletedUsernames;
     memoryKiosCoverage = singleSnap.kiosCoverage;
     memorySkDinas = Array.isArray(singleSnap.skDinas) ? singleSnap.skDinas : getStoredAlokasiSKDinasList();
+    memorySkDinasMonthly = Array.isArray(singleSnap.skDinasMonthly) ? singleSnap.skDinasMonthly : []; 
+    try { if (typeof window !== 'undefined') localStorage.setItem('sipupuk_sk_dinas_monthly_v1', JSON.stringify(memorySkDinasMonthly)); } catch {}
     memoryIsCleared = Boolean(singleSnap.isCleared);
     memoryDbChecksum =
       singleSnap.dbChecksum ||
