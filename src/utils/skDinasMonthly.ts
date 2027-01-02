@@ -165,65 +165,79 @@ export const buildMonthlyDashboard = (args: {
   const kabKey = cleanWilayahKey(args.kabupaten);
   const kecKey = cleanWilayahKey(args.kecamatan);
   const inScope = (row: { kabupaten?: string; kecamatan?: string }) =>
-    cleanWilayahKey(row.kabupaten) === kabKey &&
-    (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey);
-
+    cleanWilayahKey(row.kabupaten) === kabKey && (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey);
   const skRows = args.skRows.filter((row) =>
-    Number(row.tahun) === args.year &&
-    cleanWilayahKey(row.kabupaten) === kabKey &&
+    Number(row.tahun) === args.year && cleanWilayahKey(row.kabupaten) === kabKey &&
     (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey)
   );
-  const districtRecords = args.records.filter(inScope);
-  const transactions = [...args.kartuTani, ...args.ipubers].filter((tx) =>
+  const records = args.records.filter(inScope);
+  const txs = [...args.kartuTani, ...args.ipubers].filter((tx) =>
     inScope(tx) && String(tx.status || '').trim().toLowerCase() !== 'dibatalkan'
   );
 
-  const fertilizerFields: Record<SkFertilizer, string> = {
+  const fields: Record<SkFertilizer, string> = {
     UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
     ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
   };
-  const annualErdkk = new Map<string, number>();
-  const monthlyWeights = new Map<string, number>();
-  for (const row of districtRecords) {
+  const annualErdkkByDistrictFertilizer = new Map<string, number>();
+  for (const row of records) {
+    const regionKey = cleanWilayahKey(row.kecamatan);
     for (const fertilizer of SK_DINAS_FERTILIZERS) {
-      const prefix = fertilizerFields[fertilizer];
-      const amount = [1,2,3].reduce((sum, mt) => sum + Number(row[prefix + 'MT' + mt] || 0), 0);
-      annualErdkk.set(fertilizer, (annualErdkk.get(fertilizer) || 0) + amount);
+      const prefix = fields[fertilizer];
+      const annual = [1,2,3].reduce((sum, mt) => sum + Number(row[prefix + 'MT' + mt] || 0), 0);
+      const key = regionKey + '|' + fertilizer;
+      annualErdkkByDistrictFertilizer.set(key, (annualErdkkByDistrictFertilizer.get(key) || 0) + annual);
     }
   }
 
-  const rows: Array<{
-    kabupaten: string; idDistributor: string; distributor: string;
-    kecamatan: string; kodeKec: string; jenisPupuk: SkFertilizer; bulan: SkMonth;
-    alokasiSK: number; alokasiErdkk: number; realisasi: number; sisa: number;
-  }> = [];
-
-  const groupedSk = new Map<string, AlokasiSKDinasBulanan>();
+  const grouped = new Map<string, AlokasiSKDinasBulanan[]>();
   for (const row of skRows) {
     const fertilizer = normalizeFertilizerName(row.jenisPupuk);
     if (!fertilizer) continue;
-    const key = [row.idDistributor, cleanWilayahKey(row.kecamatan), fertilizer].join('|');
-    groupedSk.set(key, row);
+    const key = cleanWilayahKey(row.kecamatan) + '|' + fertilizer;
+    grouped.set(key, [...(grouped.get(key) || []), row]);
   }
 
-  for (const sk of groupedSk.values()) {
-    const fertilizer = normalizeFertilizerName(sk.jenisPupuk);
-    if (!fertilizer) continue;
-    const prefix = fertilizerFields[fertilizer];
-    const districtErdkk = annualErdkk.get(fertilizer) || 0;
+  const rows: Array<{
+    kabupaten:string; idDistributor:string; distributor:string; kodeKec:string; kecamatan:string;
+    jenisPupuk:SkFertilizer; bulan:SkMonth; alokasiSK:number; alokasiErdkk:number;
+    realisasiF6:number; realisasiKecamatan:number; sisa:number;
+  }> = [];
+
+  for (const [groupKey, distributorRows] of grouped) {
+    const [regionKey, fertilizerName] = groupKey.split('|');
+    const fertilizer = fertilizerName as SkFertilizer;
+    const districtMonthlySk = Object.fromEntries(SK_DINAS_MONTHS.map((month) => [
+      month, distributorRows.reduce((sum, item) => sum + Number(item.bulan?.[month] || 0), 0),
+    ])) as Record<SkMonth, number>;
+    const annualSk = SK_DINAS_MONTHS.reduce((sum, month) => sum + districtMonthlySk[month], 0);
+    const annualErdkk = annualErdkkByDistrictFertilizer.get(regionKey + '|' + fertilizer) || 0;
+
+    const actualF6ByMonth = new Map<SkMonth, number>();
     for (const month of SK_DINAS_MONTHS) {
-      const allocation = Math.max(0, Number(sk.bulan?.[month] || 0));
-      const annualSkForRow = getSkRowTotal(sk);
-      const erdkk = districtErdkk * (annualSkForRow > 0 ? allocation / annualSkForRow : 0);
-      const realization = transactions.reduce((sum, tx) => {
-        if (cleanWilayahKey(tx.kecamatan) !== cleanWilayahKey(sk.kecamatan) || monthKeyFromTransaction(tx) !== month) return sum;
+      const actual = txs.reduce((sum, tx) => {
+        if (cleanWilayahKey(tx.kecamatan) !== regionKey || monthKeyFromTransaction(tx) !== month) return sum;
         return sum + getTransactionFertilizerAmount(tx, fertilizer);
       }, 0);
-      rows.push({
-        kabupaten: sk.kabupaten, idDistributor: sk.idDistributor, distributor: sk.distributor,
-        kecamatan: sk.kecamatan, kodeKec: sk.kodeKec, jenisPupuk: fertilizer, bulan: month,
-        alokasiSK: allocation, alokasiErdkk: erdkk, realisasi: realization, sisa: allocation - realization,
-      });
+      actualF6ByMonth.set(month, actual);
+    }
+
+    for (const row of distributorRows) {
+      for (const month of SK_DINAS_MONTHS) {
+        const allocation = Math.max(0, Number(row.bulan?.[month] || 0));
+        const monthSkTotal = districtMonthlySk[month];
+        const share = monthSkTotal > 0 ? allocation / monthSkTotal : 0;
+        const monthlyErdkk = annualSk > 0 ? annualErdkk * (monthSkTotal / annualSk) : 0;
+        const erdkkShare = monthlyErdkk * share;
+        const f6District = actualF6ByMonth.get(month) || 0;
+        const f6Share = f6District * share;
+        rows.push({
+          kabupaten:row.kabupaten, idDistributor:row.idDistributor, distributor:row.distributor,
+          kodeKec:row.kodeKec, kecamatan:row.kecamatan, jenisPupuk:fertilizer, bulan:month,
+          alokasiSK:allocation, alokasiErdkk:erdkkShare,
+          realisasiF6:f6Share, realisasiKecamatan:f6District, sisa:allocation-f6Share,
+        });
+      }
     }
   }
   return rows;
