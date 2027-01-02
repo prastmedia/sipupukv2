@@ -255,9 +255,11 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   );
 
   const persistMonthlyRows = async (nextRows: SkMonthlyDraft[]) => {
-    setMonthlyRows(nextRows);
-    saveStoredMonthlySkRows(nextRows);
+    // Persist the durable database snapshot first. Only publish the imported rows
+    // to the UI/localStorage mirror after IndexedDB confirms the write.
     await saveSingleDatabaseToDB({ skDinas: skDinasList, skDinasMonthly: nextRows });
+    saveStoredMonthlySkRows(nextRows);
+    setMonthlyRows(nextRows);
     incrementPendingMariaDbPush();
   };
 
