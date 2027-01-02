@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Menu,
   MapPin,
+  Database,
   ChevronDown,
   Lock,
   LogOut,
@@ -48,6 +49,8 @@ interface HeaderBarProps {
   anomalyCount?: number;
   selectedKabupaten?: string;
   selectedKecamatan?: string;
+  databaseYear?: number;
+  databaseKabupaten?: string;
   onNavigateTab?: (tab: ActiveTab) => void;
   onChangeActiveKabupaten?: (kab: string) => void;
   availableKabupatens?: string[];
@@ -89,6 +92,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenMobileSidebar,
   onLogout,
   selectedKabupaten,
+  databaseYear,
+  databaseKabupaten,
   onChangeActiveKabupaten,
   availableKabupatens = [],
   onOpenMariaDBPull,
@@ -340,6 +345,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   <Pencil className="w-3 h-3" />
                 </button>
               )}
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/90 px-2.5 py-1 text-xs shadow-2xs" title="Tenant database MariaDB yang sedang aktif">
+              <Database className="h-3.5 w-3.5 shrink-0 text-sky-700" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Database Aktif:</span>
+              <strong className="whitespace-nowrap font-black text-sky-950">
+                {databaseYear || '—'} · {(databaseKabupaten || activeKab).replace(/^Kabupaten\s+/i, '')}
+              </strong>
             </div>
 
             {/* Active Kabupaten Badge / Switcher */}
