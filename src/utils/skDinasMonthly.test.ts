@@ -50,12 +50,12 @@ test('monthly PPTS kiosk breakdown preserves the exact district allocation', () 
   assert.ok(rows[1].allocation > rows[0].allocation);
 });
 
-test('annual PPTS allocation rounds January–November down and carries all remainders into December', () => {
+test('annual PPTS allocation uses 4,000 kg steps and reconciles each month to district SK', () => {
   const districtMonthlyAllocations = emptyMonthlyValues();
-  districtMonthlyAllocations.JAN = 10.5;
-  districtMonthlyAllocations.FEB = 20.4;
-  districtMonthlyAllocations.MAR = 5.25;
-  districtMonthlyAllocations.DES = 7.15;
+  districtMonthlyAllocations.JAN = 10000;
+  districtMonthlyAllocations.FEB = 12000;
+  districtMonthlyAllocations.MAR = 5000;
+  districtMonthlyAllocations.DES = 7000;
   const rows = buildMonthlyKioskAnnualAllocation({
     districtMonthlyAllocations,
     fertilizer:'UREA',
@@ -66,19 +66,35 @@ test('annual PPTS allocation rounds January–November down and carries all rema
     ],
   });
   assert.equal(rows.length,2);
-  for (const row of rows) {
-    for (const month of SK_DINAS_MONTHS.slice(0,11)) {
-      assert.equal(Number.isInteger(row.bulan[month]),true, month + ' must be a whole kilogram value');
-    }
-    assert.ok(row.bulan.DES >= 0);
-  }
+  for (const row of rows) assert.ok(row.bulan.DES >= 0);
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),districtMonthlyAllocations.JAN);
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.FEB,0),districtMonthlyAllocations.FEB);
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.MAR,0),districtMonthlyAllocations.MAR);
+  assert.equal(rows[1].bulan.JAN % 4000,0, 'non-balancing PPTS should use 4,000 kg steps');
+  assert.equal(rows[1].bulan.FEB % 4000,0, 'non-balancing PPTS should use 4,000 kg steps');
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.DES,0),districtMonthlyAllocations.DES);
   const sourceAnnualTotal = SK_DINAS_MONTHS.reduce((sum,month)=>sum+districtMonthlyAllocations[month],0);
   const kioskAnnualTotal = rows.reduce((sum,row)=>sum+SK_DINAS_MONTHS.reduce((rowSum,month)=>rowSum+row.bulan[month],0),0);
-  assert.ok(Math.abs(kioskAnnualTotal-sourceAnnualTotal)<1e-9);
-  assert.ok(rows.some(row=>!Number.isInteger(row.bulan.DES)), 'December should retain fractional remainders');
-  for (const month of SK_DINAS_MONTHS.slice(0,11)) {
-    assert.ok(rows.reduce((sum,row)=>sum+row.bulan[month],0) <= districtMonthlyAllocations[month]);
-  }
+  assert.equal(kioskAnnualTotal,sourceAnnualTotal);
+});
+
+test('small monthly PPTS shares fall back to 2,000 kg, 1,000 kg, or original amount', () => {
+  const districtMonthlyAllocations = emptyMonthlyValues();
+  districtMonthlyAllocations.JAN = 6000;
+  districtMonthlyAllocations.DES = 1000;
+  const rows = buildMonthlyKioskAnnualAllocation({
+    districtMonthlyAllocations,
+    fertilizer:'UREA',
+    coverageAssignments:[],
+    records:[
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'1', namaPoktan:'A', kodeKios:'K1', namaKios:'Kios 1', pupukUreaMT1:100 },
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'2', namaPoktan:'B', kodeKios:'K2', namaKios:'Kios 2', pupukUreaMT1:200 },
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'3', namaPoktan:'C', kodeKios:'K3', namaKios:'Kios 3', pupukUreaMT1:300 },
+    ],
+  });
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),6000);
+  assert.ok(rows.every(row=>row.bulan.DES>=0));
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.DES,0),1000);
 });
 
 test('annual PPTS allocation follows active coverage and reconciles each district annual total', () => {
@@ -98,8 +114,8 @@ test('annual PPTS allocation follows active coverage and reconciles each distric
   });
   assert.ok(rows.some(row=>row.kodeKios==='KIOS-AKTIF'));
   assert.ok(!rows.some(row=>row.kodeKios==='KIOS-LAMA'));
-  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),100);
-  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.DES,0)-21)<1e-9);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.JAN,0)-100.75)<1e-9);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.DES,0)-20.25)<1e-9);
   assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.JAN+row.bulan.DES,0)-121)<1e-9);
 });
 

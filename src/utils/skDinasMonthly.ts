@@ -205,22 +205,69 @@ export const buildMonthlyKioskAnnualAllocation = (args: {
     (sum, month) => sum + Math.max(0, Number(args.districtMonthlyAllocations[month] || 0)), 0
   );
 
-  return allWeights.map((item) => {
-    const shareWeight = positiveWeights.length ? item.weight : 1;
-    const annualShare = weightTotal > 0 ? annualDistrictTotal * shareWeight / weightTotal : 0;
-    const bulan = emptyMonthlyValues();
-    let assignedWholeKg = 0;
-    for (const month of SK_DINAS_MONTHS.slice(0, 11)) {
-      const districtMonth = Math.max(0, Number(args.districtMonthlyAllocations[month] || 0));
-      const exactShare = weightTotal > 0 ? districtMonth * shareWeight / weightTotal : 0;
-      bulan[month] = Math.floor(exactShare + 1e-9);
-      assignedWholeKg += bulan[month];
+  const activeItems = allWeights.map((item) => ({
+    ...item,
+    shareWeight: positiveWeights.length ? item.weight : 1,
+    annualShare: weightTotal > 0
+      ? annualDistrictTotal * (positiveWeights.length ? item.weight : 1) / weightTotal
+      : 0,
+  }));
+  const monthlyAllocations = new Map<string, MonthlyFertilizerValues>(
+    activeItems.map((item) => [item.id, emptyMonthlyValues()])
+  );
+
+  // Each month is reconciled independently to the exact district SK quantity.
+  // All PPTS except the smallest weighted share are rounded down to the
+  // preferred 4,000 kg steps. Small shares use 2,000 kg, 1,000 kg, or their
+  // original value; the smallest PPTS absorbs the remaining district balance.
+  for (const month of SK_DINAS_MONTHS.slice(0, 11)) {
+    const districtMonth = Math.max(0, Number(args.districtMonthlyAllocations[month] || 0));
+    const ranked = activeItems.map((item) => ({
+      ...item,
+      exactShare: weightTotal > 0 ? districtMonth * item.shareWeight / weightTotal : 0,
+    })).sort((a, b) => a.exactShare - b.exactShare || a.id.localeCompare(b.id));
+    if (!ranked.length) continue;
+    const balancingId = ranked[0].id;
+    let assigned = 0;
+    for (const item of ranked.slice(1)) {
+      const exact = item.exactShare;
+      const rounded = exact >= 4000
+        ? Math.floor((exact + 1e-9) / 4000) * 4000
+        : exact >= 2000
+          ? 2000
+          : exact >= 1000
+            ? 1000
+            : exact;
+      monthlyAllocations.get(item.id)![month] = rounded;
+      assigned += rounded;
     }
-    // Keep every fractional remainder from January–November, plus December's
-    // weighted share, in December so the annual district total stays unchanged.
-    bulan.DES = Math.max(0, annualShare - assignedWholeKg);
-    return { ...item, bulan };
+    monthlyAllocations.get(balancingId)![month] = Math.max(0, districtMonth - assigned);
+  }
+
+  // December absorbs the annual remainder after the monthly rounding. If the
+  // balancing PPTS received more than its annual weighted share, redistribute
+  // December across PPTS with remaining capacity so no December value is
+  // negative while the district's December and annual totals remain exact.
+  const decemberCapacity = activeItems.map((item) => {
+    const monthsAssigned = SK_DINAS_MONTHS.slice(0, 11).reduce(
+      (sum, month) => sum + (monthlyAllocations.get(item.id)?.[month] || 0), 0
+    );
+    return { id: item.id, capacity: Math.max(0, item.annualShare - monthsAssigned), weight: item.shareWeight };
   });
+  const districtDecember = Math.max(0, Number(args.districtMonthlyAllocations.DES || 0));
+  const capacityTotal = decemberCapacity.reduce((sum, item) => sum + item.capacity, 0);
+  const weightFallbackTotal = decemberCapacity.reduce((sum, item) => sum + item.weight, 0);
+  for (const item of decemberCapacity) {
+    const value = capacityTotal > 0
+      ? districtDecember * item.capacity / capacityTotal
+      : (weightFallbackTotal > 0 ? districtDecember * item.weight / weightFallbackTotal : 0);
+    monthlyAllocations.get(item.id)!.DES = value;
+  }
+
+  return activeItems.map((item) => ({
+    ...item,
+    bulan: monthlyAllocations.get(item.id) || emptyMonthlyValues(),
+  }));
 };
 
 export const buildMonthlyKioskAllocation = (args: {
