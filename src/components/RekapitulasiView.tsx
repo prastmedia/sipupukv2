@@ -1026,8 +1026,8 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </div>
       </div>
 
-      {!initialKecamatan && (
       {/* Wilayah Filter Bar (Compact) */}
+      {!initialKecamatan && (
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
           <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
