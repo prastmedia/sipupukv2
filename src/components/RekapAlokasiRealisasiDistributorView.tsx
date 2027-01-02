@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Filter, RefreshCw, Store } from 'lucide-react';
+import { BarChart3, Store } from 'lucide-react';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
 import {
@@ -13,6 +13,7 @@ import {
   type SkFertilizer,
 } from '../utils/skDinasMonthly';
 import { formatKg } from '../utils/analytics';
+import { normalizeBulan } from '../utils/transaksiStorage';
 import { isSameKabupaten, isSameKecamatan } from '../utils/wilayahUtils';
 
 interface Props {
@@ -105,8 +106,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       return source==='kartu_tani'?status==='berhasil':status==='tersalurkan'||status==='berhasil';
     });
     return valid.reduce((sum,{tx})=>{
-      const normalizedMonth=String(tx.bulan||'').trim().toLowerCase();
-      const monthMatch=months.some(m=>normalizedMonth===MONTH_LABELS[m].toLowerCase()||normalizedMonth===m.toLowerCase());
+      const normalizedMonth=normalizeBulan(tx.bulan, tx.tglTebus).toLowerCase();
+      const monthMatch=months.some(m=>normalizedMonth===MONTH_LABELS[m].toLowerCase());
       if(!monthMatch&&month!=='ALL') return sum;
       let amount=0;
       for(const key of fertilizers){
