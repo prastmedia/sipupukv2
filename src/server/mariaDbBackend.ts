@@ -165,7 +165,7 @@ export async function readSipupukSnapshot(user?: {
         counts: meta ? JSON.parse(meta.counts_json) : { petani: 0, desa: 0, kt: 0, ip: 0, wilayah: 0, users: 0 },
         v: 4, wilayahList: [], usersList: [], deletedUsernames: [],
         desa: EMPTY_COMPACT, petani: EMPTY_COMPACT, kartuTani: EMPTY_COMPACT, ipubers: EMPTY_COMPACT,
-        kiosCoverage: undefined, skDinas: [],
+        kiosCoverage: undefined, skDinas: [], skDinasMonthly: [],
       };
     }
     const row = rows[0];
@@ -177,6 +177,11 @@ export async function readSipupukSnapshot(user?: {
       'SELECT state_json FROM sipupuk_sk_dinas_state WHERE id = 1 LIMIT 1'
     );
     let skDinas: any = skDinasRows.length ? JSON.parse(String(skDinasRows[0].state_json || '[]')) : undefined;
+    let skDinasMonthly: any[] = [];
+    if (Array.isArray(skDinas)) {
+      const embedded = skDinas.flatMap((entry: any) => Array.isArray(entry?.monthlyRows) ? entry.monthlyRows : []);
+      if (embedded.length) skDinasMonthly = embedded;
+    }
     const globalAccess = user?.role === 'super_admin' && (user as any).adminScope === 'central';
     const normalizeKab = (value: unknown) => String(value || '').toLowerCase().replace(/kabupaten|kab\\.?/g, '').replace(/[^a-z0-9]/g, '');
     const normalizeKec = (value: unknown) => String(value || '').toLowerCase().replace(/kecamatan|kec\\.?/g, '').replace(/[^a-z0-9]/g, '');
@@ -216,6 +221,7 @@ export async function readSipupukSnapshot(user?: {
         ipubers: stored.ipubers || EMPTY_COMPACT,
         ...(kiosCoverage ? { kiosCoverage } : stored.kiosCoverage ? { kiosCoverage: stored.kiosCoverage } : {}),
         ...(Array.isArray(skDinas) ? { skDinas } : Array.isArray(stored.skDinas) ? { skDinas: stored.skDinas } : {}),
+        skDinasMonthly,
       };
     }
     let petani = unpackPetaniCompact(stored.petani || EMPTY_COMPACT);
@@ -264,6 +270,7 @@ export async function readSipupukSnapshot(user?: {
       kartuTani: packKartuTaniCompact(kartuTani), ipubers: packIpubersCompact(ipubers),
       ...(safeCoverage ? { kiosCoverage: safeCoverage } : {}),
       ...(Array.isArray(skDinas) ? { skDinas } : {}),
+      skDinasMonthly,
     };
   } finally {
     await conn.rollback().catch(() => undefined);
@@ -422,7 +429,15 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, exe
   await replaceRelationalRows(executor, 'sipupuk_ipubers_records', 'ipubers', datasets.ipubers);
   await replaceWilayahRows(executor, meta.wilayahList);
   // Older clients omit these optional domains; preserve existing MariaDB state rather than wiping it.
-  if (tables.skDinas !== undefined) {
+  if (tables.skDinasMonthly !== undefined) {
+    const monthlyRows = Array.isArray(tables.skDinasMonthly) ? tables.skDinasMonthly : [];
+    // Keep monthly records inside the existing tenant SK state row for backward-compatible deployments.
+    const legacyRows = Array.isArray(tables.skDinas) ? tables.skDinas : [];
+    await executor.execute(
+      'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
+      [JSON.stringify([...legacyRows, { id: '__monthly__', monthlyRows }]), meta.updatedAt]
+    );
+  } else if (tables.skDinas !== undefined) {
     await executor.execute(
       'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
       [JSON.stringify(Array.isArray(tables.skDinas) ? tables.skDinas : []), meta.updatedAt]
@@ -538,6 +553,7 @@ export async function commitSnapshot(body: any): Promise<Record<string, unknown>
     kartuTani: body?.kartuTani || EMPTY_COMPACT, ipubers: body?.ipubers || EMPTY_COMPACT,
     ...(body?.kiosCoverage !== undefined ? { kiosCoverage: body.kiosCoverage } : {}),
     ...(body?.skDinas !== undefined ? { skDinas: body.skDinas } : {}),
+    ...(body?.skDinasMonthly !== undefined ? { skDinasMonthly: body.skDinasMonthly } : {}),
   };
   const meta: SnapshotMeta = {
     dbChecksum: String(body?.dbChecksum || `v5_${Date.now()}`),
