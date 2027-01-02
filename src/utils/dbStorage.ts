@@ -449,6 +449,7 @@ export async function saveSingleDatabaseToDB(payload: {
     ipubersChecksum: computeCompactTableChecksum(compactIp),
     coverageChecksum: memoryKiosCoverage ? fnv1aHash(JSON.stringify(memoryKiosCoverage)).toString(16) : undefined,
     skDinasChecksum: fnv1aHash(JSON.stringify(memorySkDinas)).toString(16),
+    skDinasMonthlyChecksum: fnv1aHash(JSON.stringify(memorySkDinasMonthly)).toString(16),
   });
   memoryDbChecksum = dbChecksum;
 
