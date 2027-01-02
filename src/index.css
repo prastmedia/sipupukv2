@@ -836,3 +836,18 @@ main .sipupuk-table-scroll-host tbody tr:hover { background: #F2F8FE; }
   }
   .sipupuk-subtabs > button { flex: 0 0 auto; }
 }
+
+/* Consistent placement and compact sizing for explicit module export actions. */
+.sipupuk-export-control {
+  min-height: 28px !important;
+  padding: 5px 10px !important;
+  border-radius: 7px !important;
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+}
+.sipupuk-export-control svg { width: 13px !important; height: 13px !important; flex: 0 0 auto; }
+.sipupuk-table-toolbar .sipupuk-table-export-actions { margin-left: auto; }
+@media (max-width: 640px) {
+  .sipupuk-export-control { min-height: 26px !important; padding: 4px 7px !important; }
+}
