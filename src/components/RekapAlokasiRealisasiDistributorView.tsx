@@ -38,16 +38,21 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   records, kartuTaniRecords, ipubersRecords, coverageAssignments, initialKabupaten='', initialKecamatan='',
 }) => {
   const currentYear = new Date().getFullYear();
+  const [monthlyRows,setMonthlyRows] = useState<AlokasiSKDinasBulanan[]>(()=>getStoredMonthlySkRows());
   const years = useMemo(() => Array.from(new Set([
-    currentYear, ...records.map((r) => Number((r as any).tahun)).filter((y) => y > 2000),
-  ])).sort((a,b)=>b-a),[records,currentYear]);
-  const [year,setYear] = useState(currentYear);
+    currentYear,
+    ...records.map((r) => Number((r as any).tahun)).filter((y) => y > 2000),
+    ...monthlyRows.map((row) => Number(row.tahun)).filter((y) => y > 2000),
+  ])).sort((a,b)=>b-a),[records,monthlyRows,currentYear]);
+  const [year,setYear] = useState(() => {
+    if (monthlyRows.some((row) => Number(row.tahun) === currentYear)) return currentYear;
+    return Math.max(currentYear, ...monthlyRows.map((row) => Number(row.tahun) || 0));
+  });
   const [kabupaten,setKabupaten] = useState(initialKabupaten);
   const [kecamatan,setKecamatan] = useState(initialKecamatan);
   const [month,setMonth] = useState<SkMonth | 'ALL'>('ALL');
   const [fertilizer,setFertilizer] = useState<SkFertilizer | 'ALL'>('ALL');
   const [search,setSearch] = useState('');
-  const [monthlyRows,setMonthlyRows] = useState<AlokasiSKDinasBulanan[]>(()=>getStoredMonthlySkRows());
 
   useEffect(()=>{
     if(initialKabupaten) setKabupaten(initialKabupaten);
