@@ -128,8 +128,12 @@ function exportTableToExcel(table: HTMLTableElement) {
   const sheet = XLSX.utils.aoa_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, 'Data Tabel');
+  const title = table.closest<HTMLElement>('[data-export-title]')?.dataset.exportTitle
+    || table.caption?.textContent?.trim()
+    || 'Laporan SI-PUPUK';
+  const safeFileName = title.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 90) || 'Laporan_SI_PUPUK';
   const stamp = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(workbook, `SI-PUPUK_Export_Tabel_${stamp}.xlsx`);
+  XLSX.writeFile(workbook, `${safeFileName}_${stamp}.xlsx`);
 }
 
 function exportTableToPdf(table: HTMLTableElement) {
