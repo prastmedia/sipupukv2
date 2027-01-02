@@ -160,7 +160,11 @@ export const buildMonthlyKioskAllocation = (args: {
     kiosWeights.set(id, current);
   }
   const weights = Array.from(kiosWeights.values());
-  const distributed = distributeMonthlyAllocation(args.districtAllocation, weights.map((item) => ({ id:item.id, weight:item.weight })));
+  const positiveWeights = weights.filter((item) => item.weight > 0);
+  const eligibleTotal = positiveWeights.reduce((sum, item) => sum + item.weight, 0);
+  const distributed = distributeMonthlyAllocation(args.districtAllocation,
+    (eligibleTotal > 0 ? positiveWeights : weights).map((item) => ({ id:item.id, weight: item.weight || 1 }))
+  );
   const allocationMap = new Map(distributed.map((item) => [item.id,item.allocation]));
   return weights.map((item) => ({
     ...item,
