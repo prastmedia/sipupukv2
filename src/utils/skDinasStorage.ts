@@ -98,16 +98,18 @@ export function hasMonthlySkForKecamatan(kabupaten: string, kecamatan: string, y
   return aggregateMonthlySk(kabupaten, kecamatan, year) !== null;
 }
 
-export function getStoredAlokasiSKDinasList(): AlokasiSKDinas[] {
-  let legacy: AlokasiSKDinas[] = [];
+function readLegacyRows(): AlokasiSKDinas[] {
   try {
     if (typeof window === 'undefined') return [];
-    const raw = localStorage.getItem(SK_DINAS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    legacy = Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(localStorage.getItem(SK_DINAS_STORAGE_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    legacy = [];
+    return [];
   }
+}
+
+export function getStoredAlokasiSKDinasList(): AlokasiSKDinas[] {
+  const legacy = readLegacyRows();
 
   // Monthly SK rows override annual manual totals per district/product.
   const monthlyRows = readMonthlyRows();
@@ -160,11 +162,13 @@ export function findAlokasiSKDinasForKecamatan(
   if (!kecKey) return null;
 
   const monthly = aggregateMonthlySk(kabupaten, kecamatan, year);
-  const found = list.find((item) => {
+  const lookupList = year ? readLegacyRows() : list;
+  const found = lookupList.find((item) => {
     const itemKecKey = cleanWilayahKey(item.kecamatan);
-    if (!kabKey) return itemKecKey === kecKey;
+    if (!kabKey && itemKecKey !== kecKey) return false;
     const itemKabKey = cleanWilayahKey(item.kabupaten);
-    return itemKecKey === kecKey && (itemKabKey === kabKey || !itemKabKey);
+    if (kabKey && !(itemKecKey === kecKey && (itemKabKey === kabKey || !itemKabKey))) return false;
+    return !year || !item.tahun || Number(item.tahun) === year;
   });
 
   if (monthly) {
