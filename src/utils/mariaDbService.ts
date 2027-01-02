@@ -535,7 +535,6 @@ export async function pushDatabaseToMariaDb(
       ipubers: ipCompact,
       ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
       skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
-      skDinasMonthly: payload.skDinasMonthly ?? [],
       skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
     },
     {
