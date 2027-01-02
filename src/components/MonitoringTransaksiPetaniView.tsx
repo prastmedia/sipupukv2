@@ -2097,7 +2097,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         {monitoringViewMode === 'rekap_poktan' ? (
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table data-export-title="Monitoring Transaksi per Poktan" data-export-rows={JSON.stringify(poktanPdfRows)} className="w-full text-xs text-left border-collapse">
+              <table data-export-title="Monitoring Transaksi per Poktan" data-export-filter={`Kecamatan: ${filterKecamatan || selectedKecamatan || "Semua"} | Desa: ${filterDesa || "Semua"} | Poktan: ${filterPoktan || "Semua"} | PPTS: ${filterKios || "Semua"} | Status: ${selectedStatus} | Periode: ${selectedBulan || getMTLabel(selectedMT)}`} data-export-rows={JSON.stringify(poktanPdfRows)} className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
                   <tr>
                     <th className="p-3 text-center">No</th>
@@ -2405,7 +2405,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         ) : monitoringViewMode === 'rekap_ppts' ? (
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table data-export-title="Monitoring Transaksi per PPTS" data-export-rows={JSON.stringify(pptsPdfRows)} className="w-full text-xs text-left border-collapse">
+              <table data-export-title="Monitoring Transaksi per PPTS" data-export-filter={`Kecamatan: ${filterKecamatan || selectedKecamatan || "Semua"} | Kios: ${filterKios || "Semua"} | Status: ${selectedStatus} | Periode: ${selectedBulan || getMTLabel(selectedMT)}`} data-export-rows={JSON.stringify(pptsPdfRows)} className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
                   <tr>
                     <th className="p-3 text-center">No</th>
@@ -2717,7 +2717,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
           <div>
             {/* Monitoring Main Table */}
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-          <table data-export-title="Monitoring Transaksi Petani" data-export-rows={JSON.stringify(monitoringPdfRows)} className="w-full text-xs text-left border-collapse">
+          <table data-export-title="Monitoring Transaksi Petani" data-export-filter={`Kecamatan: ${filterKecamatan || selectedKecamatan || "Semua"} | Desa: ${filterDesa || "Semua"} | Poktan: ${filterPoktan || "Semua"} | PPTS: ${filterKios || "Semua"} | Status: ${selectedStatus} | Periode: ${selectedBulan || getMTLabel(selectedMT)}`} data-export-rows={JSON.stringify(monitoringPdfRows)} className="w-full text-xs text-left border-collapse">
             <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
               <tr>
                 <th className="p-3 text-center">No</th>
