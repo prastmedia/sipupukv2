@@ -1115,7 +1115,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             <option value="erdkk">e-RDKK</option>
             <option value="sk_dinas">SK Dinas</option>
           </select>
-          <span className="text-[11px] font-medium text-slate-500">{activeFarmers.length} Petani Terpilih</span>
+          <span className="text-[11px] font-medium text-slate-500">{activeSubTab === 'per_petani' || activeSubTab === 'per_poktan' || activeSubTab === 'per_kios' ? activeFarmers.length : '—'} Petani Terpilih</span>
         </div>
       </div>
 
@@ -1151,7 +1151,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <Users className="w-3.5 h-3.5" />
           <span>Per Petani (1 Thn)</span>
           <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-800 font-bold">
-            {activeFarmers.length}
+            {activeSubTab === 'per_petani' ? activeFarmers.length : '—'}
           </span>
         </button>
 
