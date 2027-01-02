@@ -104,6 +104,10 @@ function sortTable(table: HTMLTableElement, columnIndex: number, direction: 'asc
 
 
 function getExportRows(table: HTMLTableElement): any[][] {
+  const filterInfo = table.closest<HTMLElement>('[data-export-filter]')?.dataset.exportFilter
+    || table.closest<HTMLElement>('[data-filter-summary]')?.dataset.filterSummary
+    || '';
+  const safeFilterInfo = filterInfo.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\"/g, '&quot;').replace(/'/g, '&#39;');
   const customRows = table.dataset.exportRows;
   if (customRows) {
     try {
@@ -188,7 +192,7 @@ function exportTableToPdf(table: HTMLTableElement) {
       thead { display: table-header-group; }
       button { display: none !important; }
     </style></head><body><h1>${safeTitle}</h1>
-    <p>Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
+    <p>${safeFilterInfo ? `Filter: ${safeFilterInfo} · ` : ''}Dicetak ${new Date().toLocaleString('id-ID')}</p>${printableTable}
     <script>window.onload = () => { window.print(); };</script></body></html>`);
   printWindow.document.close();
 }
