@@ -7,6 +7,7 @@ import {
   upsertAlokasiSKDinasInList,
 } from '../utils/skDinasStorage';
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
 import { read, utils, writeFile } from 'xlsx';
 import { normalizeSkMonth, normalizeFertilizerName, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, SK_DINAS_FERTILIZERS, emptyMonthlyValues, type AlokasiSKDinasBulanan, type SkMonth } from '../utils/skDinasMonthly';
 
@@ -105,12 +106,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [monthlyRows, setMonthlyRows] = useState<SkMonthlyDraft[]>(() => {
-    try {
-      const raw = localStorage.getItem('sipupuk_sk_dinas_monthly_v1');
-      return raw ? JSON.parse(raw) as SkMonthlyDraft[] : [];
-    } catch { return []; }
-  });
+  const [monthlyRows, setMonthlyRows] = useState<SkMonthlyDraft[]>(() => getStoredMonthlySkRows());
   const [monthlyYear, setMonthlyYear] = useState(new Date().getFullYear());
   const [monthlyImporting, setMonthlyImporting] = useState(false);
 
@@ -210,9 +206,9 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
 
   const persistMonthlyRows = async (nextRows: SkMonthlyDraft[]) => {
     setMonthlyRows(nextRows);
-    localStorage.setItem('sipupuk_sk_dinas_monthly_v1', JSON.stringify(nextRows));
+    saveStoredMonthlySkRows(nextRows);
     window.dispatchEvent(new CustomEvent('sipupuk:sk-dinas-monthly-updated', { detail: nextRows }));
-    await saveSingleDatabaseToDB({ skDinas: [...skDinasList, ...nextRows] as unknown as AlokasiSKDinas[] });
+    await saveSingleDatabaseToDB({ skDinas: skDinasList, skDinasMonthly: nextRows });
     incrementPendingMariaDbPush();
   };
 
