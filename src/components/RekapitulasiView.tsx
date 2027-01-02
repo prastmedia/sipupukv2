@@ -289,6 +289,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   }, [safeRecords, filterKabupaten, filterKecamatan]);
 
   const skDesaSummary = useMemo(() => {
+    if (activeSubTab !== 'per_wilayah') return [];
     const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
     for (const row of activeRecords) {
       const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
@@ -314,28 +315,37 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       }
       return { ...group, erdkk: finishSkBreakdown(erdkk), sk: getSkAllocationForRows(group.rows).annual };
     }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
-  }, [activeRecords, skDinasList]);
+  }, [activeSubTab, activeRecords, skDinasList]);
 
-  // Re-aggregate only the active district rows so a NIK registered in multiple
-  // kecamatan never carries another kecamatan's allocation into this recap.
-  const activeFarmers = useMemo(() => aggregateFarmers(activeRecords).farmers, [activeRecords]);
+  // Expensive farmer and transaction aggregates are built only when their sub-tab is active.
+  const activeFarmers = useMemo(() =>
+    activeSubTab === 'per_petani' || activeSubTab === 'per_poktan' || activeSubTab === 'per_kios'
+      ? aggregateFarmers(activeRecords).farmers
+      : [],
+  [activeSubTab, activeRecords]);
 
-  const activeKartuTaniRecords = useMemo(() => safeKartuTaniRecords.filter((tx) => {
+  const activeKartuTaniRecords = useMemo(() => {
+    if (activeSubTab !== 'per_poktan' && activeSubTab !== 'per_kios') return [];
+    return safeKartuTaniRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
-  }), [safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
+    });
+  }, [activeSubTab, safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
 
-  const activeIpubersRecords = useMemo(() => safeIpubersRecords.filter((tx) => {
+  const activeIpubersRecords = useMemo(() => {
+    if (activeSubTab !== 'per_poktan' && activeSubTab !== 'per_kios') return [];
+    return safeIpubersRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
-  }), [safeIpubersRecords, filterKabupaten, filterKecamatan]);
+    });
+  }, [activeSubTab, safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
-  // Wilayah summary data
+  // Wilayah summary data is needed only by the Per Wilayah sub-tab.
   const wilayahSummary = useMemo(() => {
-    return aggregateByWilayah(activeRecords);
-  }, [activeRecords]);
+    return activeSubTab === 'per_wilayah' ? aggregateByWilayah(activeRecords) : [];
+  }, [activeSubTab, activeRecords]);
 
   // Filtered safeFarmers for 'per_petani'
   const filteredFarmers = useMemo(() => {
@@ -457,9 +467,12 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     };
   }, [activeSubTab, activeRecords]);
 
-  const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
+  const skMtDistribution = useMemo(
+    () => activeSubTab === 'per_musim_tanam' ? getSkAllocationForRows(activeRecords) : null,
+    [activeSubTab, activeRecords, skDinasList]
+  );
 
-  const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : skMtDistribution;
+  const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : (skMtDistribution || mtSummary);
 
   // Aggregate by Commodity
   const commodityList = useMemo(
