@@ -1029,6 +1029,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       {/* Filter wilayah disembunyikan saat modul dibuka dalam konteks satu kecamatan. */}
       {/* Sub-tab Switcher (Compact) */}
       <div className="sipupuk-subtabs text-xs">
+        {!initialKecamatan && (
         <button
           onClick={() => setActiveSubTab('per_wilayah')}
           className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
@@ -1043,6 +1044,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             {wilayahSummary.length}
           </span>
         </button>
+        )}
 
         <button
           onClick={() => setActiveSubTab('per_petani')}
