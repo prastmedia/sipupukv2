@@ -430,21 +430,26 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div><h3 className="font-black text-slate-900">Monitoring Distributor per Kecamatan</h3><p className="text-xs text-slate-500 mt-1">Alokasi e-RDKK per bulan dibagi menurut porsi SK Dinas pada bulan terkait. Realisasi per distributor diestimasi dari total realisasi kecamatan dengan bobot porsi SK.</p></div>
-          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
+          <div><h3 className="font-black text-slate-900">Monitoring Distributor per Kecamatan</h3><p className="text-xs text-slate-500 mt-1">Alokasi SK Dinas ditampilkan per bulan dari kiri ke kanan. Total e-RDKK, realisasi F6 estimasi, dan sisa tetap ditampilkan per distributor, kecamatan, dan jenis pupuk.</p></div>
+          <input value={search} onChange={e=>{setSearch(e.target.value);setMonitoringPage(1);setMonthlyPivotPage(1);}} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
         </div>
         <div className="overflow-auto rounded-lg border border-slate-200">
-          <table className="min-w-[1250px] w-full text-xs">
-            <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['BULAN','KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK','ALOKASI SK (Kg)','ALOKASI e-RDKK (Kg)','REALISASI F6 EST. (Kg)','REALISASI F6 KEC. AKTUAL (Kg)','SISA SK (Kg)','% REALISASI SK','% REALISASI e-RDKK'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-left">{h}</th>)}</tr></thead>
+          <table className="min-w-[1650px] w-full text-xs">
+            <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['KABUPATEN','KODE KEC','KECAMATAN','ID DISTRIBUTOR','DISTRIBUTOR','JENIS PUPUK',...SK_DINAS_MONTHS.map(m=>MONTH_LABELS[m].toUpperCase()),'TOTAL SK (Kg)','e-RDKK (Kg)','F6 EST. (Kg)','SISA SK (Kg)'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-right first:text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {visibleRows.map((row,index)=><tr key={row.idDistributor+'|'+row.kecamatan+'|'+row.jenisPupuk+'|'+row.bulan} className="hover:bg-slate-50">
-                <td className="px-2 py-2">{MONTH_LABELS[row.bulan]}</td><td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiSK)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.alokasiErdkk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiF6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.realisasiKecamatan)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.sisa)}</td><td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.realisasiF6,row.alokasiSK))}%</td><td className="px-2 py-2 text-right tabular-nums">{number(percentage(row.realisasiF6,row.alokasiErdkk))}%</td>
+              {paginatedMonthlyPivotRows.map(row=><tr key={row.key} className="hover:bg-slate-50">
+                <td className="px-2 py-2">{row.kabupaten}</td><td className="px-2 py-2 font-mono">{row.kodeKec}</td><td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-mono">{row.idDistributor}</td><td className="px-2 py-2 font-semibold">{row.distributor}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td>
+                {SK_DINAS_MONTHS.map(m=><td key={m} className="px-2 py-2 text-right tabular-nums">{number(row.bulan[m])}</td>)}
+                <td className="px-2 py-2 text-right font-black tabular-nums">{number(row.totalSK)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.totalErdkk)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.totalF6)}</td><td className="px-2 py-2 text-right tabular-nums">{number(row.totalSisa)}</td>
               </tr>)}
-              {!visibleRows.length&&<tr><td colSpan={14} className="px-4 py-10 text-center text-slate-500">{kabupaten?'Belum ada data SK Dinas bulanan pada filter ini.':'Pilih Kabupaten untuk menampilkan dashboard.'}</td></tr>}
+              {!monthlyPivotRows.length&&<tr><td colSpan={22} className="px-4 py-10 text-center text-slate-500">{kabupaten?'Belum ada data SK Dinas bulanan pada filter ini.':'Pilih Kabupaten untuk menampilkan dashboard.'}</td></tr>}
             </tbody>
           </table>
         </div>
-        <div className="text-right text-xs text-slate-500">{visibleRows.length.toLocaleString('id-ID')} baris</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>{monthlyPivotRows.length.toLocaleString('id-ID')} baris · Menampilkan {monthlyPivotRows.length?((monthlyPivotPage-1)*monthlyPivotPageSize+1).toLocaleString('id-ID'):0}–{Math.min(monthlyPivotPage*monthlyPivotPageSize,monthlyPivotRows.length).toLocaleString('id-ID')}</span>
+          <div className="flex items-center gap-2"><button type="button" disabled={monthlyPivotPage<=1} onClick={()=>setMonthlyPivotPage(p=>Math.max(1,p-1))} className="rounded border px-3 py-1.5 disabled:opacity-40">Sebelumnya</button><span>{monthlyPivotPage}/{Math.max(1,Math.ceil(monthlyPivotRows.length/monthlyPivotPageSize))}</span><button type="button" disabled={monthlyPivotPage>=Math.ceil(monthlyPivotRows.length/monthlyPivotPageSize)} onClick={()=>setMonthlyPivotPage(p=>p+1)} className="rounded border px-3 py-1.5 disabled:opacity-40">Berikutnya</button></div>
+        </div>
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3" data-export-title="Alokasi PPTS per Bulan">
@@ -453,13 +458,17 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
           <table data-export-title="Alokasi PPTS per Bulan" data-export-rows={JSON.stringify(pptsExportRows)} className="min-w-[1450px] w-full text-xs">
             <thead className="sticky top-0 bg-slate-100 text-slate-700"><tr>{['Nama Kecamatan','Nama PPTS','Kode PPTS','Jenis Pupuk','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember','Total Alokasi'].map(h=><th key={h} className="whitespace-nowrap px-2 py-2 text-right first:text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {kioskPivotRows.map(row=>{ const total=SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0); return <tr key={row.key} className="hover:bg-slate-50">
+              {paginatedKioskPivotRows.map(row=>{ const total=SK_DINAS_MONTHS.reduce((sum,m)=>sum+row.bulan[m],0); return <tr key={row.key} className="hover:bg-slate-50">
                 <td className="px-2 py-2">{row.kecamatan}</td><td className="px-2 py-2 font-semibold">{row.namaKios}</td><td className="px-2 py-2 font-mono">{row.kodeKios}</td><td className="px-2 py-2 font-bold">{row.jenisPupuk}</td>
                 {SK_DINAS_MONTHS.map(monthKey=><td key={monthKey} className="px-1 py-1 text-right tabular-nums">{monthKey==='DES'?<span className="inline-block min-w-[76px] px-2 py-1 font-bold text-slate-700" title="Nilai Desember menyesuaikan perubahan bulan lain; tidak boleh negatif">{number(row.bulan[monthKey])}</span>:<input aria-label={`Alokasi ${MONTH_LABELS[monthKey]} ${row.namaKios} ${row.jenisPupuk}`} type="number" min="0" step="1" value={draftMonthInputs[row.key+'|'+monthKey] ?? String(Math.round(row.bulan[monthKey]))} onChange={event=>setDraftMonthInputs(previous=>({...previous,[row.key+'|'+monthKey]:event.target.value}))} onBlur={event=>{updatePptsMonth(row,monthKey,event.currentTarget.value);setDraftMonthInputs(previous=>{const next={...previous};delete next[row.key+'|'+monthKey];return next;});}} className="w-[82px] rounded border border-slate-300 bg-white px-1.5 py-1 text-right tabular-nums focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"/>}</td>)}
                 <td className="px-2 py-2 text-right font-black tabular-nums">{number(total)}</td></tr>; })}
               {!kioskPivotRows.length&&<tr><td colSpan={17} className="px-4 py-8 text-center text-slate-500">Tidak ada alokasi PPTS untuk filter ini.</td></tr>}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>{kioskPivotRows.length.toLocaleString('id-ID')} baris PPTS · Menampilkan {kioskPivotRows.length?((kioskPage-1)*kioskPageSize+1).toLocaleString('id-ID'):0}–{Math.min(kioskPage*kioskPageSize,kioskPivotRows.length).toLocaleString('id-ID')}</span>
+          <div className="flex items-center gap-2"><button type="button" disabled={kioskPage<=1} onClick={()=>setKioskPage(p=>Math.max(1,p-1))} className="rounded border px-3 py-1.5 disabled:opacity-40">Sebelumnya</button><span>{kioskPage}/{Math.max(1,Math.ceil(kioskPivotRows.length/kioskPageSize))}</span><button type="button" disabled={kioskPage>=Math.ceil(kioskPivotRows.length/kioskPageSize)} onClick={()=>setKioskPage(p=>p+1)} className="rounded border px-3 py-1.5 disabled:opacity-40">Berikutnya</button></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-slate-500">Total alokasi PPTS setelah penyesuaian</span><b className="tabular-nums">{formatKg(kioskPivotRows.reduce((sum,row)=>sum+SK_DINAS_MONTHS.reduce((rowSum,m)=>rowSum+row.bulan[m],0),0))} Kg</b><span className="text-slate-500">Master SK kecamatan: {formatKg(skTotalsForKioskRows)} Kg</span><span className={Math.abs(kioskPivotRows.reduce((sum,row)=>sum+SK_DINAS_MONTHS.reduce((rowSum,m)=>rowSum+row.bulan[m],0),0)-skTotalsForKioskRows)<0.001?'font-bold text-emerald-700':'font-bold text-amber-700'}>{Math.abs(kioskPivotRows.reduce((sum,row)=>sum+SK_DINAS_MONTHS.reduce((rowSum,m)=>rowSum+row.bulan[m],0),0)-skTotalsForKioskRows)<0.001?'Rekonsiliasi sesuai':'Periksa selisih dengan master SK'}</span></div>
       </section>
