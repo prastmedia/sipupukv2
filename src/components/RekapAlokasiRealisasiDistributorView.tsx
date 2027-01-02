@@ -206,6 +206,16 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   },[dashboardRows,fertilizer,search]);
 
   const paginatedMonthlyPivotRows = useMemo(()=>monthlyPivotRows.slice((monthlyPivotPage-1)*monthlyPivotPageSize,monthlyPivotPage*monthlyPivotPageSize),[monthlyPivotRows,monthlyPivotPage]);
+  const monthlyPivotExportRows = useMemo(() => [
+    ['Kabupaten', 'Kode Kecamatan', 'Kecamatan', 'ID Distributor', 'Distributor', 'Jenis Pupuk',
+      ...SK_DINAS_MONTHS.map((m) => MONTH_LABELS[m]),
+      'Total SK', 'e-RDKK', 'F6 Estimasi', 'Sisa SK'],
+    ...monthlyPivotRows.map((row) => [
+      row.kabupaten, row.kodeKec, row.kecamatan, row.idDistributor, row.distributor, row.jenisPupuk,
+      ...SK_DINAS_MONTHS.map((m) => row.bulan[m]),
+      row.totalSK, row.totalErdkk, row.totalF6, row.totalSisa,
+    ]),
+  ], [monthlyPivotRows]);
   const displayUnitLabel = displayUnit === 'TON' ? 'Ton' : 'Kg';
   const displayAmount = (value:number) => Number(displayUnit === 'TON' ? value / 1000 : value).toLocaleString('id-ID',{maximumFractionDigits:3});
   const exportMonthlyPivotExcel = () => {
@@ -468,7 +478,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
           </div>
         </div>
         <div className="overflow-auto rounded-lg border border-slate-200">
-          <table className="min-w-[1650px] w-full text-xs">
+          <table data-export-title="Monitoring Distributor per Kecamatan" data-export-filter={`Tahun: ${year} | Kabupaten: ${kabupaten || "Semua"} | Kecamatan: ${kecamatan || "Semua"} | Jenis Pupuk: ${fertilizer === "ALL" ? "Semua" : fertilizer} | Pencarian: ${search || "Semua"} | Satuan: ${displayUnitLabel}`} data-export-rows={JSON.stringify(monthlyPivotExportRows)} className="min-w-[1650px] w-full text-xs">
             <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['KABUPATEN','KODE KEC','KECAMATAN','ID DISTRIBUTOR','DISTRIBUTOR','JENIS PUPUK',...SK_DINAS_MONTHS.map(m=>MONTH_LABELS[m].toUpperCase()),'TOTAL SK ('+displayUnitLabel+')','e-RDKK ('+displayUnitLabel+')','F6 EST. ('+displayUnitLabel+')','SISA SK ('+displayUnitLabel+')'].map(h=><th key={h} className="whitespace-nowrap px-2 py-3 text-right first:text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedMonthlyPivotRows.map(row=><tr key={row.key} className="hover:bg-slate-50">
