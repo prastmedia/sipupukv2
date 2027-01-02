@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { makeCoverageScopeKey } from './kiosCoverage';
 import { buildMonthlyKioskAllocation, buildMonthlyDashboard, emptyMonthlyValues, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
 
 test('SK monthly header aliases normalize Indonesian month spellings', () => {
@@ -75,4 +76,25 @@ test('monthly dashboard apportions F6 to distributor rows with no double countin
   assert.equal(january.reduce((sum,row)=>sum+row.alokasiSK,0),400);
   assert.equal(january.reduce((sum,row)=>sum+row.realisasiF6,0),40);
   assert.equal(january.reduce((sum,row)=>sum+row.alokasiErdkk,0),400);
+});
+
+test('monthly PPTS allocation follows active coverage assignment instead of original e-RDKK kiosk', () => {
+  const scope = { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100101', desa:'Desa A', poktan:'Poktan A' };
+  const scopeKey = makeCoverageScopeKey(scope);
+  const rows = buildMonthlyKioskAllocation({
+    districtAllocation:100,
+    fertilizer:'UREA',
+    coverageAssignments:[{
+      ...scope, scopeKey, kodeKios:'KIOS-MANUAL', namaKios:'Kios Manual',
+      source:'manual', updatedAt:1,
+    }],
+    records:[
+      { ...scope, kodeKios:'KIOS-LAMA', namaKios:'Kios Lama', pupukUreaMT1:100 },
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100102', namaPoktan:'Poktan B', kodeKios:'KIOS-B', namaKios:'Kios B', pupukUreaMT1:100 },
+    ],
+  });
+  assert.equal(rows.length,2);
+  assert.ok(rows.some(row=>row.kodeKios==='KIOS-MANUAL'&&row.allocation===50));
+  assert.ok(!rows.some(row=>row.kodeKios==='KIOS-LAMA'));
+  assert.equal(rows.reduce((sum,row)=>sum+row.allocation,0),100);
 });
