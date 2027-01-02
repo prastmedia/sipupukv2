@@ -149,19 +149,29 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const getSkFor = (kabupaten: string, kecamatan: string) =>
     findAlokasiSKDinasForKecamatan(skDinasList, kabupaten, kecamatan);
 
-  const getSkStatsFor = (kabupaten: string, kecamatan: string) => {
-    const rows = safeRecords.filter((r) => r.kabupaten === kabupaten && r.kecamatan === kecamatan);
-    return rows.reduce((acc, r) => {
-      acc.totalUrea += Number(r.pupukUreaMT1 || 0) + Number(r.pupukUreaMT2 || 0) + Number(r.pupukUreaMT3 || 0);
-      acc.totalNpk += Number(r.pupukNpkMT1 || 0) + Number(r.pupukNpkMT2 || 0) + Number(r.pupukNpkMT3 || 0);
-      acc.totalNpkFormula += Number(r.pupukNpkFormulaMT1 || 0) + Number(r.pupukNpkFormulaMT2 || 0) + Number(r.pupukNpkFormulaMT3 || 0);
-      acc.totalOrganik += Number(r.pupukOrganikMT1 || 0) + Number(r.pupukOrganikMT2 || 0) + Number(r.pupukOrganikMT3 || 0);
-      acc.totalZa += Number(r.pupukZaMT1 || 0) + Number(r.pupukZaMT2 || 0) + Number(r.pupukZaMT3 || 0);
-      acc.totalSp36 += Number(r.pupukSp36MT1 || 0) + Number(r.pupukSp36MT2 || 0) + Number(r.pupukSp36MT3 || 0);
-      acc.totalOrganikCair += Number(r.pupukOrganikCairMT1 || 0) + Number(r.pupukOrganikCairMT2 || 0) + Number(r.pupukOrganikCairMT3 || 0);
-      return acc;
-    }, { totalUrea: 0, totalNpk: 0, totalNpkFormula: 0, totalOrganik: 0, totalZa: 0, totalSp36: 0, totalOrganikCair: 0 });
-  };
+  type SkStats = { totalUrea:number; totalNpk:number; totalNpkFormula:number; totalOrganik:number; totalZa:number; totalSp36:number; totalOrganikCair:number };
+  // Pre-aggregate e-RDKK totals once per kecamatan. The former lookup filtered
+  // the full 80k+ record array for every farmer/row, producing quadratic work.
+  const skStatsByScope = useMemo(() => {
+    const grouped = new Map<string,SkStats>();
+    for (const row of safeRecords) {
+      const key = [row.kabupaten,row.kecamatan].join('|');
+      const stats = grouped.get(key) || {totalUrea:0,totalNpk:0,totalNpkFormula:0,totalOrganik:0,totalZa:0,totalSp36:0,totalOrganikCair:0};
+      stats.totalUrea += Number(row.pupukUreaMT1||0)+Number(row.pupukUreaMT2||0)+Number(row.pupukUreaMT3||0);
+      stats.totalNpk += Number(row.pupukNpkMT1||0)+Number(row.pupukNpkMT2||0)+Number(row.pupukNpkMT3||0);
+      stats.totalNpkFormula += Number(row.pupukNpkFormulaMT1||0)+Number(row.pupukNpkFormulaMT2||0)+Number(row.pupukNpkFormulaMT3||0);
+      stats.totalOrganik += Number(row.pupukOrganikMT1||0)+Number(row.pupukOrganikMT2||0)+Number(row.pupukOrganikMT3||0);
+      stats.totalZa += Number(row.pupukZaMT1||0)+Number(row.pupukZaMT2||0)+Number(row.pupukZaMT3||0);
+      stats.totalSp36 += Number(row.pupukSp36MT1||0)+Number(row.pupukSp36MT2||0)+Number(row.pupukSp36MT3||0);
+      stats.totalOrganikCair += Number(row.pupukOrganikCairMT1||0)+Number(row.pupukOrganikCairMT2||0)+Number(row.pupukOrganikCairMT3||0);
+      grouped.set(key,stats);
+    }
+    return grouped;
+  },[safeRecords]);
+
+  const getSkStatsFor = (kabupaten: string, kecamatan: string): SkStats =>
+    skStatsByScope.get([kabupaten,kecamatan].join('|')) ||
+    {totalUrea:0,totalNpk:0,totalNpkFormula:0,totalOrganik:0,totalZa:0,totalSp36:0,totalOrganikCair:0};
   type SkBreakdown = {
     urea: number; npk: number; npkFormula: number; organik: number;
     za: number; sp36: number; organikCair: number; total: number;
@@ -289,6 +299,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   }, [safeRecords, filterKabupaten, filterKecamatan]);
 
   const skDesaSummary = useMemo(() => {
+    if (activeSubTab !== 'per_wilayah') return [];
     const groups = new Map<string, { kabupaten: string; kecamatan: string; desa: string; kodeDesa: string; rows: PetaniRecord[] }>();
     for (const row of activeRecords) {
       const resolvedDesa = getResolvedNamaDesa(row.kodeDesa, row.kabupaten, row.kecamatan);
@@ -314,28 +325,37 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       }
       return { ...group, erdkk: finishSkBreakdown(erdkk), sk: getSkAllocationForRows(group.rows).annual };
     }).sort((a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.desa.localeCompare(b.desa));
-  }, [activeRecords, skDinasList]);
+  }, [activeSubTab, activeRecords, skDinasList]);
 
-  // Re-aggregate only the active district rows so a NIK registered in multiple
-  // kecamatan never carries another kecamatan's allocation into this recap.
-  const activeFarmers = useMemo(() => aggregateFarmers(activeRecords).farmers, [activeRecords]);
+  // Expensive farmer and transaction aggregates are built only when their sub-tab is active.
+  const activeFarmers = useMemo(() =>
+    activeSubTab === 'per_petani' || activeSubTab === 'per_poktan' || activeSubTab === 'per_kios'
+      ? aggregateFarmers(activeRecords).farmers
+      : [],
+  [activeSubTab, activeRecords]);
 
-  const activeKartuTaniRecords = useMemo(() => safeKartuTaniRecords.filter((tx) => {
+  const activeKartuTaniRecords = useMemo(() => {
+    if (activeSubTab !== 'per_poktan' && activeSubTab !== 'per_kios') return [];
+    return safeKartuTaniRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
-  }), [safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
+    });
+  }, [activeSubTab, safeKartuTaniRecords, filterKabupaten, filterKecamatan]);
 
-  const activeIpubersRecords = useMemo(() => safeIpubersRecords.filter((tx) => {
+  const activeIpubersRecords = useMemo(() => {
+    if (activeSubTab !== 'per_poktan' && activeSubTab !== 'per_kios') return [];
+    return safeIpubersRecords.filter((tx) => {
     const matchKab = !filterKabupaten || isSameKabupaten(tx.kabupaten, filterKabupaten);
     const matchKec = !filterKecamatan || !tx.kecamatan || cleanKecamatanKey(tx.kecamatan) === cleanKecamatanKey(filterKecamatan);
     return matchKab && matchKec;
-  }), [safeIpubersRecords, filterKabupaten, filterKecamatan]);
+    });
+  }, [activeSubTab, safeIpubersRecords, filterKabupaten, filterKecamatan]);
 
-  // Wilayah summary data
+  // Wilayah summary data is needed only by the Per Wilayah sub-tab.
   const wilayahSummary = useMemo(() => {
-    return aggregateByWilayah(activeRecords);
-  }, [activeRecords]);
+    return activeSubTab === 'per_wilayah' ? aggregateByWilayah(activeRecords) : [];
+  }, [activeSubTab, activeRecords]);
 
   // Filtered safeFarmers for 'per_petani'
   const filteredFarmers = useMemo(() => {
@@ -457,9 +477,14 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     };
   }, [activeSubTab, activeRecords]);
 
-  const skMtDistribution = useMemo(() => getSkAllocationForRows(activeRecords), [activeRecords, skDinasList]);
+  const skMtDistribution = useMemo(
+    () => activeSubTab === 'per_musim_tanam' ? getSkAllocationForRows(activeRecords) : null,
+    [activeSubTab, activeRecords, skDinasList]
+  );
 
-  const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : skMtDistribution;
+  const displayMtDistribution = recapSource === 'erdkk' ? mtSummary : (skMtDistribution || mtSummary);
+  // Keep the annual footer available while the Musim Tanam aggregate is deferred.
+  const annualDistribution = recapSource === 'erdkk' ? mtSummary.grand : (skMtDistribution?.annual || mtSummary.grand);
 
   // Aggregate by Commodity
   const commodityList = useMemo(
@@ -1092,7 +1117,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             <option value="erdkk">e-RDKK</option>
             <option value="sk_dinas">SK Dinas</option>
           </select>
-          <span className="text-[11px] font-medium text-slate-500">{activeFarmers.length} Petani Terpilih</span>
+          <span className="text-[11px] font-medium text-slate-500">{activeSubTab === 'per_petani' || activeSubTab === 'per_poktan' || activeSubTab === 'per_kios' ? activeFarmers.length : '—'} Petani Terpilih</span>
         </div>
       </div>
 
@@ -1128,7 +1153,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
           <Users className="w-3.5 h-3.5" />
           <span>Per Petani (1 Thn)</span>
           <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-800 font-bold">
-            {activeFarmers.length}
+            {activeSubTab === 'per_petani' ? activeFarmers.length : '—'}
           </span>
         </button>
 
@@ -1338,28 +1363,28 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       {formatHa(wilayahSummary.reduce((acc, w) => acc + w.totalLuasHa, 0))}
                     </td>
                     <td className="p-2.5 text-right text-blue-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0) : skMtDistribution.annual.urea)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0) : annualDistribution.urea)}
                     </td>
                     <td className="p-2.5 text-right text-emerald-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0) : skMtDistribution.annual.npk)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0) : annualDistribution.npk)}
                     </td>
                     <td className="p-2.5 text-right text-purple-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0) : skMtDistribution.annual.sp36)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0) : annualDistribution.sp36)}
                     </td>
                     <td className="p-2.5 text-right text-indigo-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0) : skMtDistribution.annual.za)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0) : annualDistribution.za)}
                     </td>
                     <td className="p-2.5 text-right text-amber-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0) : skMtDistribution.annual.organik)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0) : annualDistribution.organik)}
                     </td>
                     <td className="p-2.5 text-right text-lime-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0) : skMtDistribution.annual.organikCair)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0) : annualDistribution.organikCair)}
                     </td>
                     <td className="p-2.5 text-right text-teal-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0) : skMtDistribution.annual.npkFormula)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0) : annualDistribution.npkFormula)}
                     </td>
                     <td className="p-2.5 text-right bg-emerald-800 text-white font-black">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0) : skMtDistribution.annual.total)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0) : annualDistribution.total)}
                     </td>
                   </tr>
                 </tfoot>
