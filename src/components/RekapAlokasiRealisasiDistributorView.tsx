@@ -139,8 +139,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
         fertilizer: pupuk as SkFertilizer,
       });
       distributed.forEach(k=>allRows.push({
-        distributor: scopeRows.length===1 ? scopeRows[0].distributor : 'Gabungan Distributor',
-        idDistributor: scopeRows.length===1 ? scopeRows[0].idDistributor : 'GABUNGAN',
+        distributor: 'Total Kecamatan',
+        idDistributor: '—',
         kecamatan:kec,jenisPupuk:pupuk as SkFertilizer,bulan:bulan as SkMonth,
         kodeKios:k.kodeKios,namaKios:k.namaKios,allocation:k.allocation,
       }));
@@ -149,7 +149,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   },[dashboardRows,month,fertilizer,scopedRecords,coverageAssignments]);
 
   const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
-  const skTotalsForKioskRows = useMemo(() => visibleRows.reduce((sum,row)=>sum+row.alokasiSK,0),[visibleRows]);
+  const skTotalsForKioskRows = useMemo(() => dashboardRows.filter(row => (month==='ALL'||row.bulan===month) && (fertilizer==='ALL'||row.jenisPupuk===fertilizer)).reduce((sum,row)=>sum+row.alokasiSK,0),[dashboardRows,month,fertilizer]);
   const kioskReconciliationDelta = kioskTotals - skTotalsForKioskRows;
 
   return (
@@ -207,7 +207,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-        <div className="flex items-center gap-2"><Store className="h-4 w-4 text-sky-700"/><div><h3 className="font-black text-slate-900">Pembagian Alokasi SK ke PPTS / Kios</h3><p className="text-xs text-slate-500">Bobot proporsional berdasarkan total e-RDKK tiap kios per jenis pupuk dalam kecamatan. Pembulatan 0,001 Kg; total distribusi harus sama dengan SK.</p></div></div>
+        <div className="flex items-center gap-2"><Store className="h-4 w-4 text-sky-700"/><div><h3 className="font-black text-slate-900">Pembagian Alokasi SK ke PPTS / Kios</h3><p className="text-xs text-slate-500">Mengikuti master cakupan PPTS aktif (termasuk perpindahan manual) dan bobot e-RDKK per kios, jenis pupuk, kecamatan, serta bulan. Pembulatan 0,001 Kg; total distribusi harus sama dengan SK kecamatan.</p></div></div>
         <div className="overflow-auto rounded-lg border border-slate-200">
           <table className="min-w-[850px] w-full text-xs">
             <thead className="bg-slate-100 text-slate-700"><tr>{['BULAN','ID DISTRIBUTOR','DISTRIBUTOR','KECAMATAN','JENIS PUPUK','KODE KIOS','NAMA KIOS','ALOKASI SK PPTS (Kg)'].map(h=><th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr></thead>
