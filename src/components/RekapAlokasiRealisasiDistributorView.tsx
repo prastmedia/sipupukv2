@@ -189,7 +189,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     const grouped = new Map<string,Pivot>();
     for (const row of dashboardRows) {
       if (fertilizer !== 'ALL' && row.jenisPupuk !== fertilizer) continue;
-      if (search && ![row.kabupaten,row.kodeKec,row.kecamatan,row.idDistributor,row.distributor,row.jenisPupuk,...SK_DINAS_MONTHS.map(m=>row.bulan[m]),row.totalSK,row.totalErdkk,row.totalF6,row.totalSisa].some(value=>String(value).toLowerCase().includes(search.toLowerCase()))) continue;
+      if (search && ![row.kabupaten,row.kodeKec,row.kecamatan,row.idDistributor,row.distributor,row.jenisPupuk,row.bulan,row.alokasiSK,row.alokasiErdkk,row.realisasiF6,row.sisa].some(value=>String(value).toLowerCase().includes(search.toLowerCase()))) continue;
       const key=[row.kabupaten,row.idDistributor,row.distributor,row.kodeKec,row.kecamatan,row.jenisPupuk].join('|').toLocaleLowerCase('id-ID');
       const current=grouped.get(key) || {
         key,kabupaten:row.kabupaten,idDistributor:row.idDistributor,distributor:row.distributor,
