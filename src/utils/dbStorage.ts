@@ -685,7 +685,7 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
         deletedUsernames,
         kiosCoverage: singleSnap.kiosCoverage,
         skDinas: memorySkDinas,
-        skDinasMonthly: memorySkDinasMonthly,
+      skDinasMonthly: memorySkDinasMonthly,
       };
     }
   }
