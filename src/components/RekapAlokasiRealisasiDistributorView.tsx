@@ -215,7 +215,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       ...SK_DINAS_MONTHS.map((m) => displayUnit === 'TON' ? row.bulan[m] / 1000 : row.bulan[m]),
       ...[row.totalSK, row.totalErdkk, row.totalF6, row.totalSisa].map((value) => displayUnit === 'TON' ? value / 1000 : value),
     ]),
-  ], [monthlyPivotRows]);
+  ], [monthlyPivotRows, displayUnit]);
   const displayUnitLabel = displayUnit === 'TON' ? 'Ton' : 'Kg';
   const displayAmount = (value:number) => Number(displayUnit === 'TON' ? value / 1000 : value).toLocaleString('id-ID',{maximumFractionDigits:3});
   const exportMonthlyPivotExcel = () => {
