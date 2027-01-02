@@ -121,7 +121,7 @@ export function getStoredAlokasiSKDinasList(): AlokasiSKDinas[] {
   }
 
   const derived = Array.from(districtKeys.values()).map(({ kabupaten, kecamatan }) => {
-    const monthly = aggregateMonthlySk(kabupaten, kecamatan);
+    const monthly = aggregateMonthlySkRows(monthlyRows, kabupaten, kecamatan);
     const old = legacy.find((item) =>
       cleanWilayahKey(item.kabupaten) === cleanWilayahKey(kabupaten) &&
       cleanWilayahKey(item.kecamatan) === cleanWilayahKey(kecamatan)
