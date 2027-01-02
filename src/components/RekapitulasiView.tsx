@@ -922,7 +922,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
     } else if (activeSubTab === 'per_petani') {
       title = 'Rekapitulasi Alokasi per Petani (1 Tahun)';
       let sumLuas = 0, sumTotal = 0;
-      const rows = paginatedFarmers
+      const rows = filteredFarmers
         .map(
           (f) => {
             sumLuas += f.maxLuasLahanMT || 0;
