@@ -161,14 +161,17 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
     if (!searchTerm.trim()) return baseList;
 
     const term = searchTerm.toLowerCase().trim();
-    return baseList.filter(
-      (f) =>
-        f.ktp.toLowerCase().includes(term) ||
-        f.namaPetani.toLowerCase().includes(term) ||
-        f.poktanList.some((p) => p.toLowerCase().includes(term)) ||
-        f.kiosList.some((k) => k.nama.toLowerCase().includes(term) || k.kode.toLowerCase().includes(term)) ||
-        f.desaList.some((d) => d.toLowerCase().includes(term))
-    );
+    return baseList.filter((f) => {
+      // Audit search covers all exported columns and the detailed anomaly context.
+      const searchable = [
+        f.ktp, f.namaPetani, ...f.poktanList, ...f.kiosList.flatMap((k) => [k.nama, k.kode]),
+        ...f.desaList, ...f.penyuluhList, ...f.komoditasList,
+        f.totalUrea1Tahun, f.totalNpk1Tahun, f.totalNpkFormula1Tahun, f.totalOrganik1Tahun,
+        f.totalZa1Tahun, f.totalSp361Tahun, f.totalOrganikCair1Tahun, f.maxLuasLahanMT,
+        ...f.anomalyReasons,
+      ];
+      return searchable.some((value) => String(value ?? '').toLocaleLowerCase('id-ID').includes(term));
+    });
   }, [
     selectedCategory,
     searchTerm,
@@ -311,14 +314,14 @@ export const AuditDashboard: React.FC<AuditDashboardProps> = ({
           <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
             <button
               onClick={handleExportAuditExcel}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-2xs transition cursor-pointer"
+              className="sipupuk-export-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-2xs transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Excel</span>
             </button>
             <button
               onClick={handleExportAuditPDF}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] border border-slate-200 cursor-pointer"
+              className="sipupuk-export-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] border border-slate-200 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export PDF</span>

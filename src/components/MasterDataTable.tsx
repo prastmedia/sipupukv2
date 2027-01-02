@@ -137,16 +137,12 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
       const q = searchTerm.toLowerCase().trim();
-      const matchSearch =
-        !q ||
-        r.namaPetani.toLowerCase().includes(q) ||
-        r.ktp.toLowerCase().includes(q) ||
-        r.namaPoktan.toLowerCase().includes(q) ||
-        r.namaKios.toLowerCase().includes(q) ||
-        r.namaPenyuluh.toLowerCase().includes(q) ||
-        r.namaIbuKandung.toLowerCase().includes(q) ||
-        (r.kabupaten && r.kabupaten.toLowerCase().includes(q)) ||
-        (r.kecamatan && r.kecamatan.toLowerCase().includes(q));
+      // Search every scalar field represented by the 34-column master table,
+      // so no visible column is excluded from the table's search filter.
+      const matchSearch = !q || Object.values(r).some((value) =>
+        value !== null && value !== undefined && typeof value !== 'object'
+          && String(value).toLocaleLowerCase('id-ID').includes(q)
+      );
 
       const matchKab = !filterKabupaten || r.kabupaten === filterKabupaten;
       const matchKec = !filterKecamatan || r.kecamatan === filterKecamatan;
@@ -276,7 +272,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
           {canExport && <button
             onClick={handleExport}
             disabled={isExporting}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+            className="sipupuk-export-control inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
           >
             {isExporting ? (
               <>
