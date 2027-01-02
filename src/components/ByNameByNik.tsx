@@ -97,98 +97,41 @@ export const ByNameByNik: React.FC<ByNameByNikProps> = ({
   };
 
   const handleExportPDF = () => {
-    if (!activeFarmer) return;
-    const summaryHtml = `
-      <div class="summary-cards">
-        <div class="card">
-          <div class="label">Nama Petani</div>
-          <div class="value">${activeFarmer.namaPetani}</div>
-        </div>
-        <div class="card">
-          <div class="label">NIK</div>
-          <div class="value">${activeFarmer.ktp}</div>
-        </div>
-        <div class="card">
-          <div class="label">Total Kuota Pupuk</div>
-          <div class="value">${formatKg(activeFarmer.grandTotalPupuk1Tahun)} Kg</div>
-        </div>
-        <div class="card">
-          <div class="label">Maks Luas Lahan</div>
-          <div class="value">${formatHa(activeFarmer.maxLuasLahanMT)} Ha</div>
-        </div>
-      </div>
-    `;
-
+    if (!filteredList.length) return;
+    const escapeHtml = (value: unknown) => String(value ?? '-').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[char] || char));
+    const rows = filteredList.map((farmer, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${escapeHtml(farmer.ktp)}</td>
+        <td>${escapeHtml(farmer.namaPetani)}</td>
+        <td>${escapeHtml(farmer.kabupatenList?.join(', ') || '-')}</td>
+        <td>${escapeHtml(farmer.kecamatanList?.join(', ') || '-')}</td>
+        <td>${escapeHtml(farmer.poktanList?.join(', ') || '-')}</td>
+        <td>${escapeHtml((farmer.kiosList || []).map((k) => resolveKiosName(k.kode, k.nama)).join(', ') || '-')}</td>
+        <td>${escapeHtml((farmer.komoditasList || []).join(', ') || '-')}</td>
+        <td class="num">${formatHa(farmer.maxLuasLahanMT)} Ha</td>
+        <td class="num">${formatKg(farmer.grandTotalPupuk1Tahun)} Kg</td>
+      </tr>`).join('');
     const tableHtml = `
+      <style>
+        @page { size: landscape; margin: 8mm; }
+        table { width: 100%; border-collapse: collapse; font-size: 8px; }
+        th, td { border: 1px solid #94a3b8; padding: 4px; vertical-align: top; }
+        th { background: #e2e8f0; }
+        .num { text-align: right; white-space: nowrap; }
+        tr { break-inside: avoid; }
+      </style>
       <table>
-        <thead>
-          <tr>
-            <th>Musim Tanam</th>
-            <th>Komoditas</th>
-            <th>Luas (Ha)</th>
-            <th>Urea (Kg)</th>
-            <th>NPK (Kg)</th>
-            <th>NPK Formula (Kg)</th>
-            <th>Organik (Kg)</th>
-            <th>ZA (Kg)</th>
-            <th>Total MT (Kg)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>MT1 (Rendeng)</td>
-            <td>${activeFarmer.records[0]?.komoditasMT1 || '-'}</td>
-            <td>${formatHa(activeFarmer.totalLuasLahanMT1)}</td>
-            <td>${formatKg(activeFarmer.ureaMT1)}</td>
-            <td>${formatKg(activeFarmer.npkMT1)}</td>
-            <td>${formatKg(activeFarmer.npkFormulaMT1)}</td>
-            <td>${formatKg(activeFarmer.organikMT1)}</td>
-            <td>${formatKg(activeFarmer.zaMT1)}</td>
-            <td><strong>${formatKg(activeFarmer.totalMT1)}</strong></td>
-          </tr>
-          <tr>
-            <td>MT2 (Gadu I)</td>
-            <td>${activeFarmer.records[0]?.komoditasMT2 || '-'}</td>
-            <td>${formatHa(activeFarmer.totalLuasLahanMT2)}</td>
-            <td>${formatKg(activeFarmer.ureaMT2)}</td>
-            <td>${formatKg(activeFarmer.npkMT2)}</td>
-            <td>${formatKg(activeFarmer.npkFormulaMT2)}</td>
-            <td>${formatKg(activeFarmer.organikMT2)}</td>
-            <td>${formatKg(activeFarmer.zaMT2)}</td>
-            <td><strong>${formatKg(activeFarmer.totalMT2)}</strong></td>
-          </tr>
-          <tr>
-            <td>MT3 (Gadu II / Palawija)</td>
-            <td>${activeFarmer.records[0]?.komoditasMT3 || '-'}</td>
-            <td>${formatHa(activeFarmer.totalLuasLahanMT3)}</td>
-            <td>${formatKg(activeFarmer.ureaMT3)}</td>
-            <td>${formatKg(activeFarmer.npkMT3)}</td>
-            <td>${formatKg(activeFarmer.npkFormulaMT3)}</td>
-            <td>${formatKg(activeFarmer.organikMT3)}</td>
-            <td>${formatKg(activeFarmer.zaMT3)}</td>
-            <td><strong>${formatKg(activeFarmer.totalMT3)}</strong></td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr style="background: #065f46; color: white; font-weight: bold;">
-            <td colspan="2">JUMLAH TOTAL (SUM) 1 TAHUN</td>
-            <td>${formatHa(activeFarmer.maxLuasLahanMT)}</td>
-            <td>${formatKg(activeFarmer.totalUrea1Tahun)}</td>
-            <td>${formatKg(activeFarmer.totalNpk1Tahun)}</td>
-            <td>${formatKg(activeFarmer.totalNpkFormula1Tahun)}</td>
-            <td>${formatKg(activeFarmer.totalOrganik1Tahun)}</td>
-            <td>${formatKg(activeFarmer.totalZa1Tahun)}</td>
-            <td>${formatKg(activeFarmer.grandTotalPupuk1Tahun)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    `;
-
+        <thead><tr><th>No</th><th>NIK</th><th>Nama Petani</th><th>Kabupaten</th><th>Kecamatan</th><th>Poktan</th><th>Kios</th><th>Komoditas</th><th>Luas Lahan</th><th>Total Alokasi</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
     exportHtmlReportToPDF(
-      `Kartu Alokasi Petani: ${activeFarmer.namaPetani} (${activeFarmer.ktp})`,
+      'Rekapitulasi By Name By NIK',
       activeFilterText,
       tableHtml,
-      summaryHtml,
+      `<div class="summary-cards"><div class="card"><div class="label">Total Petani Terfilter</div><div class="value">${filteredList.length.toLocaleString('id-ID')}</div></div></div>`,
       activeFilterText
     );
   };
