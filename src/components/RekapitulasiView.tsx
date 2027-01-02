@@ -5,7 +5,6 @@ import type { KiosCoverageAssignment } from '../utils/kiosCoverage';
 import {
   AlokasiSKDinas,
   getStoredAlokasiSKDinasList,
-  saveStoredAlokasiSKDinasList,
   upsertAlokasiSKDinasInList,
   removeAlokasiSKDinasFromList,
   findAlokasiSKDinasForKecamatan,
