@@ -202,6 +202,7 @@ export function computeUnifiedDbChecksum(params: {
   ipubersChecksum: string;
   coverageChecksum?: string;
   skDinasChecksum?: string;
+  skDinasMonthlyChecksum?: string;
 }): string {
   let h = fnv1aHash(params.isCleared ? 'CLR1' : 'CLR0');
   for (let i = 0; i < params.wilayahList.length; i++) {
@@ -731,7 +732,6 @@ export async function loadSingleDatabaseFromDB(): Promise<UnpackedSingleDatabase
       usersList,
       deletedUsernames,
       skDinas: memorySkDinas,
-      skDinasMonthly: memorySkDinasMonthly,
       skDinasMonthly: memorySkDinasMonthly,
     };
   }
