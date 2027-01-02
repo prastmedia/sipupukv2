@@ -216,10 +216,11 @@ export const buildMonthlyKioskAnnualAllocation = (args: {
     activeItems.map((item) => [item.id, emptyMonthlyValues()])
   );
 
-  // Each month is reconciled independently to the exact district SK quantity.
-  // All PPTS except the smallest weighted share are rounded down to the
-  // preferred 4,000 kg steps. Small shares use 2,000 kg, 1,000 kg, or their
-  // original value; the smallest PPTS absorbs the remaining district balance.
+  // Reconcile every month to the district SK total. Non-balancing PPTS
+  // receive the nearest permitted value (rounding up or down); the smallest
+  // weighted PPTS absorbs the remaining balance. If nearest rounding would
+  // exceed the district total, lower selected rounded values by one 4,000 kg
+  // step until the balancing PPTS can remain non-negative.
   for (const month of SK_DINAS_MONTHS.slice(0, 11)) {
     const districtMonth = Math.max(0, Number(args.districtMonthlyAllocations[month] || 0));
     const ranked = activeItems.map((item) => ({
@@ -228,19 +229,28 @@ export const buildMonthlyKioskAnnualAllocation = (args: {
     })).sort((a, b) => a.exactShare - b.exactShare || a.id.localeCompare(b.id));
     if (!ranked.length) continue;
     const balancingId = ranked[0].id;
-    let assigned = 0;
-    for (const item of ranked.slice(1)) {
+    const roundedRows = ranked.slice(1).map((item) => {
       const exact = item.exactShare;
-      const rounded = exact >= 4000
-        ? Math.floor((exact + 1e-9) / 4000) * 4000
-        : exact >= 2000
-          ? 2000
-          : exact >= 1000
-            ? 1000
-            : exact;
-      monthlyAllocations.get(item.id)![month] = rounded;
-      assigned += rounded;
+      let rounded = exact;
+      if (exact >= 4000) rounded = Math.max(4000, Math.round(exact / 4000) * 4000);
+      else if (exact >= 2000) rounded = 2000;
+      else if (exact >= 1000) rounded = 1000;
+      return { id: item.id, exact, rounded };
+    });
+    let assigned = roundedRows.reduce((sum, item) => sum + item.rounded, 0);
+    while (assigned > districtMonth) {
+      const reducible = roundedRows
+        .filter((item) => item.rounded >= 4000 && item.rounded - 4000 <= districtMonth)
+        .sort((a, b) => {
+          const aCost = Math.abs(a.exact - (a.rounded - 4000)) - Math.abs(a.exact - a.rounded);
+          const bCost = Math.abs(b.exact - (b.rounded - 4000)) - Math.abs(b.exact - b.rounded);
+          return aCost - bCost || b.id.localeCompare(a.id);
+        })[0];
+      if (!reducible) break;
+      reducible.rounded -= 4000;
+      assigned -= 4000;
     }
+    for (const item of roundedRows) monthlyAllocations.get(item.id)![month] = item.rounded;
     monthlyAllocations.get(balancingId)![month] = Math.max(0, districtMonth - assigned);
   }
 
