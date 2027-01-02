@@ -507,7 +507,10 @@ export async function saveSingleDatabaseToDB(payload: {
     skDinasMonthly: memorySkDinasMonthly,
   };
 
-  await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  const persisted = await idbSet(SINGLE_DB_IDB_KEY, snapshot);
+  if (!persisted) {
+    throw new Error('Penyimpanan database lokal gagal. Ruang penyimpanan browser mungkin tidak cukup; data belum dinyatakan tersimpan.');
+  }
   return dbChecksum;
 }
 
