@@ -9,7 +9,7 @@ import {
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
 import { read, utils, writeFile } from 'xlsx';
-import { normalizeSkMonth, normalizeFertilizerName, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, SK_DINAS_FERTILIZERS, emptyMonthlyValues, type AlokasiSKDinasBulanan, type SkMonth } from '../utils/skDinasMonthly';
+import { normalizeFertilizerName, normalizeSkMonthlyRow, getSkRowTotal, SK_DINAS_MONTHS, emptyMonthlyValues, type AlokasiSKDinasBulanan } from '../utils/skDinasMonthly';
 
 interface WilayahOption {
   namaKabupaten: string;
