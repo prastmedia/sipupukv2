@@ -1035,7 +1035,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
       {/* Top Banner and Tabs (Compact with Accent Border) */}
       <div className="bg-white rounded-xl p-3 border-t-3 border-t-sky-500 border-x border-b border-slate-200/90 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white p-0.5" aria-label="Satuan tampilan rekapitulasi">
-          <button type="button" onClick={() => setDisplayUnit('KG')} className={displayUnit === 'KG' ? 'rounded-md bg-sky-700 px-2.5 py-1.5 text-[11px] font-bold text-white' : 'rounded-md px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100'}>{displayUnitLabel}</button>
+          <button type="button" onClick={() => setDisplayUnit('KG')} className={displayUnit === 'KG' ? 'rounded-md bg-sky-700 px-2.5 py-1.5 text-[11px] font-bold text-white' : 'rounded-md px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100'}>Kg</button>
           <button type="button" onClick={() => setDisplayUnit('TON')} className={displayUnit === 'TON' ? 'rounded-md bg-sky-700 px-2.5 py-1.5 text-[11px] font-bold text-white' : 'rounded-md px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100'}>Ton</button>
         </div>
         <div>
@@ -1337,7 +1337,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       <td className="p-2.5 text-right font-medium text-teal-700">{recapSource === 'erdkk' ? formatKg(w.npkFormulaKg) : (sk ? formatKg(skNpkFormula) : '—')}</td>
                       <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">
                         {recapSource === 'erdkk' ? formatKg(w.totalPupukKg) : (sk ? formatKg(skTotal) : '—')}
-                        {sk && <div className="text-[9px] text-teal-700 font-bold mt-1">SK: {displayKg(skTotal)} Kg</div>}
+                        {sk && <div className="text-[9px] text-teal-700 font-bold mt-1">SK: {displayKg(skTotal)} {displayUnitLabel}</div>}
                         {sk && <div className="text-[9px] text-slate-500 leading-relaxed">
                           Urea {skStats.totalUrea > 0 ? ((sk.urea / skStats.totalUrea) * 100).toFixed(2) : '—'}% ·
                           NPK {skStats.totalNpk > 0 ? ((sk.npk / skStats.totalNpk) * 100).toFixed(2) : '—'}% ·
@@ -1583,23 +1583,23 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt1.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt1.urea)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt1.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt1.npk)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt1.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt1.sp36)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt1.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt1.za)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt1.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt1.organik)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
@@ -1607,11 +1607,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt1.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt1.npkFormula)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-emerald-950 border-t border-emerald-200">
                   <span>Total MT1:</span>
-                  <span>{displayKg(displayMtDistribution.mt1.total)} Kg</span>
+                  <span>{displayKg(displayMtDistribution.mt1.total)} {displayUnitLabel}</span>
                 </div>
               </div>
             </div>
@@ -1628,23 +1628,23 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt2.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt2.urea)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt2.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt2.npk)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt2.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt2.sp36)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt2.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt2.za)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt2.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt2.organik)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
@@ -1652,11 +1652,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt2.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt2.npkFormula)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-teal-950 border-t border-teal-200">
                   <span>Total MT2:</span>
-                  <span>{displayKg(displayMtDistribution.mt2.total)} Kg</span>
+                  <span>{displayKg(displayMtDistribution.mt2.total)} {displayUnitLabel}</span>
                 </div>
               </div>
             </div>
@@ -1673,23 +1673,23 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Urea:</span>
-                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt3.urea)} Kg</span>
+                  <span className="font-bold text-blue-700">{displayKg(displayMtDistribution.mt3.urea)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Phonska:</span>
-                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt3.npk)} Kg</span>
+                  <span className="font-bold text-emerald-700">{displayKg(displayMtDistribution.mt3.npk)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">SP-36:</span>
-                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt3.sp36)} Kg</span>
+                  <span className="font-bold text-purple-700">{displayKg(displayMtDistribution.mt3.sp36)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">ZA:</span>
-                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt3.za)} Kg</span>
+                  <span className="font-bold text-indigo-700">{displayKg(displayMtDistribution.mt3.za)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik:</span>
-                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt3.organik)} Kg</span>
+                  <span className="font-bold text-amber-700">{displayKg(displayMtDistribution.mt3.organik)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Organik Cair:</span>
@@ -1697,11 +1697,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">NPK Formula Khusus:</span>
-                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt3.npkFormula)} Kg</span>
+                  <span className="font-bold text-teal-700">{displayKg(displayMtDistribution.mt3.npkFormula)} {displayUnitLabel}</span>
                 </div>
                 <div className="flex justify-between pt-2 text-xs font-black text-amber-950 border-t border-amber-200">
                   <span>Total MT3:</span>
-                  <span>{displayKg(displayMtDistribution.mt3.total)} Kg</span>
+                  <span>{displayKg(displayMtDistribution.mt3.total)} {displayUnitLabel}</span>
                 </div>
               </div>
             </div>
@@ -1916,9 +1916,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                           </td>
                           <td className="p-2.5 font-medium text-slate-700">{p.namaPpts}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{p.petani.size} NIK</td>
-                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{displayKg(p.alokasi.total)} Kg{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {displayKg(displayAllocation.total)} Kg</div>}</td>
-                          <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{displayKg(p.tebus.total)} Kg</td>
-                          <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{displayKg(p.sisa.total)} Kg</td>
+                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{displayKg(p.alokasi.total)} {displayUnitLabel}{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {displayKg(displayAllocation.total)} {displayUnitLabel}</div>}</td>
+                          <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{displayKg(p.tebus.total)} {displayUnitLabel}</td>
+                          <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{displayKg(p.sisa.total)} {displayUnitLabel}</td>
                           <td className="p-2.5 text-center font-bold font-mono text-slate-700">{penyerapan.toFixed(1)}%</td>
                           <td className="p-2.5 text-center">
                             {p.status === 'MELEBIHI' ? (
@@ -2189,9 +2189,9 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                           </td>
                           <td className="p-2.5 font-extrabold text-slate-900">{displayName}</td>
                           <td className="p-2.5 text-center font-bold text-slate-800">{k.petani.size} NIK</td>
-                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{displayKg(k.alokasi.total)} Kg{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {displayKg(displayAllocation.total)} Kg</div>}</td>
-                          <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{displayKg(k.tebus.total)} Kg</td>
-                          <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{displayKg(k.sisa.total)} Kg</td>
+                          <td className="p-2.5 text-right font-bold text-blue-700 bg-blue-50/40">{displayKg(k.alokasi.total)} {displayUnitLabel}{recapSource === 'sk_dinas' && <div className="text-[9px] text-teal-700 font-bold">SK Dinas: {displayKg(displayAllocation.total)} {displayUnitLabel}</div>}</td>
+                          <td className="p-2.5 text-right font-bold text-indigo-700 bg-indigo-50/40">{displayKg(k.tebus.total)} {displayUnitLabel}</td>
+                          <td className="p-2.5 text-right font-black text-emerald-900 bg-emerald-50">{displayKg(k.sisa.total)} {displayUnitLabel}</td>
                           <td className="p-2.5 text-center font-bold font-mono text-slate-700">{penyerapan.toFixed(1)}%</td>
                           <td className="p-2.5 text-center">
                             {k.status === 'MELEBIHI' ? (
