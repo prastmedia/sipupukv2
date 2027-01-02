@@ -142,86 +142,73 @@ export const buildMonthlyDashboard = (args: {
   kecamatan?: string;
   year: number;
   skRows: AlokasiSKDinasBulanan[];
-  records: Array<{
-    kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string;
-    pupukUreaMT1?: number; pupukUreaMT2?: number; pupukUreaMT3?: number;
-    pupukNpkMT1?: number; pupukNpkMT2?: number; pupukNpkMT3?: number;
-    pupukZaMT1?: number; pupukZaMT2?: number; pupukZaMT3?: number;
-    pupukSp36MT1?: number; pupukSp36MT2?: number; pupukSp36MT3?: number;
-    pupukOrganikMT1?: number; pupukOrganikMT2?: number; pupukOrganikMT3?: number;
-    pupukOrganikCairMT1?: number; pupukOrganikCairMT2?: number; pupukOrganikCairMT3?: number;
-    pupukNpkFormulaMT1?: number; pupukNpkFormulaMT2?: number; pupukNpkFormulaMT3?: number;
-  }>;
+  records: Array<Record<string, unknown> & { kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string }>;
   kartuTani: TransaksiKartuTani[];
   ipubers: TransaksiIpubers[];
 }) => {
   const kabKey = cleanWilayahKey(args.kabupaten);
   const kecKey = cleanWilayahKey(args.kecamatan);
-  const isScoped = (row: { kabupaten?: string; kecamatan?: string }) =>
+  const inScope = (row: { kabupaten?: string; kecamatan?: string }) =>
     cleanWilayahKey(row.kabupaten) === kabKey &&
     (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey);
 
-  const skRows = args.skRows.filter((row) => row.tahun === args.year && cleanWilayahKey(row.kabupaten) === kabKey && (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey));
-  const districtRecords = args.records.filter(isScoped);
+  const skRows = args.skRows.filter((row) =>
+    Number(row.tahun) === args.year &&
+    cleanWilayahKey(row.kabupaten) === kabKey &&
+    (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey)
+  );
+  const districtRecords = args.records.filter(inScope);
   const transactions = [...args.kartuTani, ...args.ipubers].filter((tx) =>
-    isScoped(tx) && String(tx.status || '').trim().toLowerCase() !== 'dibatalkan'
+    inScope(tx) && String(tx.status || '').trim().toLowerCase() !== 'dibatalkan'
   );
 
-  const result = SK_DINAS_MONTHS.map((month) => {
-    const distributorGroups = new Map<string, {
-      kabupaten: string; idDistributor: string; distributor: string; kecamatan: string;
-      allocation: number; erdkk: number; realization: number;
-    }>();
-    const monthName = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][monthIndex[month]];
-    const txMonth = (tx: TransaksiKartuTani | TransaksiIpubers) => monthKeyFromTransaction(tx) === month;
+  const fertilizerFields: Record<SkFertilizer, string> = {
+    UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
+    ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
+  };
+  const annualErdkk = new Map<string, number>();
+  const monthlyWeights = new Map<string, number>();
+  for (const row of districtRecords) {
+    for (const fertilizer of SK_DINAS_FERTILIZERS) {
+      const prefix = fertilizerFields[fertilizer];
+      const amount = [1,2,3].reduce((sum, mt) => sum + Number(row[prefix + 'MT' + mt] || 0), 0);
+      annualErdkk.set(fertilizer, (annualErdkk.get(fertilizer) || 0) + amount);
+    }
+  }
 
-    for (const sk of skRows) {
-      const groupKey = [sk.idDistributor, sk.distributor, cleanWilayahKey(sk.kecamatan)].join('|');
-      const entry = distributorGroups.get(groupKey) || {
+  const rows: Array<{
+    kabupaten: string; idDistributor: string; distributor: string;
+    kecamatan: string; kodeKec: string; jenisPupuk: SkFertilizer; bulan: SkMonth;
+    alokasiSK: number; alokasiErdkk: number; realisasi: number; sisa: number;
+  }> = [];
+
+  const groupedSk = new Map<string, AlokasiSKDinasBulanan>();
+  for (const row of skRows) {
+    const fertilizer = normalizeFertilizerName(row.jenisPupuk);
+    if (!fertilizer) continue;
+    const key = [row.idDistributor, cleanWilayahKey(row.kecamatan), fertilizer].join('|');
+    groupedSk.set(key, row);
+  }
+
+  for (const sk of groupedSk.values()) {
+    const fertilizer = normalizeFertilizerName(sk.jenisPupuk);
+    if (!fertilizer) continue;
+    const prefix = fertilizerFields[fertilizer];
+    const districtErdkk = annualErdkk.get(fertilizer) || 0;
+    for (const month of SK_DINAS_MONTHS) {
+      const allocation = Math.max(0, Number(sk.bulan?.[month] || 0));
+      const annualSkForRow = getSkRowTotal(sk);
+      const erdkk = districtErdkk * (annualSkForRow > 0 ? allocation / annualSkForRow : 0);
+      const realization = transactions.reduce((sum, tx) => {
+        if (cleanWilayahKey(tx.kecamatan) !== cleanWilayahKey(sk.kecamatan) || monthKeyFromTransaction(tx) !== month) return sum;
+        return sum + getTransactionFertilizerAmount(tx, fertilizer);
+      }, 0);
+      rows.push({
         kabupaten: sk.kabupaten, idDistributor: sk.idDistributor, distributor: sk.distributor,
-        kecamatan: sk.kecamatan, allocation: 0, erdkk: 0, realization: 0,
-      };
-      entry.allocation += Number(sk.bulan?.[month] || 0);
-      distributorGroups.set(groupKey, entry);
+        kecamatan: sk.kecamatan, kodeKec: sk.kodeKec, jenisPupuk: fertilizer, bulan: month,
+        alokasiSK: allocation, alokasiErdkk: erdkk, realisasi: realization, sisa: allocation - realization,
+      });
     }
-
-    for (const tx of transactions) {
-      if (!txMonth(tx)) continue;
-      const matched = Array.from(distributorGroups.values()).find((entry) =>
-        cleanWilayahKey(entry.kecamatan) === cleanWilayahKey(tx.kecamatan)
-      );
-      if (!matched) continue;
-      matched.realization += getTransactionFertilizerAmount(tx, normalizeFertilizerName('' + (tx as any).jenisPupuk) || 'UREA');
-    }
-
-    // e-RDKK's annual per-fertilizer amount is apportioned using the district's share
-    // of the annual amount. The monthly split therefore respects SK monthly quantity
-    // per fertilizer and sums exactly to the month's district SK total.
-    const erdkkAnnual = new Map<string, number>();
-    for (const row of districtRecords) {
-      const fields: Record<SkFertilizer, string> = {
-        UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
-        ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
-      };
-      for (const fertilizer of SK_DINAS_FERTILIZERS) {
-        const prefix = fields[fertilizer];
-        const annual = [1,2,3].reduce((sum, mt) => sum + Number((row as any)[prefix + 'MT' + mt] || 0), 0);
-        erdkkAnnual.set(fertilizer, (erdkkAnnual.get(fertilizer) || 0) + annual);
-      }
-    }
-    for (const sk of skRows) {
-      const groupKey = [sk.idDistributor, sk.distributor, cleanWilayahKey(sk.kecamatan)].join('|');
-      const entry = distributorGroups.get(groupKey)!;
-      for (const tx of transactions) {
-        if (!txMonth(tx) || cleanWilayahKey(tx.kecamatan) !== cleanWilayahKey(sk.kecamatan)) continue;
-        if (skRows.filter((r) => r.idDistributor === sk.idDistributor && cleanWilayahKey(r.kecamatan) === cleanWilayahKey(sk.kecamatan)).length > 1) continue;
-      }
-      entry.erdkk = (erdkkAnnual.get(normalizeFertilizerName(sk.jenisPupuk) || 'UREA') || 0) * (Number(sk.bulan?.[month] || 0) / Math.max(1, SK_DINAS_MONTHS.reduce((sum, m) => sum + Number(sk.bulan?.[m] || 0), 0)));
-    }
-
-    return Array.from(distributorGroups.values()).map((row) => ({
-      ...row, bulan: monthName, sisa: row.allocation - row.realization,
-    }));
-  });
-  return result.flat();
+  }
+  return rows;
 };
