@@ -29,6 +29,22 @@ export interface AlokasiSKDinasBulanan {
 
 export type MonthlyFertilizerValues = Record<SkMonth, number>;
 
+export const getStoredMonthlySkRows = (): AlokasiSKDinasBulanan[] => {
+  try {
+    if (typeof window === 'undefined') return [];
+    const parsed = JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]');
+    return Array.isArray(parsed) ? parsed.map((row) => normalizeSkMonthlyRow(row)) : [];
+  } catch { return []; }
+};
+
+export const saveStoredMonthlySkRows = (rows: AlokasiSKDinasBulanan[]): void => {
+  try {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem('sipupuk_sk_dinas_monthly_v1', JSON.stringify(rows));
+    window.dispatchEvent(new CustomEvent('sipupuk:sk-dinas-monthly-updated', { detail: rows }));
+  } catch {}
+};
+
 export const emptyMonthlyValues = (): MonthlyFertilizerValues =>
   Object.fromEntries(SK_DINAS_MONTHS.map((month) => [month, 0])) as MonthlyFertilizerValues;
 
