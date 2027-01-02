@@ -205,7 +205,6 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   },[dashboardRows,fertilizer,search]);
 
   const paginatedMonthlyPivotRows = useMemo(()=>monthlyPivotRows.slice((monthlyPivotPage-1)*monthlyPivotPageSize,monthlyPivotPage*monthlyPivotPageSize),[monthlyPivotRows,monthlyPivotPage]);
-  const paginatedKioskPivotRows = useMemo(()=>kioskPivotRows.slice((kioskPage-1)*kioskPageSize,kioskPage*kioskPageSize),[kioskPivotRows,kioskPage]);
 
   const totals=useMemo(()=>visibleRows.reduce((acc,row)=>{
     acc.sk+=row.alokasiSK; acc.erdkk+=row.alokasiErdkk;
@@ -336,6 +335,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       adjusted.bulan.DES=adjusted.bulan.DES-compensation; return adjusted;
     });
   },[kioskRows,manualMonthAdjustments]);
+
+  const paginatedKioskPivotRows = useMemo(()=>kioskPivotRows.slice((kioskPage-1)*kioskPageSize,kioskPage*kioskPageSize),[kioskPivotRows,kioskPage]);
 
   const updatePptsMonth=(row:KioskPivotRow,monthKey:SkMonth,rawValue:string)=>{
     if(monthKey==='DES') return; const nextValue=Number(rawValue); if(!Number.isFinite(nextValue)||nextValue<0) return;
