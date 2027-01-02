@@ -440,7 +440,8 @@ async function saveSnapshot(meta: SnapshotMeta, tables: Record<string, any>, exe
     await executor.execute(
       'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
       [JSON.stringify([...legacyRows, { id: '__monthly__', monthlyRows }]), meta.updatedAt]
-    );  } else if (tables.skDinas !== undefined) {
+    );
+  } else if (tables.skDinas !== undefined) {
     await executor.execute(
       'INSERT INTO sipupuk_sk_dinas_state (id, state_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE state_json=VALUES(state_json), updated_at=VALUES(updated_at)',
       [JSON.stringify(Array.isArray(tables.skDinas) ? tables.skDinas : []), meta.updatedAt]
