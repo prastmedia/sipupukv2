@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCoverageScopeKey } from './kiosCoverage';
 import { aggregateMonthlySkRows } from './skDinasStorage';
-import { buildMonthlyKioskAllocation, buildMonthlyKioskAnnualAllocation, buildMonthlyDashboard, emptyMonthlyValues, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
+import { buildMonthlyKioskAllocation, buildMonthlyKioskAnnualAllocation, buildMonthlyDashboard, emptyMonthlyValues, SK_DINAS_MONTHS, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
 
 test('SK monthly header aliases normalize Indonesian month spellings', () => {
   assert.equal(normalizeSkMonth('JANUARI'), 'JAN');
