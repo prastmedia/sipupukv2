@@ -197,6 +197,37 @@ export const distributeMonthlyAllocation = (
   return kioskWeights.map((item) => ({ id: item.id, allocation: allocations.get(item.id) || 0 }));
 };
 
+export const buildMonthlyKioskAllocation = (args: {
+  districtAllocation: number;
+  records: Array<Record<string, unknown> & {
+    kabupaten?: string; kecamatan?: string; kodeKios?: string; namaKios?: string;
+  }>;
+  fertilizer: SkFertilizer;
+}) => {
+  const prefix: Record<SkFertilizer, string> = {
+    UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
+    ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
+  };
+  const kiosWeights = new Map<string, { id:string; kodeKios:string; namaKios:string; weight:number }>();
+  for (const row of args.records) {
+    const kodeKios = String(row.kodeKios || '').trim();
+    const namaKios = String(row.namaKios || '').trim();
+    if (!kodeKios && !namaKios) continue;
+    const id = kodeKios || namaKios.toLocaleUpperCase('id-ID');
+    const weight = [1,2,3].reduce((sum, mt) => sum + Math.max(0, Number(row[prefix[args.fertilizer] + 'MT' + mt] || 0)), 0);
+    const current = kiosWeights.get(id) || { id, kodeKios, namaKios, weight:0 };
+    current.weight += weight;
+    kiosWeights.set(id, current);
+  }
+  const weights = Array.from(kiosWeights.values());
+  const positiveWeights = weights.filter((item) => item.weight > 0);
+  const eligibleTotal = positiveWeights.reduce((sum, item) => sum + item.weight, 0);
+  const distributed = distributeMonthlyAllocation(args.districtAllocation,
+    (eligibleTotal > 0 ? positiveWeights : weights).map((item) => ({ id:item.id, weight: item.weight || 1 }))
+  );
+  const allocationMap = new Map(distributed.map((item) => [item.id,item.allocation]));
+  return weights.map((item) => ({ ...item, allocation: allocationMap.get(item.id) || 0 }));
+};
 export const buildMonthlyDashboard = (args: {
   kabupaten: string;
   kecamatan?: string;
