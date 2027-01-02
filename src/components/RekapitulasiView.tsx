@@ -1361,28 +1361,28 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       {formatHa(wilayahSummary.reduce((acc, w) => acc + w.totalLuasHa, 0))}
                     </td>
                     <td className="p-2.5 text-right text-blue-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0) : skMtDistribution.annual.urea)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.ureaKg, 0) : (skMtDistribution || mtSummary).annual.urea)}
                     </td>
                     <td className="p-2.5 text-right text-emerald-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0) : skMtDistribution.annual.npk)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkKg, 0) : (skMtDistribution || mtSummary).annual.npk)}
                     </td>
                     <td className="p-2.5 text-right text-purple-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0) : skMtDistribution.annual.sp36)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.sp36Kg, 0) : (skMtDistribution || mtSummary).annual.sp36)}
                     </td>
                     <td className="p-2.5 text-right text-indigo-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0) : skMtDistribution.annual.za)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.zaKg, 0) : (skMtDistribution || mtSummary).annual.za)}
                     </td>
                     <td className="p-2.5 text-right text-amber-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0) : skMtDistribution.annual.organik)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikKg, 0) : (skMtDistribution || mtSummary).annual.organik)}
                     </td>
                     <td className="p-2.5 text-right text-lime-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0) : skMtDistribution.annual.organikCair)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.organikCairKg, 0) : (skMtDistribution || mtSummary).annual.organikCair)}
                     </td>
                     <td className="p-2.5 text-right text-teal-300 bg-slate-900">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0) : skMtDistribution.annual.npkFormula)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.npkFormulaKg, 0) : (skMtDistribution || mtSummary).annual.npkFormula)}
                     </td>
                     <td className="p-2.5 text-right bg-emerald-800 text-white font-black">
-                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0) : skMtDistribution.annual.total)}
+                      {formatKg(recapSource === 'erdkk' ? wilayahSummary.reduce((acc, w) => acc + w.totalPupukKg, 0) : (skMtDistribution || mtSummary).annual.total)}
                     </td>
                   </tr>
                 </tfoot>
