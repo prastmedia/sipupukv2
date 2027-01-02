@@ -131,6 +131,12 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
   }, [selectedKabupaten, kabupatenList]);
 
   useEffect(() => {
+    // Draft totals are year-specific; do not carry unsaved values across years.
+    setDrafts({});
+    setDirty({});
+  }, [monthlyYear]);
+
+  useEffect(() => {
     const refresh = (event: Event) => {
       const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
       setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
