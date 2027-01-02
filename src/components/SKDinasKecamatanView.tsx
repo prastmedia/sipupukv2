@@ -36,11 +36,20 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
   const missing = required.filter((header) => !headers.includes(header));
   if (missing.length) throw new Error('Header Excel belum sesuai: ' + missing.join(', '));
   const yearFromFile = Number(file.name.match(/20\\d{2}/)?.[0]) || new Date().getFullYear();
+  const parseNumber = (value: unknown) => {
+    if (typeof value === 'number') return value;
+    const text = String(value ?? '').trim();
+    if (!text) return 0;
+    const normalized = text.includes(',') && text.includes('.')
+      ? (text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\\./g, '').replace(',', '.') : text.replace(/,/g, ''))
+      : text.includes(',') ? text.replace(',', '.') : text;
+    return Number(normalized);
+  };
   return data.map((raw, index) => {
     const values = Object.fromEntries(Object.entries(raw).map(([key, value]) => [String(key).trim().toUpperCase(), value]));
     const bulan = emptyMonthlyValues();
     for (const month of SK_DINAS_MONTHS) {
-      const value = Number(String(values[month] ?? 0).replace(/,/g, '.'));
+      const value = parseNumber(values[month]);
       if (!Number.isFinite(value) || value < 0) throw new Error(`Nilai ${month} pada baris ${index + 2} tidak valid.`);
       bulan[month] = value;
     }
@@ -53,10 +62,11 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
     if (!kabupaten || !idDistributor || !distributor || !kecamatan || !jenisPupuk) {
       throw new Error(`Identitas data wajib belum lengkap pada baris ${index + 2}.`);
     }
+    const tahun = Number(values.TAHUN) || yearFromFile;
     const row: SkMonthlyDraft = {
-      id: monthlyRowId({ kabupaten, idDistributor, kodeKec, jenisPupuk, tahun: yearFromFile }),
+      id: monthlyRowId({ kabupaten, idDistributor, kodeKec, jenisPupuk, tahun }),
       kabupaten, idDistributor, distributor, kodeKec, kecamatan, jenisPupuk,
-      tahun: yearFromFile, bulan, total: 0,
+      tahun, bulan, total: 0,
     };
     return normalizeSkMonthlyRow(row);
   }).filter(Boolean);
