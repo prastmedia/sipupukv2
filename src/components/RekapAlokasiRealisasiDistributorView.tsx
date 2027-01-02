@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Store } from 'lucide-react';
 import type { PetaniRecord } from '../types/fertilizer';
 import type { TransaksiKartuTani, TransaksiIpubers } from '../types/transaksi';
+import type { KiosCoverageAssignment } from '../utils/kiosCoverage';
 import {
   buildMonthlyDashboard,
   buildMonthlyKioskAllocation,
@@ -20,6 +21,7 @@ interface Props {
   records: PetaniRecord[];
   kartuTaniRecords: TransaksiKartuTani[];
   ipubersRecords: TransaksiIpubers[];
+  coverageAssignments: KiosCoverageAssignment[];
   initialKabupaten?: string;
   initialKecamatan?: string;
 }
@@ -33,7 +35,7 @@ const number = (value:number) => Number(value || 0).toLocaleString('id-ID',{maxi
 const clean = (value?:string) => String(value || '').trim();
 
 export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
-  records, kartuTaniRecords, ipubersRecords, initialKabupaten='', initialKecamatan='',
+  records, kartuTaniRecords, ipubersRecords, coverageAssignments, initialKabupaten='', initialKecamatan='',
 }) => {
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => Array.from(new Set([
@@ -123,15 +125,17 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const kioskRows=useMemo(()=>{
     const allRows:Array<{ distributor:string;idDistributor:string;kecamatan:string;jenisPupuk:SkFertilizer;bulan:SkMonth;kodeKios:string;namaKios:string;allocation:number }>=[];
     // Allocate district SK once per month/product across the district's PPTS kiosks.
-    const scopeKeys = new Set(visibleRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk,row.bulan].join('|')));
+    const kioskScopeRows = dashboardRows.filter(row => (month==='ALL'||row.bulan===month) && (fertilizer==='ALL'||row.jenisPupuk===fertilizer));
+    const scopeKeys = new Set(kioskScopeRows.map(row => [row.kabupaten,row.kecamatan,row.jenisPupuk,row.bulan].join('|')));
     for(const scopeKey of scopeKeys){
       const [kab, kec, pupuk, bulan] = scopeKey.split('|');
-      const scopeRows = visibleRows.filter(row => row.kabupaten===kab && row.kecamatan===kec && row.jenisPupuk===pupuk && row.bulan===bulan);
+      const scopeRows = kioskScopeRows.filter(row => row.kabupaten===kab && row.kecamatan===kec && row.jenisPupuk===pupuk && row.bulan===bulan);
       const districtAllocation = scopeRows.reduce((sum,row)=>sum+row.alokasiSK,0);
       const districtRecordsForKec = scopedRecords.filter(record => isSameKabupaten(record.kabupaten,kab) && isSameKecamatan(record.kecamatan,kec));
       const distributed = buildMonthlyKioskAllocation({
         districtAllocation,
-        records: districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeKios?:string;namaKios?:string}>,
+        records: districtRecordsForKec as unknown as Array<Record<string,unknown> & {kabupaten?:string;kecamatan?:string;kodeDesa?:string;namaPoktan?:string;kodeKios?:string;namaKios?:string}>,
+        coverageAssignments,
         fertilizer: pupuk as SkFertilizer,
       });
       distributed.forEach(k=>allRows.push({
@@ -142,7 +146,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       }));
     }
     return allRows;
-  },[visibleRows,scopedRecords]);
+  },[dashboardRows,month,fertilizer,scopedRecords,coverageAssignments]);
 
   const kioskTotals=useMemo(()=>kioskRows.reduce((sum,row)=>sum+row.allocation,0),[kioskRows]);
   const skTotalsForKioskRows = useMemo(() => visibleRows.reduce((sum,row)=>sum+row.alokasiSK,0),[visibleRows]);
