@@ -156,12 +156,12 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
 
   const getRow = (kecamatan: string) => {
     const key = rowKey(selectedKabupaten, kecamatan);
+    const resolvedEntry = findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear);
     const hasMonthlySource = monthlyRows.some((row) => row.tahun === monthlyYear && rowKey(row.kabupaten, row.kecamatan) === key);
-    if (hasMonthlySource) {
-      const monthlyEntry = findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear);
-      if (monthlyEntry) return { ...(drafts[key] || {}), ...monthlyEntry, statusSK: drafts[key]?.statusSK ?? monthlyEntry.statusSK ?? '' };
+    if (hasMonthlySource && resolvedEntry) {
+      return { ...(drafts[key] || {}), ...resolvedEntry, statusSK: drafts[key]?.statusSK ?? resolvedEntry.statusSK ?? '' };
     }
-    return drafts[key] || findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan) || emptyEntry(selectedKabupaten, kecamatan);
+    return drafts[key] || resolvedEntry || emptyEntry(selectedKabupaten, kecamatan);
   };
 
   const updateRow = (kecamatan: string, patch: Partial<AlokasiSKDinas>) => {
@@ -336,7 +336,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
                 const key = rowKey(selectedKabupaten, kecamatan);
                 const row = getRow(kecamatan);
                 const monthlyBacked = monthlyRows.some((item) => item.tahun === monthlyYear && rowKey(item.kabupaten, item.kecamatan) === key);
-                const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyBacked ? monthlyYear : undefined));
+                const exists = Boolean(findAlokasiSKDinasForKecamatan(skDinasList, selectedKabupaten, kecamatan, monthlyYear));
                 return (
                   <tr key={key} className={dirty[key] ? 'bg-amber-50/60' : 'hover:bg-slate-50'}>
                     <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-semibold text-slate-700">{selectedKabupaten}</td>
