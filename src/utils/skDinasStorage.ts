@@ -41,10 +41,10 @@ export function cleanWilayahKey(str?: string): string {
   return (str || '')
     .trim()
     .toLowerCase()
-    .replace(/^kabupaten\\s+/i, '')
-    .replace(/^kab\\.\\s+/i, '')
-    .replace(/^kecamatan\\s+/i, '')
-    .replace(/^kec\\.\\s+/i, '')
+    .replace(/^kabupaten\s+/i, '')
+    .replace(/^kab\\.\s+/i, '')
+    .replace(/^kecamatan\s+/i, '')
+    .replace(/^kec\\.\s+/i, '')
     .replace(/[^a-z0-9]/g, '');
 }
 
@@ -82,7 +82,7 @@ export function aggregateMonthlySkRows(
     ORGANIK: 'organik', ZA: 'za', SP36: 'sp36', 'ORGANIK CAIR': 'organikCair',
   };
   for (const row of selectedRows) {
-    const fertilizer = String(row.jenisPupuk || '').trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ');
+    const fertilizer = String(row.jenisPupuk || '').trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
     const field = fields[fertilizer];
     if (!field) continue;
     totals[field] += MONTHS.reduce((sum, month) => sum + Math.max(0, Number(row.bulan?.[month] || 0)), 0);
