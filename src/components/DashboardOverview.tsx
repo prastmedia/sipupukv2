@@ -40,6 +40,7 @@ import {
 import { isSameKabupaten, normalizeKecamatan } from '../utils/wilayahUtils';
 import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
+import { DashboardRekapKecamatan } from './DashboardRekapKecamatan';
 
 interface DashboardOverviewProps {
   records: PetaniRecord[];
@@ -68,6 +69,7 @@ interface DashboardOverviewProps {
   kabupaten?: string;
   kecamatan?: string;
   isKecamatanView?: boolean;
+  year?: number;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -81,6 +83,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   kabupaten = '',
   kecamatan = '',
   isKecamatanView = false,
+  year = 0,
 }) => {
   const [isSKModalOpen, setIsSKModalOpen] = useState(false);
   const [skDinasList, setSkDinasList] = useState<AlokasiSKDinas[]>(() =>
@@ -589,6 +592,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </button>
         </div>
       </div>
+
+      {!isKecamatanView && year > 0 && (
+        <DashboardRekapKecamatan
+          records={records}
+          kartuTaniRecords={kartuTaniRecords}
+          ipubersRecords={ipubersRecords}
+          kabupaten={kabupaten}
+          year={year}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* SIDE-BY-SIDE REKAPITULASI COMPARISON TABLE: e-RDKK VS SK DINAS PER PUPUK */}
