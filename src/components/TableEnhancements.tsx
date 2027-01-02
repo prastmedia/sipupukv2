@@ -125,12 +125,23 @@ function exportTableToExcel(table: HTMLTableElement) {
     alert('Tidak ada data tabel untuk diekspor.');
     return;
   }
-  const sheet = XLSX.utils.aoa_to_sheet(rows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheet, 'Data Tabel');
   const title = table.closest<HTMLElement>('[data-export-title]')?.dataset.exportTitle
     || table.caption?.textContent?.trim()
     || 'Laporan SI-PUPUK';
+  const filterInfo = table.closest<HTMLElement>('[data-export-filter]')?.dataset.exportFilter
+    || table.closest<HTMLElement>('[data-filter-summary]')?.dataset.filterSummary
+    || '';
+  const sheet = XLSX.utils.aoa_to_sheet([
+    [title],
+    ...(filterInfo ? [[`Filter: ${filterInfo}`]] : []),
+    [`Diekspor: ${new Date().toLocaleString('id-ID')}`],
+    [],
+    ...rows,
+  ]);
+  const titleCell = sheet['A1'];
+  if (titleCell) titleCell.s = { font: { bold: true, sz: 14 } };
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Data Tabel');
   const safeFileName = title.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 90) || 'Laporan_SI_PUPUK';
   const stamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(workbook, `${safeFileName}_${stamp}.xlsx`);
