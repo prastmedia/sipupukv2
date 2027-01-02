@@ -404,7 +404,7 @@ export const MasterDataTable: React.FC<MasterDataTableProps> = ({
       {/* Main 34-column Table with Sorting */}
       <div className="bg-white rounded-xl border border-slate-300 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto max-h-[600px] relative">
-          <table data-export-title="Master Data Petani e-RDKK" data-export-rows={JSON.stringify(pdfExportRows)} className="w-full text-xs text-left border-collapse whitespace-nowrap">
+          <table data-export-title="Master Data Petani e-RDKK" data-export-filter={activeFilterText} data-export-rows={JSON.stringify(pdfExportRows)} className="w-full text-xs text-left border-collapse whitespace-nowrap">
             <thead className="bg-slate-800 text-slate-100 uppercase sticky top-0 z-20 shadow-xs">
               {/* Group Header Row */}
               <tr className="border-b border-slate-700 text-[10px] text-slate-300">
