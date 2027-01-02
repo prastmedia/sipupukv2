@@ -209,11 +209,11 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const monthlyPivotExportRows = useMemo(() => [
     ['Kabupaten', 'Kode Kecamatan', 'Kecamatan', 'ID Distributor', 'Distributor', 'Jenis Pupuk',
       ...SK_DINAS_MONTHS.map((m) => MONTH_LABELS[m]),
-      'Total SK', 'e-RDKK', 'F6 Estimasi', 'Sisa SK'],
+      ...['Total SK', 'e-RDKK', 'F6 Estimasi', 'Sisa SK'].map((label) => `${label} (${displayUnit === 'TON' ? 'Ton' : 'Kg'})`)],
     ...monthlyPivotRows.map((row) => [
       row.kabupaten, row.kodeKec, row.kecamatan, row.idDistributor, row.distributor, row.jenisPupuk,
-      ...SK_DINAS_MONTHS.map((m) => row.bulan[m]),
-      row.totalSK, row.totalErdkk, row.totalF6, row.totalSisa,
+      ...SK_DINAS_MONTHS.map((m) => displayUnit === 'TON' ? row.bulan[m] / 1000 : row.bulan[m]),
+      ...[row.totalSK, row.totalErdkk, row.totalF6, row.totalSisa].map((value) => displayUnit === 'TON' ? value / 1000 : value),
     ]),
   ], [monthlyPivotRows]);
   const displayUnitLabel = displayUnit === 'TON' ? 'Ton' : 'Kg';
