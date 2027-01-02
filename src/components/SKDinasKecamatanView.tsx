@@ -6,6 +6,7 @@ import {
   getStoredAlokasiSKDinasList,
   upsertAlokasiSKDinasInList,
   hasMonthlySkForKecamatan,
+  cleanWilayahKey,
 } from '../utils/skDinasStorage';
 import { incrementPendingMariaDbPush, saveSingleDatabaseToDB } from '../utils/dbStorage';
 import { getStoredMonthlySkRows, saveStoredMonthlySkRows } from '../utils/skDinasMonthly';
@@ -26,7 +27,7 @@ type SkMonthlyDraft = AlokasiSKDinasBulanan;
 const monthlyRowId = (row: Pick<SkMonthlyDraft, 'kabupaten' | 'idDistributor' | 'kodeKec' | 'jenisPupuk' | 'tahun'>) =>
   [row.tahun, row.kabupaten, row.idDistributor, row.kodeKec, row.jenisPupuk].map((v) => String(v || '').trim().toLocaleLowerCase('id-ID')).join('::');
 
-const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Promise<SkMonthlyDraft[]> => {
+const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string, registeredWilayah: WilayahOption[]): Promise<SkMonthlyDraft[]> => {
   const buffer = await file.arrayBuffer();
   const workbook = read(buffer, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -69,11 +70,18 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
       if (!Number.isFinite(value) || value < 0) throw new Error(`Nilai ${month} pada baris ${index + 2} tidak valid.`);
       bulan[month] = value;
     }
-    const kabupaten = String(values.KABUPATEN || fallbackKabupaten).trim();
+    const rawKabupaten = String(values.KABUPATEN || fallbackKabupaten).trim();
+    const matchedKabupaten = registeredWilayah.find((item) => cleanWilayahKey(item.namaKabupaten) === cleanWilayahKey(rawKabupaten))?.namaKabupaten;
+    const kabupaten = matchedKabupaten || (fallbackKabupaten && cleanWilayahKey(rawKabupaten) === cleanWilayahKey(fallbackKabupaten) ? fallbackKabupaten : rawKabupaten);
     const distributor = String(values.DISTRIBUTOR || '').trim();
     const idDistributor = String(values['ID DISTRIBUTOR'] || '').trim();
     const kodeKec = String(values['KODE KEC'] || '').trim();
-    const kecamatan = String(values.KECAMATAN || '').trim();
+    const rawKecamatan = String(values.KECAMATAN || '').trim();
+    const matchedKecamatan = registeredWilayah.find((item) =>
+      cleanWilayahKey(item.namaKabupaten) === cleanWilayahKey(kabupaten) &&
+      cleanWilayahKey(item.namaKecamatan) === cleanWilayahKey(rawKecamatan)
+    )?.namaKecamatan;
+    const kecamatan = matchedKecamatan || rawKecamatan;
     const jenisPupuk = normalizeFertilizerName(values['JENIS PUPUK']);
     if (!kabupaten || !idDistributor || !distributor || !kecamatan || !jenisPupuk) {
       throw new Error(`Identitas data wajib belum lengkap pada baris ${index + 2}.`);
@@ -243,7 +251,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
 
   const visibleMonthlyRows = monthlyRows.filter((row) =>
     row.tahun === monthlyYear &&
-    row.kabupaten.trim().toLocaleLowerCase('id-ID') === selectedKabupaten.trim().toLocaleLowerCase('id-ID')
+    cleanWilayahKey(row.kabupaten) === cleanWilayahKey(selectedKabupaten)
   );
 
   const persistMonthlyRows = async (nextRows: SkMonthlyDraft[]) => {
@@ -258,7 +266,7 @@ export const SKDinasKecamatanView: React.FC<Props> = ({
     setMonthlyImporting(true);
     setMessage('');
     try {
-      const parsed = await parseSkMonthlyWorkbook(file, selectedKabupaten);
+      const parsed = await parseSkMonthlyWorkbook(file, selectedKabupaten, registeredWilayah);
       if (!parsed.length) throw new Error('Tidak ada baris alokasi yang dapat diimpor.');
       const merged = new Map(monthlyRows.map((row) => [monthlyRowId(row), row]));
       for (const row of parsed) merged.set(monthlyRowId(row), row);
