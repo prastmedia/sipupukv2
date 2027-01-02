@@ -465,6 +465,7 @@ export async function pushDatabaseToMariaDb(
     isCleared?: boolean;
     kiosCoverage?: KiosCoverageState;
     skDinas?: AlokasiSKDinas[];
+    skDinasMonthly?: AlokasiSKDinasBulanan[];
   },
   onProgress?: (percent: number, stage: string) => void
 ): Promise<{
@@ -545,6 +546,7 @@ export async function pushDatabaseToMariaDb(
       ipubersRecords: payload.ipubersRecords,
       kiosCoverage: payload.kiosCoverage,
       skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+      skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
       usersList: cleanUsers,
       deletedUsernames: delUsers,
     }
@@ -558,6 +560,7 @@ export async function pushDatabaseToMariaDb(
     ipubers: ipCompact,
     ...(payload.kiosCoverage ? { kiosCoverage: payload.kiosCoverage } : {}),
     skDinas: payload.skDinas ?? getStoredAlokasiSKDinasList(),
+    skDinasMonthly: payload.skDinasMonthly ?? (() => { try { return JSON.parse(localStorage.getItem('sipupuk_sk_dinas_monthly_v1') || '[]'); } catch { return []; } })(),
   });
 
   const { encoding, payloadStr } = await compressTablesInBrowser(tablesJsonStr);
