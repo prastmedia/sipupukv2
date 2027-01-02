@@ -34,7 +34,7 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
   const data = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
   if (!data.length) throw new Error('File Excel tidak berisi baris data.');
   const canonicalHeader = (raw: string): string => {
-    const header = raw.trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ');
+    const header = raw.trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
     const month = normalizeSkMonth(header);
     if (month) return month;
     const aliases: Record<string, string> = {
