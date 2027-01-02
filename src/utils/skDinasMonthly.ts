@@ -92,7 +92,16 @@ export const getTransactionFertilizerAmount = (
   fertilizer: SkFertilizer
 ): number => {
   const field = fertilizerField[fertilizer];
-  return Math.max(0, Number(transaction[field] || 0));
+  return Math.max(0, Number((transaction as unknown as Record<string, unknown>)[String(field)] || 0));
+};
+
+export const isRealizedF6Transaction = (
+  transaction: TransaksiKartuTani | TransaksiIpubers,
+  source: 'kartu_tani' | 'ipubers'
+): boolean => {
+  const status = String(transaction.status || '').trim().toLocaleLowerCase('id-ID');
+  if (source === 'kartu_tani') return status === 'berhasil';
+  return status === 'tersalurkan' || status === 'berhasil';
 };
 
 export const getSkRowTotal = (row: AlokasiSKDinasBulanan): number =>
@@ -202,9 +211,10 @@ export const buildMonthlyDashboard = (args: {
     (!kecKey || cleanWilayahKey(row.kecamatan) === kecKey)
   );
   const records = args.records.filter(inScope);
-  const txs = [...args.kartuTani, ...args.ipubers].filter((tx) =>
-    inScope(tx) && String(tx.status || '').trim().toLowerCase() !== 'dibatalkan'
-  );
+  const txs = [
+    ...args.kartuTani.filter((tx) => inScope(tx) && isRealizedF6Transaction(tx, 'kartu_tani')),
+    ...args.ipubers.filter((tx) => inScope(tx) && isRealizedF6Transaction(tx, 'ipubers')),
+  ];
 
   const fields: Record<SkFertilizer, string> = {
     UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
