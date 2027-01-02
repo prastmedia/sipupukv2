@@ -164,6 +164,65 @@ export const distributeMonthlyAllocation = (
   return kioskWeights.map((item) => ({ id: item.id, allocation: allocations.get(item.id) || 0 }));
 };
 
+export const buildMonthlyKioskAnnualAllocation = (args: {
+  districtMonthlyAllocations: Record<SkMonth, number>;
+  records: Array<Record<string, unknown> & {
+    kabupaten?: string; kecamatan?: string; kodeDesa?: string; namaPoktan?: string;
+    kodeKios?: string; namaKios?: string;
+  }>;
+  coverageAssignments: KiosCoverageAssignment[];
+  fertilizer: SkFertilizer;
+}) => {
+  const prefix: Record<SkFertilizer, string> = {
+    UREA:'pupukUrea', NPK:'pupukNpk', ZA:'pupukZa', SP36:'pupukSp36',
+    ORGANIK:'pupukOrganik', 'ORGANIK CAIR':'pupukOrganikCair', 'NPK FORMULA':'pupukNpkFormula',
+  };
+  const assignments = new Map(args.coverageAssignments.map((item) => [item.scopeKey, item]));
+  const kiosWeights = new Map<string, { id:string; kodeKios:string; namaKios:string; weight:number }>();
+  for (const row of args.records) {
+    const scopeKey = makeCoverageScopeKey({
+      kabupaten:String(row.kabupaten || ''), kecamatan:String(row.kecamatan || ''),
+      kodeDesa:String(row.kodeDesa || ''),
+      desa:getResolvedNamaDesa(String(row.kodeDesa || ''),String(row.kabupaten || ''),String(row.kecamatan || '')),
+      poktan:String(row.namaPoktan || ''),
+    });
+    const assignment = assignments.get(scopeKey);
+    const kodeKios = String(assignment?.kodeKios || row.kodeKios || '').trim();
+    const namaKios = String(assignment?.namaKios || row.namaKios || '').trim();
+    if (!kodeKios && !namaKios) continue;
+    const id = kodeKios || namaKios.toLocaleUpperCase('id-ID');
+    const weight = [1,2,3].reduce((sum, mt) => sum + Math.max(0, Number(row[prefix[args.fertilizer] + 'MT' + mt] || 0)), 0);
+    const current = kiosWeights.get(id) || { id, kodeKios, namaKios, weight:0 };
+    current.weight += weight;
+    kiosWeights.set(id, current);
+  }
+
+  const allWeights = Array.from(kiosWeights.values());
+  const positiveWeights = allWeights.filter((item) => item.weight > 0);
+  const eligible = positiveWeights.length ? positiveWeights : allWeights;
+  const weightTotal = eligible.reduce((sum, item) => sum + (item.weight || 1), 0);
+  const annualDistrictTotal = SK_DINAS_MONTHS.reduce(
+    (sum, month) => sum + Math.max(0, Number(args.districtMonthlyAllocations[month] || 0)), 0
+  );
+
+  return allWeights.map((item) => {
+    const shareWeight = positiveWeights.length ? item.weight : 1;
+    const annualShare = weightTotal > 0 ? annualDistrictTotal * shareWeight / weightTotal : 0;
+    const bulan = emptyMonthlyValues();
+    let assignedWholeKg = 0;
+    for (const month of SK_DINAS_MONTHS.slice(0, 11)) {
+      const districtMonth = Math.max(0, Number(args.districtMonthlyAllocations[month] || 0));
+      const exactShare = weightTotal > 0 ? districtMonth * shareWeight / weightTotal : 0;
+      bulan[month] = Math.floor(exactShare + 1e-9);
+      assignedWholeKg += bulan[month];
+    }
+    // Keep every fractional remainder from January–November, plus December's
+    // weighted share, in December so the annual district total stays unchanged.
+    bulan.DES = Math.max(0, annualShare - assignedWholeKg);
+    return { ...item, bulan };
+  });
+};
+
 export const buildMonthlyKioskAllocation = (args: {
   districtAllocation: number;
   records: Array<Record<string, unknown> & {

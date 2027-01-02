@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCoverageScopeKey } from './kiosCoverage';
 import { aggregateMonthlySkRows } from './skDinasStorage';
-import { buildMonthlyKioskAllocation, buildMonthlyDashboard, emptyMonthlyValues, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
+import { buildMonthlyKioskAllocation, buildMonthlyKioskAnnualAllocation, buildMonthlyDashboard, emptyMonthlyValues, SK_DINAS_MONTHS, distributeMonthlyAllocation, getSkRowTotal, normalizeSkMonth, normalizeSkMonthlyRow } from './skDinasMonthly';
 
 test('SK monthly header aliases normalize Indonesian month spellings', () => {
   assert.equal(normalizeSkMonth('JANUARI'), 'JAN');
@@ -48,6 +48,59 @@ test('monthly PPTS kiosk breakdown preserves the exact district allocation', () 
   });
   assert.equal(rows.reduce((sum, row) => sum + row.allocation, 0), 123.456);
   assert.ok(rows[1].allocation > rows[0].allocation);
+});
+
+test('annual PPTS allocation rounds January–November down and carries all remainders into December', () => {
+  const districtMonthlyAllocations = emptyMonthlyValues();
+  districtMonthlyAllocations.JAN = 10.5;
+  districtMonthlyAllocations.FEB = 20.4;
+  districtMonthlyAllocations.MAR = 5.25;
+  districtMonthlyAllocations.DES = 7.15;
+  const rows = buildMonthlyKioskAnnualAllocation({
+    districtMonthlyAllocations,
+    fertilizer:'UREA',
+    coverageAssignments:[],
+    records:[
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'1', namaPoktan:'A', kodeKios:'K1', namaKios:'Kios 1', pupukUreaMT1:100 },
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'2', namaPoktan:'B', kodeKios:'K2', namaKios:'Kios 2', pupukUreaMT1:200 },
+    ],
+  });
+  assert.equal(rows.length,2);
+  for (const row of rows) {
+    for (const month of SK_DINAS_MONTHS.slice(0,11)) {
+      assert.equal(Number.isInteger(row.bulan[month]),true, month + ' must be a whole kilogram value');
+    }
+    assert.ok(row.bulan.DES >= 0);
+  }
+  const sourceAnnualTotal = SK_DINAS_MONTHS.reduce((sum,month)=>sum+districtMonthlyAllocations[month],0);
+  const kioskAnnualTotal = rows.reduce((sum,row)=>sum+SK_DINAS_MONTHS.reduce((rowSum,month)=>rowSum+row.bulan[month],0),0);
+  assert.ok(Math.abs(kioskAnnualTotal-sourceAnnualTotal)<1e-9);
+  assert.ok(rows.some(row=>!Number.isInteger(row.bulan.DES)), 'December should retain fractional remainders');
+  for (const month of SK_DINAS_MONTHS.slice(0,11)) {
+    assert.ok(rows.reduce((sum,row)=>sum+row.bulan[month],0) <= districtMonthlyAllocations[month]);
+  }
+});
+
+test('annual PPTS allocation follows active coverage and reconciles each district annual total', () => {
+  const scope = { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100101', desa:'Desa A', poktan:'Poktan A' };
+  const scopeKey = makeCoverageScopeKey(scope);
+  const districtMonthlyAllocations = emptyMonthlyValues();
+  districtMonthlyAllocations.JAN = 100.75;
+  districtMonthlyAllocations.DES = 20.25;
+  const rows = buildMonthlyKioskAnnualAllocation({
+    districtMonthlyAllocations,
+    fertilizer:'UREA',
+    coverageAssignments:[{ ...scope, scopeKey, kodeKios:'KIOS-AKTIF', namaKios:'Kios Aktif', source:'manual', updatedAt:1 }],
+    records:[
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100101', namaPoktan:'Poktan A', kodeKios:'KIOS-LAMA', namaKios:'Kios Lama', pupukUreaMT1:100 },
+      { kabupaten:'Klaten', kecamatan:'Pedan', kodeDesa:'33100102', namaPoktan:'Poktan B', kodeKios:'KIOS-B', namaKios:'Kios B', pupukUreaMT1:100 },
+    ],
+  });
+  assert.ok(rows.some(row=>row.kodeKios==='KIOS-AKTIF'));
+  assert.ok(!rows.some(row=>row.kodeKios==='KIOS-LAMA'));
+  assert.equal(rows.reduce((sum,row)=>sum+row.bulan.JAN,0),100);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.DES,0)-21)<1e-9);
+  assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.bulan.JAN+row.bulan.DES,0)-121)<1e-9);
 });
 
 test('monthly dashboard apportions F6 to distributor rows with no double counting', () => {
