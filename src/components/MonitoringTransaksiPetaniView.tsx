@@ -810,6 +810,15 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     const start = (currentPptsPage - 1) * pptsPageSize;
     return filteredPPTSSummaries.slice(start, start + pptsPageSize);
   }, [filteredPPTSSummaries, currentPptsPage, pptsPageSize]);
+  const pptsPdfRows = useMemo(() => [
+    ['No', 'Nama Kios PPTS', 'Kode Kios', 'Kecamatan', 'Status e-RDKK', 'Petani e-RDKK (NIK)', 'Petani Baru (NIK)', 'Total Petani (NIK)', 'Alokasi (Kg)', 'Tebus Kartu Tani (Kg)', 'Tebus i-Pubers (Kg)', 'Total Realisasi (Kg)', 'Sisa Kuota (Kg)', 'Status Kuota'],
+    ...filteredPPTSSummaries.map((ppts, index) => [
+      index + 1, ppts.namaKios, ppts.kodeKios, ppts.kecamatan, ppts.statusKiosErdkk,
+      ppts.nikErdkkSet.size, ppts.nikBaruSet.size, ppts.nikErdkkSet.size + ppts.nikBaruSet.size,
+      ppts.alokasi.total, ppts.kt.total, ppts.ip.total, ppts.tebus.total, ppts.sisa.total,
+      ppts.status === 'MELEBIHI' ? 'MELEBIHI ALOKASI' : ppts.status === 'SESUAI' ? 'SESUAI ALOKASI' : 'BELUM TEBUS',
+    ]),
+  ], [filteredPPTSSummaries]);
 
   const handleSortPpts = (field: typeof sortPptsField) => {
     if (sortPptsField === field) {
@@ -1084,6 +1093,15 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
     const start = (currentPoktanPage - 1) * poktanPageSize;
     return filteredPoktanSummaries.slice(start, start + poktanPageSize);
   }, [filteredPoktanSummaries, currentPoktanPage, poktanPageSize]);
+  const poktanPdfRows = useMemo(() => [
+    ['No', 'Kelompok Tani', 'Kode Desa', 'Desa', 'PPTS', 'Kode PPTS', 'Kecamatan', 'Petani (NIK)', 'Alokasi (Kg)', 'Tebus Kartu Tani (Kg)', 'Tebus i-Pubers (Kg)', 'Total Realisasi (Kg)', 'Sisa Kuota (Kg)', 'Status Kuota'],
+    ...filteredPoktanSummaries.map((pok, index) => [
+      index + 1, pok.namaPoktan, pok.kodeDesa, pok.namaDesa, pok.namaPpts, pok.kodePpts,
+      pok.kecamatan, pok.uniqueNiks.size, pok.alokasi.total, pok.kt.total, pok.ip.total,
+      pok.tebus.total, pok.sisa.total,
+      pok.status === 'MELEBIHI' ? 'MELEBIHI ALOKASI' : pok.status === 'SESUAI' ? 'SESUAI ALOKASI' : 'BELUM TEBUS',
+    ]),
+  ], [filteredPoktanSummaries]);
 
   const handleSortPoktan = (field: typeof sortPoktanField) => {
     if (sortPoktanField === field) {
@@ -2079,7 +2097,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         {monitoringViewMode === 'rekap_poktan' ? (
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full text-xs text-left border-collapse">
+              <table data-export-title="Monitoring Transaksi per Poktan" data-export-rows={JSON.stringify(poktanPdfRows)} className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
                   <tr>
                     <th className="p-3 text-center">No</th>
@@ -2387,7 +2405,7 @@ export const MonitoringTransaksiPetaniView: React.FC<MonitoringTransaksiPetaniVi
         ) : monitoringViewMode === 'rekap_ppts' ? (
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full text-xs text-left border-collapse">
+              <table data-export-title="Monitoring Transaksi per PPTS" data-export-rows={JSON.stringify(pptsPdfRows)} className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-800 text-white font-bold uppercase border-b border-slate-700">
                   <tr>
                     <th className="p-3 text-center">No</th>
