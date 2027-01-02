@@ -234,6 +234,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Menus (Scrollable) */}
         <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
+          <div className="pb-2 border-b border-slate-800/80">
+      <button
+          hidden={currentUser?.permissions?.canViewDashboard === false}
+        type="button"
+        onClick={() => handleSelectGlobalTab('dashboard')}
+        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+          activeTab === 'dashboard'
+            ? 'bg-sky-600 text-white font-bold shadow-sm'
+            : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <LayoutDashboard
+            className={`w-4 h-4 shrink-0 ${
+              activeTab === 'dashboard' ? 'text-white' : 'text-sky-400'
+            }`}
+          />
+          <span className="text-xs truncate">Dashboard Utama</span>
+        </div>
+      </button>
+          </div>
           {/* 1. WILAYAH KECAMATAN & KABUPATEN */}
           <div hidden={currentUser?.permissions?.canViewWilayahKecamatan === false}>
             <div className="flex items-center justify-between px-2.5 mb-1.5">
@@ -646,25 +667,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {isMainMenuExpanded && (
             <div id="sidebar-main-analysis-menu" className="space-y-1">
-              <button
-                  hidden={currentUser?.permissions?.canViewDashboard === false}
-                type="button"
-                onClick={() => handleSelectGlobalTab('dashboard')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'dashboard'
-                    ? 'bg-sky-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <LayoutDashboard
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'dashboard' ? 'text-white' : 'text-sky-400'
-                    }`}
-                  />
-                  <span className="text-xs truncate">Dashboard Utama</span>
-                </div>
-              </button>
+
 
               <button
                 hidden={currentUser?.permissions?.canViewRekapitulasi === false}
