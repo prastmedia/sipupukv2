@@ -127,10 +127,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
   const [importMessage,setImportMessage] = useState<{type:'success'|'error';text:string}|null>(null);
   const [manualMonthAdjustments,setManualMonthAdjustments] = useState<Record<string, Partial<Record<SkMonth, number>>>>({});
   const [draftMonthInputs,setDraftMonthInputs] = useState<Record<string,string>>({});
-  const [monitoringPage,setMonitoringPage] = useState(1);
   const [kioskPage,setKioskPage] = useState(1);
   const [monthlyPivotPage,setMonthlyPivotPage] = useState(1);
-  const monitoringPageSize = 50;
   const kioskPageSize = 20;
   const monthlyPivotPageSize = 25;
   const manualStorageKey = `sipupuk_ppts_monthly_adjustments_v1_${year}_${kabupaten}_${kecamatan}`;
@@ -206,7 +204,6 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     return Array.from(grouped.values()).sort((a,b)=>a.kecamatan.localeCompare(b.kecamatan,'id')||a.distributor.localeCompare(b.distributor,'id')||a.jenisPupuk.localeCompare(b.jenisPupuk,'id'));
   },[dashboardRows,fertilizer,search]);
 
-  const paginatedVisibleRows = useMemo(()=>visibleRows.slice((monitoringPage-1)*monitoringPageSize,monitoringPage*monitoringPageSize),[visibleRows,monitoringPage]);
   const paginatedMonthlyPivotRows = useMemo(()=>monthlyPivotRows.slice((monthlyPivotPage-1)*monthlyPivotPageSize,monthlyPivotPage*monthlyPivotPageSize),[monthlyPivotRows,monthlyPivotPage]);
   const paginatedKioskPivotRows = useMemo(()=>kioskPivotRows.slice((kioskPage-1)*kioskPageSize,kioskPage*kioskPageSize),[kioskPivotRows,kioskPage]);
 
@@ -300,7 +297,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     }
     const recordsByScope=new Map<string,PetaniRecord[]>();
     for(const record of scopedRecords){
-      const key=[record.kabupaten,record.kecamatan].join('|');
+      const key=[clean(record.kabupaten).toLocaleLowerCase('id-ID'),clean(record.kecamatan).toLocaleLowerCase('id-ID')].join('|');
       const rows=recordsByScope.get(key);
       if(rows) rows.push(record); else recordsByScope.set(key,[record]);
     }
@@ -309,7 +306,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       const districtMonthlyAllocations=Object.fromEntries(SK_DINAS_MONTHS.map(monthKey=>[
         monthKey,scopeRows.reduce((sum,row)=>sum+(row.bulan===monthKey?row.alokasiSK:0),0),
       ])) as Record<SkMonth,number>;
-      const districtRecordsForKec=recordsByScope.get([kab,kec].join('|'))||[];
+      const districtRecordsForKec=recordsByScope.get([clean(kab).toLocaleLowerCase('id-ID'),clean(kec).toLocaleLowerCase('id-ID')].join('|'))||[];
       const distributed=buildMonthlyKioskAnnualAllocation({
         districtMonthlyAllocations,
         records:districtRecordsForKec as unknown as Array<Record<string,unknown>&{kabupaten?:string;kecamatan?:string;kodeDesa?:string;namaPoktan?:string;kodeKios?:string;namaKios?:string}>,
@@ -323,6 +320,8 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
     }
     return allRows;
   },[dashboardRows,fertilizer,scopedRecords,coverageAssignments]);
+
+  useEffect(()=>{ setKioskPage(1); setMonthlyPivotPage(1); },[year,kabupaten,kecamatan,fertilizer,search]);
 
   const kioskPivotRows=useMemo<KioskPivotRow[]>(()=>{
     const grouped=new Map<string,KioskPivotRow>();
@@ -431,7 +430,7 @@ export const RekapAlokasiRealisasiDistributorView: React.FC<Props> = ({
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div><h3 className="font-black text-slate-900">Monitoring Distributor per Kecamatan</h3><p className="text-xs text-slate-500 mt-1">Alokasi SK Dinas ditampilkan per bulan dari kiri ke kanan. Total e-RDKK, realisasi F6 estimasi, dan sisa tetap ditampilkan per distributor, kecamatan, dan jenis pupuk.</p></div>
-          <input value={search} onChange={e=>{setSearch(e.target.value);setMonitoringPage(1);setMonthlyPivotPage(1);}} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
+          <input value={search} onChange={e=>{setSearch(e.target.value);setMonthlyPivotPage(1);}} placeholder="Cari distributor / kecamatan..." className="rounded-lg border border-slate-300 px-3 py-2 text-xs"/>
         </div>
         <div className="overflow-auto rounded-lg border border-slate-200">
           <table className="min-w-[1650px] w-full text-xs">
