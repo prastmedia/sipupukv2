@@ -32,16 +32,16 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
   if (!sheet) throw new Error('Sheet pertama tidak ditemukan.');
   const data = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
   const headers = Object.keys(data[0] || {}).map((h) => String(h).trim().toUpperCase());
-  const required = ['ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS];
+  const required = ['KABUPATEN','ID DISTRIBUTOR','DISTRIBUTOR','KODE KEC','KECAMATAN','JENIS PUPUK',...SK_DINAS_MONTHS,'TOTAL'];
   const missing = required.filter((header) => !headers.includes(header));
   if (missing.length) throw new Error('Header Excel belum sesuai: ' + missing.join(', '));
-  const yearFromFile = Number(file.name.match(/20\\d{2}/)?.[0]) || new Date().getFullYear();
+  const yearFromFile = Number(file.name.match(/20\d{2}/)?.[0]) || new Date().getFullYear();
   const parseNumber = (value: unknown) => {
     if (typeof value === 'number') return value;
     const text = String(value ?? '').trim();
     if (!text) return 0;
     const normalized = text.includes(',') && text.includes('.')
-      ? (text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\\./g, '').replace(',', '.') : text.replace(/,/g, ''))
+      ? (text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, ''))
       : text.includes(',') ? text.replace(',', '.') : text;
     return Number(normalized);
   };
@@ -63,6 +63,11 @@ const parseSkMonthlyWorkbook = async (file: File, fallbackKabupaten: string): Pr
       throw new Error(`Identitas data wajib belum lengkap pada baris ${index + 2}.`);
     }
     const tahun = Number(values.TAHUN) || yearFromFile;
+    const declaredTotal = values.TOTAL === '' ? null : parseNumber(values.TOTAL);
+    const calculatedTotal = SK_DINAS_MONTHS.reduce((sum, month) => sum + bulan[month], 0);
+    if (declaredTotal !== null && (!Number.isFinite(declaredTotal) || Math.abs(declaredTotal - calculatedTotal) > 0.001)) {
+      throw new Error(`TOTAL pada baris ${index + 2} tidak sama dengan penjumlahan Januari–Desember.`);
+    }
     const row: SkMonthlyDraft = {
       id: monthlyRowId({ kabupaten, idDistributor, kodeKec, jenisPupuk, tahun }),
       kabupaten, idDistributor, distributor, kodeKec, kecamatan, jenisPupuk,
