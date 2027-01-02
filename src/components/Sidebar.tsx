@@ -814,22 +814,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
 
               <button
-                hidden={currentUser?.permissions?.canViewRekapitulasi === false}
-                type="button"
-                onClick={() => handleSelectGlobalTab('rekap_distributor_f6')}
-                className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
-                  activeTab === 'rekap_distributor_f6'
-                    ? 'bg-sky-600 text-white font-bold shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Activity className={`w-4 h-4 shrink-0 ${activeTab === 'rekap_distributor_f6' ? 'text-white' : 'text-amber-400'}`} />
-                  <span className="text-xs truncate">Alokasi & Realisasi F6 Distributor</span>
-                </div>
-              </button>
-
-              <button
                   hidden={currentUser?.permissions?.canViewMasterData === false}
                 type="button"
                 onClick={() => handleSelectGlobalTab('master_data')}

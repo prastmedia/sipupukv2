@@ -1,12 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ModalAlokasiSKDinas } from './ModalAlokasiSKDinas';
+import { RekapAlokasiRealisasiDistributorView } from './RekapAlokasiRealisasiDistributorView';
+import type { KiosCoverageAssignment } from '../utils/kiosCoverage';
 import {
   AlokasiSKDinas,
   getStoredAlokasiSKDinasList,
-  saveStoredAlokasiSKDinasList,
   upsertAlokasiSKDinasInList,
   removeAlokasiSKDinasFromList,
   findAlokasiSKDinasForKecamatan,
+  hasMonthlySkForKecamatan,
 } from '../utils/skDinasStorage';
 import {
   BarChart3,
@@ -56,6 +58,7 @@ interface RekapitulasiViewProps {
   ipubersRecords?: TransaksiIpubers[];
   initialKabupaten?: string;
   initialKecamatan?: string;
+  coverageAssignments?: KiosCoverageAssignment[];
 }
 
 type SubTab =
@@ -64,7 +67,8 @@ type SubTab =
   | 'per_musim_tanam'
   | 'per_komoditas'
   | 'per_poktan'
-  | 'per_kios';
+  | 'per_kios'
+  | 'per_bulan';
 
 export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   farmers,
@@ -74,6 +78,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   ipubersRecords = [],
   initialKabupaten = '',
   initialKecamatan = '',
+  coverageAssignments = [],
 }) => {
   // Normalisasi defensif atas payload impor. File e-RDKK dari sumber berbeda
   // dapat berisi null/string kosong pada kolom opsional; seluruh kalkulasi rekap
@@ -132,12 +137,13 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
   const [recapSource, setRecapSource] = useState<'erdkk' | 'sk_dinas'>('erdkk');
 
   useEffect(() => {
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<AlokasiSKDinas[]>).detail;
-      setSkDinasList(Array.isArray(detail) ? detail : getStoredAlokasiSKDinasList());
-    };
+    const refresh = () => setSkDinasList(getStoredAlokasiSKDinasList());
     window.addEventListener('sipupuk:sk-dinas-updated', refresh);
-    return () => window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+    window.addEventListener('sipupuk:sk-dinas-monthly-updated', refresh);
+    return () => {
+      window.removeEventListener('sipupuk:sk-dinas-updated', refresh);
+      window.removeEventListener('sipupuk:sk-dinas-monthly-updated', refresh);
+    };
   }, []);
 
   const getSkFor = (kabupaten: string, kecamatan: string) =>
@@ -227,6 +233,7 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
 
 
   const openSkEditor = (kabupaten: string, kecamatan: string) => {
+    if (hasMonthlySkForKecamatan(kabupaten, kecamatan)) return;
     setSkModalKecamatan(kecamatan);
     setIsSkModalOpen(true);
   };
@@ -1160,6 +1167,18 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveSubTab('per_bulan')}
+          className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'per_bulan'
+              ? 'border-sky-600 text-sky-800 bg-sky-50/50'
+              : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 text-sky-600" />
+          <span>Alokasi Bulanan & F6</span>
+        </button>
+
+        <button
           onClick={() => setActiveSubTab('per_kios')}
           className={`px-3.5 py-2 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
             activeSubTab === 'per_kios'
@@ -1194,9 +1213,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span>Persentase SK Dinas dibanding total e-RDKK per jenis pupuk — proporsi diturunkan ke rincian berdasarkan alokasi e-RDKK.</span>
                       {filterKabupaten && filterKecamatan && (
-                        <button type="button" onClick={() => openSkEditor(filterKabupaten, filterKecamatan)} className="px-2.5 py-1 rounded-lg bg-white text-teal-900 text-[10px] font-black">
-                          {getSkFor(filterKabupaten, filterKecamatan) ? 'Edit SK Dinas' : 'Input SK Dinas'}
-                        </button>
+                        hasMonthlySkForKecamatan(filterKabupaten, filterKecamatan)
+                          ? <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white">Sumber: breakdown SK bulanan</span>
+                          : <button type="button" onClick={() => openSkEditor(filterKabupaten, filterKecamatan)} className="px-2.5 py-1 rounded-lg bg-white text-teal-900 text-[10px] font-black">
+                              {getSkFor(filterKabupaten, filterKecamatan) ? 'Edit SK Dinas Legacy' : 'Input SK Dinas Legacy'}
+                            </button>
                       )}
                     </div>
                   </th>
@@ -1251,9 +1272,11 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
                       <td className="p-2.5 font-bold text-teal-900">
                         {w.kecamatan}
                         <div className="mt-1 text-[9px]">
-                          <button type="button" onClick={() => openSkEditor(w.kabupaten, w.kecamatan)} className="text-teal-700 underline font-bold">
-                            {sk ? 'Edit SK Dinas' : 'Input SK Dinas'}
-                          </button>
+                          {hasMonthlySkForKecamatan(w.kabupaten, w.kecamatan)
+                            ? <span className="font-bold text-emerald-700">Dari breakdown bulanan</span>
+                            : <button type="button" onClick={() => openSkEditor(w.kabupaten, w.kecamatan)} className="text-teal-700 underline font-bold">
+                                {sk ? 'Edit SK Dinas Legacy' : 'Input SK Dinas Legacy'}
+                              </button>}
                         </div>
                       </td>
                       <td className="p-2.5 text-center font-semibold text-slate-700">{w.totalDesa}</td>
@@ -2220,6 +2243,22 @@ export const RekapitulasiView: React.FC<RekapitulasiViewProps> = ({
             </div>
           )}
         </div>
+      )}
+      {activeSubTab === 'per_bulan' && (
+      <section className="mt-8 border-t-2 border-sky-200 pt-6">
+        <div className="mb-3">
+          <h2 className="text-lg font-black text-slate-900">Rekapitulasi Alokasi Bulanan & Realisasi F6 Distributor</h2>
+          <p className="mt-1 text-xs text-slate-500">Bagian ini terintegrasi dalam Rekapitulasi Alokasi. Gunakan filter kabupaten dan kecamatan pada bagian ini untuk membatasi rincian bulanan, distributor, realisasi F6, dan pembagian SK ke PPTS.</p>
+        </div>
+        <RekapAlokasiRealisasiDistributorView
+          records={safeRecords}
+          kartuTaniRecords={safeKartuTaniRecords}
+          ipubersRecords={safeIpubersRecords}
+          coverageAssignments={coverageAssignments}
+          initialKabupaten={filterKabupaten}
+          initialKecamatan={filterKecamatan}
+        />
+      </section>
       )}
       <ModalAlokasiSKDinas
         isOpen={isSkModalOpen}
