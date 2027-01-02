@@ -117,6 +117,7 @@ import { LogOut, Download, RefreshCw, X, Sparkles } from 'lucide-react';
 const ByNameByNik = React.lazy(() => import('./components/ByNameByNik').then((module) => ({ default: module.ByNameByNik })));
 const RekapitulasiView = React.lazy(() => import('./components/RekapitulasiView').then((module) => ({ default: module.RekapitulasiView })));
 const MonitoringTransaksiPetaniView = React.lazy(() => import('./components/MonitoringTransaksiPetaniView').then((module) => ({ default: module.MonitoringTransaksiPetaniView })));
+const RekapAlokasiRealisasiDistributorView = React.lazy(() => import('./components/RekapAlokasiRealisasiDistributorView').then((module) => ({ default: module.RekapAlokasiRealisasiDistributorView })));
 
 export default function App() {
   // Authentication State - restored from the server-side HttpOnly session cookie.
@@ -1941,6 +1942,20 @@ export default function App() {
                   farmers={farmers}
                   records={scopedRecords}
                   onSelectFarmer={handleSelectFarmer}
+                  kartuTaniRecords={scopedKartuTaniRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                  ipubersRecords={scopedIpubersRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
+                  initialKabupaten={selectedKabupaten}
+                  initialKecamatan={selectedKecamatan}
+                />
+              </React.Suspense>
+            </ModuleErrorBoundary>
+          )}
+
+          {activeTab === 'rekap_distributor_f6' && currentUser.permissions?.canViewRekapitulasi !== false && (
+            <ModuleErrorBoundary moduleName="Rekapitulasi Alokasi dan Realisasi F6 Distributor">
+              <React.Suspense fallback={<div className="rounded-xl border border-emerald-100 bg-white p-4"><FarmerHarvestLoader compact label="Memuat dashboard Alokasi & Realisasi F6 Distributor..." /></div>}>
+                <RekapAlokasiRealisasiDistributorView
+                  records={scopedRecords}
                   kartuTaniRecords={scopedKartuTaniRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
                   ipubersRecords={scopedIpubersRecords.filter((tx) => !selectedKabupaten || isSameKabupaten(tx.kabupaten, selectedKabupaten))}
                   initialKabupaten={selectedKabupaten}
