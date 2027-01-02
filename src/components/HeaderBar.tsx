@@ -351,7 +351,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <Database className="h-3.5 w-3.5 shrink-0 text-sky-700" />
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Database Aktif:</span>
               <strong className="whitespace-nowrap font-black text-sky-950">
-                {databaseYear || '—'} · {(databaseKabupaten || activeKab).replace(/^Kabupaten\\s+/i, '')}
+                {databaseYear || '—'} · {(databaseKabupaten || activeKab).replace(/^Kabupaten\s+/i, '')}
               </strong>
             </div>
 
