@@ -2,6 +2,8 @@
  * Storage and calculations for Alokasi SK Dinas Per Kecamatan
  */
 
+import type { AlokasiSKDinasBulanan } from './skDinasMonthly';
+
 export interface AlokasiSKDinas {
   id?: string;
   kabupaten: string;
@@ -19,6 +21,8 @@ export interface AlokasiSKDinas {
   keterangan?: string;
   statusSK?: string;
   updatedAt?: number;
+  /** Optional distributor/monthly SK rows, stored in the same tenant snapshot. */
+  monthlyRows?: AlokasiSKDinasBulanan[];
 }
 
 const SK_DINAS_STORAGE_KEY = 'si_pupuk_alokasi_sk_dinas_list';
