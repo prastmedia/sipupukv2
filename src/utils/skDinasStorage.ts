@@ -58,11 +58,16 @@ function readMonthlyRows(): MonthlySkRow[] {
   }
 }
 
-function aggregateMonthlySk(kabupaten: string, kecamatan: string, year?: number) {
+export function aggregateMonthlySkRows(
+  sourceRows: MonthlySkRow[],
+  kabupaten: string,
+  kecamatan: string,
+  year?: number
+) {
   const kabKey = cleanWilayahKey(kabupaten);
   const kecKey = cleanWilayahKey(kecamatan);
   if (!kecKey) return null;
-  const rows = readMonthlyRows().filter((row) =>
+  const rows = sourceRows.filter((row) =>
     cleanWilayahKey(row.kabupaten) === kabKey &&
     cleanWilayahKey(row.kecamatan) === kecKey &&
     (!year || Number(row.tahun) === year)
@@ -83,6 +88,14 @@ function aggregateMonthlySk(kabupaten: string, kecamatan: string, year?: number)
     totals[field] += MONTHS.reduce((sum, month) => sum + Math.max(0, Number(row.bulan?.[month] || 0)), 0);
   }
   return { year: selectedYear, totals, rowCount: selectedRows.length };
+}
+
+function aggregateMonthlySk(kabupaten: string, kecamatan: string, year?: number) {
+  return aggregateMonthlySkRows(readMonthlyRows(), kabupaten, kecamatan, year);
+}
+
+export function hasMonthlySkForKecamatan(kabupaten: string, kecamatan: string, year?: number): boolean {
+  return aggregateMonthlySk(kabupaten, kecamatan, year) !== null;
 }
 
 export function getStoredAlokasiSKDinasList(): AlokasiSKDinas[] {
